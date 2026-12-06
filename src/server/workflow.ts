@@ -6,7 +6,7 @@ import { completionSchemas, jobInput, type Agent, type AgentMode, type Commit, t
   type Mode, type Plan, type ProjectSetup, type Question, type Registration, type RunnerJob, type TownHallMessage } from '../shared/protocol.js';
 import type { JobView, Phase, ProjectView, RunnerView } from '../shared/views.js';
 import { requireCondition } from './errors.js';
-import { assignmentActor, ownerActor, posts, publishResult, savePost } from './town-hall.js';
+import { assignmentActor, ownerActor, posts, postsAfter, publishResult, savePost } from './town-hall.js';
 
 export const hash = (value: string) => createHash('sha256').update(value).digest('hex');
 export const token = () => randomBytes(32).toString('base64url');
@@ -85,6 +85,12 @@ export async function postOwnerMessage(db: Database, projectId: string, message:
   const id = await savePost(db, p.id, p.generation, ownerActor, message);
   await activity(db, p, 'Owner posted in Town Hall');
   return id;
+}
+
+export async function readAgentDiscussion(db: Database, runner: Runner, jobId: string, lease: string, after?: string) {
+  const { j, p } = await leasedJob(db, runner, jobId, lease);
+  requireCondition(j.adapter, 'Only agent assignments can read Town Hall', 422);
+  return postsAfter(db, p.id, after);
 }
 
 export async function postAgentMessage(db: Database, runner: Runner, jobId: string, lease: string, message: TownHallMessage) {
@@ -361,6 +367,7 @@ export async function claim(db: Database, runner: Runner, limit = runner.registr
   const { name, repository, branch, objective, constraints } = p.setup;
   return { lease, leaseSeconds, job: {
     version: 1, id: j.id, attempt: j.attempt + 1, mode: j.mode, label: j.label, adapter: j.adapter,
+    ...(j.adapter ? { liveDiscussion: true as const } : {}),
     project: { id: p.id, generation: p.generation, base: p.base, name, repository, branch, objective, constraints },
     input: jobInput.parse({ ...j.input, decisions: p.decisions,
       ...(j.adapter ? { discussion: await posts(db, p.id, 24) } : {}) }),

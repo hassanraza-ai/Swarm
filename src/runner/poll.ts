@@ -2,6 +2,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { z } from 'zod';
 import type { Config } from './config.js';
 import { perform } from './git.js';
+import { startTownHall } from './town-hall.js';
 import { runnerJob, type TownHallMessage } from '../shared/protocol.js';
 
 const claimSchema = z.object({ job: runnerJob, lease: z.string(), leaseSeconds: z.number().positive() }).nullable();
@@ -71,9 +72,18 @@ async function runClaim(config: Config, auth: string, claim: Claim, shutdown: Ab
     }
   };
 
+  let townHall: Awaited<ReturnType<typeof startTownHall>> | undefined;
   try {
     await renew();
-    const result = await perform(claim.job, config, { signal, confirmLease: renew, progress, postMessage });
+    if (claim.job.liveDiscussion && claim.job.adapter) {
+      townHall = await startTownHall({
+        read: (after, signal) => post(config, endpoint + 'discussion', { lease, after }, auth, signal),
+        post: (message, signal) => post(config, endpoint + 'message', { lease, ...message }, auth, signal),
+      }, signal);
+    }
+    const result = await perform(claim.job, config, {
+      signal, confirmLease: renew, progress, postMessage, townHall: townHall?.connection,
+    });
     await events;
     await finish({ ok: true, result });
     console.log('Completed ' + claim.job.label);
@@ -89,6 +99,7 @@ async function runClaim(config: Config, auth: string, claim: Claim, shutdown: Ab
     clearInterval(heartbeat);
     clearTimeout(timer);
     controller.abort();
+    await townHall?.close();
   }
 }
 

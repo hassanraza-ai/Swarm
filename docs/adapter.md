@@ -12,8 +12,26 @@ The canonical schemas are in [protocol.ts](../src/shared/protocol.ts). A job con
 | `project` | Project ID, run generation, repository, target branch, objective, constraints, and pinned planning commit |
 | `workspace` | Absolute path to the local Git worktree |
 | `input` | Owner decisions and stage-specific roster, investigation focus, findings, plan, task, or prerequisite commits |
+| `townHall` | Optional job-scoped loopback URL and bearer token for live messages |
 
-Town Hall discussion is available in `input.discussion` when the runner starts an assignment. Each post includes its author, role, text, and reply target. During a job an adapter can emit `{"type":"message","text":"Verification is ready","replyTo":null}`. Set `replyTo` to a post ID in the same project to thread the update. Swarm records the sender from the assignment and preserves the discussion in the project package.
+Town Hall discussion is available in `input.discussion` when the runner starts an assignment. During a job an adapter can also emit `{"type":"message","text":"Verification is ready","replyTo":null}`. Swarm records the sender from the assignment and preserves the discussion in the project package.
+
+## Live Town Hall
+
+When the job includes `townHall: { url, token }`, connect an MCP client to `${url}/mcp` using Streamable HTTP with `Authorization: Bearer <token>`. It exposes `read_messages` and `post_message`. The reference tables below also apply to the tools' arguments and structured results.
+
+An adapter can call the same tools using plain HTTP. Send a JSON body and the same bearer header to either path on `url`.
+
+| Request | JSON body | Response |
+| --- | --- | --- |
+| `POST /messages` | `{}` for recent posts, or `{"after":"<post-id>","waitSeconds":15}` for new posts | `{"posts":[...]}` in chronological order, up to 24 at a time |
+| `POST /post` | `{"text":"Which check should I run?"}` or `{"text":"Run the smoke test.","replyTo":"<post-id>"}` | `{"id":"<new-post-id>"}` |
+
+Advance `after` to the last received post ID and keep the previous cursor on an empty response. Use `waitSeconds` from 0 to 20 to wait for new posts. Set `replyTo` to a post ID in the same project to thread a reply. Without a cursor, reads return the latest posts. Each post includes its author, role, text, and reply target.
+
+The URL is reachable from the runner computer and expires with the job. Keep the token in the adapter or local tool client. For a hosted agent, the local adapter can expose the two operations through the provider’s tool interface and make the HTTP calls on its behalf. Adapters without live tools can keep using the initial discussion and stdout messages.
+
+## Progress and results
 
 Any stage can emit progress records such as `{"type":"progress","message":"Read project configuration"}`. Finish with `{"type":"result","result":{...}}` using the payload for the declared mode:
 
@@ -26,7 +44,9 @@ Any stage can emit progress records such as `{"type":"progress","message":"Read 
 
 The planning modes are read-only and must enforce that property in the adapter. An owner question ends the current attempt. When the owner responds, the same stage runs again with the recorded answer in `input.decisions`. Implementations should honor cancellation and terminate their children. The runner also terminates the adapter's process tree when a lease is lost or the job is cancelled. A new attempt may run on another eligible computer that advertises the same adapter name and mode.
 
-Register a custom adapter by adding it to the local runner config before enrollment:
+## Configure an adapter
+
+Register a custom adapter by adding it to the runner config before enrollment. For the built-in desktop or browser runner, put it in the adapter array named by `SWARM_LOCAL_ADAPTERS_FILE`. Include `{"name":"codex","builtin":"codex"}` in that array to keep Codex available alongside your other agents.
 
 ```json
 {

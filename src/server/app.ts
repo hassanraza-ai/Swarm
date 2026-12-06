@@ -2,7 +2,7 @@ import express, { type ErrorRequestHandler, type Request } from 'express';
 import { createHash, scryptSync, timingSafeEqual } from 'node:crypto';
 import type { Pool } from 'pg';
 import { z } from 'zod';
-import { id, message, projectSetup, runnerRegistration, townHallMessage } from '../shared/protocol.js';
+import { id, message, projectSetup, runnerRegistration, townHallCursor, townHallMessage } from '../shared/protocol.js';
 import { HttpError, requireCondition } from './errors.js';
 import { transaction, type Database } from './db.js';
 import { LocalStore, localRunnerId } from './local-store.js';
@@ -43,9 +43,10 @@ export function createApp(db: Pool | LocalStore, options: Options) {
     requireCondition(result.success, 'Runner authentication required', 401);
     return result.data;
   };
-  const asRunner = <T>(req: Request, job: string, fn: (client: Database, enrolled: Awaited<ReturnType<typeof workflow.identifyRunner>>) => Promise<T>) => {
+  const asRunner = <T>(req: Request, job: string, fn: (client: Database, enrolled: Awaited<ReturnType<typeof workflow.identifyRunner>>) => Promise<T>,
+    readOnly = false) => {
     const credential = runnerSecret(req);
-    return act(async client => fn(client, await workflow.identifyRunner(client, credential)), { job });
+    return act(async client => fn(client, await workflow.identifyRunner(client, credential)), { job, readOnly });
   };
 
   app.use((_req, res, next) => {
@@ -88,6 +89,12 @@ export function createApp(db: Pool | LocalStore, options: Options) {
       await workflow.activity(db, p, j.label + ' · ' + text);
     });
     res.json({ ok: true });
+  });
+  runner.post('/jobs/:id/discussion', async (req, res) => {
+    const jobId = id.parse(req.params.id);
+    const { lease, after } = leaseBody.extend(townHallCursor.shape).parse(req.body);
+    const posts = await asRunner(req, jobId, (db, runner) => workflow.readAgentDiscussion(db, runner, jobId, lease, after), true);
+    res.json({ posts });
   });
   runner.post('/jobs/:id/message', async (req, res) => {
     const jobId = id.parse(req.params.id);

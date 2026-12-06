@@ -9,17 +9,19 @@ import test from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
 import { createApp } from '../src/server/app.js';
 import { LocalStore, localRunnerId } from '../src/server/local-store.js';
-import { agentModes, type ProjectSetup, type RunnerJob } from '../src/shared/protocol.js';
+import { agentModes, type ProjectSetup, type RunnerJob, type TownHallPost } from '../src/shared/protocol.js';
 import type { ProjectView } from '../src/shared/views.js';
 import { checked } from '../src/runner/process.js';
+import { startTownHall } from '../src/runner/town-hall.js';
+import { post } from '../src/runner/poll.js';
 
 const adapter = { name: 'reference', builtin: 'reference' as const };
 const registration = { name: 'This computer', slots: 1, publisher: true, adapters: [{ name: adapter.name, modes: [...agentModes] }] };
 type Claim = { job: RunnerJob; lease: string };
 
-async function serve(root: string, runnerRoot: string) {
+async function serve(root: string, runnerRoot: string, slots = 1) {
   const store = await LocalStore.open(root);
-  const token = await store.setLocalRunner(registration);
+  const token = await store.setLocalRunner({ ...registration, slots });
   const server = createServer().listen(0, '127.0.0.1');
   await once(server, 'listening');
   const origin = 'http://127.0.0.1:' + (server.address() as AddressInfo).port;
@@ -41,7 +43,7 @@ async function serve(root: string, runnerRoot: string) {
   return {
     origin, token, call, request,
     claim: () => call<Claim | null>('/runner/claim', {}, token),
-    config: { server: origin, workRoot: runnerRoot, publisher: true, slots: 1, name: registration.name, adapters: [adapter] },
+    config: { server: origin, workRoot: runnerRoot, publisher: true, slots, name: registration.name, adapters: [adapter] },
     close: async () => {
       await new Promise<void>(resolve => {
         server.closeAllConnections();
@@ -94,8 +96,8 @@ test('a .swarm package carries source and planning history to a fresh installati
     const view = () => app.call<ProjectView>(path);
     const opening = await app.call<{ id: string }>(path + '/town-hall', { text: 'Record the Git evidence in the handoff.' });
 
-    async function run(mode: RunnerJob['mode']) {
-      const item = await app.claim();
+    async function run(mode: RunnerJob['mode'], claim?: Claim) {
+      const item = claim ?? await app.claim();
       assert.ok(item, 'No queued job for ' + mode);
       assert.equal(item.job.mode, mode);
       assert.equal(item.job.project.id, id);
@@ -160,8 +162,66 @@ test('a .swarm package carries source and planning history to a fresh installati
     assert.ok(interrupted);
     assert.equal(interrupted.job.mode, 'implement');
     await app.close();
-    app = await serve(join(root, 'fresh-install'), join(root, 'runner-three'));
-    const firstTwo = [await run('implement'), await run('implement')];
+    app = await serve(join(root, 'fresh-install'), join(root, 'runner-three'), 2);
+    const asking = await app.claim();
+    const answering = await app.claim();
+    assert.ok(asking?.job.liveDiscussion && answering?.job.liveDiscussion);
+    const { id: otherId } = await app.call<{ id: string }>('/projects', { ...setup, name: 'Separate project' });
+    const other = await app.call<{ id: string }>('/projects/' + otherId + '/town-hall', { text: 'Different project' });
+    await app.call('/projects/' + otherId + '/cancel', {});
+    const shutdown = new AbortController();
+    const relays: Awaited<ReturnType<typeof startTownHall>>[] = [];
+    async function connect(item: Claim) {
+      const endpoint = 'jobs/' + item.job.id + '/';
+      const relay = await startTownHall({
+        read: (after, signal) => post(app.config, endpoint + 'discussion', { lease: item.lease, after }, app.token, signal),
+        post: (message, signal) => post(app.config, endpoint + 'message', { lease: item.lease, ...message }, app.token, signal),
+      }, shutdown.signal);
+      relays.push(relay);
+      return (path: string, body: object, bearer = relay.connection.token) => fetch(relay.connection.url + path, {
+        method: 'POST', headers: { Authorization: 'Bearer ' + bearer, 'Content-Type': 'application/json',
+          Accept: 'application/json, text/event-stream' },
+        body: JSON.stringify(body), signal: AbortSignal.timeout(8000),
+      });
+    }
+    let firstTwo: RunnerJob[];
+    try {
+      const scout = await connect(asking);
+      const reviewer = await connect(answering);
+      const mcp = async (method: string, params: object) => {
+        const response = await scout('/mcp', { jsonrpc: '2.0', id: 1, method, params });
+        assert.equal(response.status, 200);
+        const { result, error } = await response.json();
+        assert.ok(result && !error && !result.isError, JSON.stringify(error ?? result));
+        return result;
+      };
+      assert.equal((await mcp('initialize', { protocolVersion: '2025-11-25' })).protocolVersion, '2025-11-25');
+      assert.deepEqual((await mcp('tools/list', {})).tools.map((tool: { name: string }) => tool.name),
+        ['read_messages', 'post_message']);
+      assert.equal((await reviewer('/messages', {}, 'invalid')).status, 401);
+      assert.equal((await reviewer('/messages', { after: other.id })).status, 422);
+      const { posts: initial } = await (await reviewer('/messages', {})).json() as { posts: TownHallPost[] };
+      assert.ok(!initial.some(entry => entry.id === other.id));
+      const questionWait = reviewer('/messages', { after: initial.at(-1)?.id, waitSeconds: 4 });
+      const { id: questionId } = (await mcp('tools/call', {
+        name: 'post_message', arguments: { text: 'Which signal should mark a passing check?' },
+      })).structuredContent;
+      const { posts: questions } = await (await questionWait).json() as { posts: TownHallPost[] };
+      assert.ok(questions.some(entry => entry.id === questionId && entry.jobId === asking.job.id));
+      const replyWait = mcp('tools/call', { name: 'read_messages', arguments: { after: questionId, waitSeconds: 4 } });
+      const written = await reviewer('/post', { text: 'Use GREEN-LIGHT.', replyTo: questionId });
+      assert.equal(written.status, 201);
+      const { id: replyId } = await written.json();
+      const { posts: replies } = (await replyWait).structuredContent as { posts: TownHallPost[] };
+      assert.ok(replies.some(entry => entry.id === replyId && entry.replyTo === questionId && entry.jobId === answering.job.id));
+      const liveView = await view();
+      for (const job of [asking, answering]) assert.equal(liveView.jobs.find(row => row.id === job.job.id)?.status, 'running');
+      firstTwo = [await run('implement', asking), await run('implement', answering)];
+      assert.equal((await reviewer('/messages', {})).status, 409);
+    } finally {
+      shutdown.abort();
+      await Promise.all(relays.map(relay => relay.close()));
+    }
     assert.equal(firstTwo.find(job => job.id === interrupted.job.id)?.attempt, interrupted.job.attempt + 1);
     const dependent = await run('implement');
     assert.deepEqual(dependent.input.commits.map(commit => commit.task), ['first', 'second']);

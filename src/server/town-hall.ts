@@ -41,21 +41,44 @@ export function assignmentActor(job: Assignment): Actor {
   return { kind: 'agent', author: job.adapter === 'codex' ? 'Codex' : job.adapter ?? 'Swarm runner', role, jobId: job.id };
 }
 
+function viewPost(row: StoredPost): TownHallPost {
+  return {
+    id: row.id, generation: row.generation, kind: row.kind, author: row.author, role: row.role,
+    text: row.body, replyTo: row.reply_to, jobId: row.job_id, createdAt: row.created_at.toISOString(),
+  };
+}
+
 export async function posts(db: Database, projectId: string, limit?: 24 | 150): Promise<TownHallPost[]> {
   const { rows } = await db.query<StoredPost>(
     'SELECT * FROM town_hall_posts WHERE project_id=$1 ORDER BY created_at DESC,id DESC' + (limit ? ' LIMIT ' + limit : ''),
     [projectId]);
-  return rows.reverse().map(row => ({
-    id: row.id, generation: row.generation, kind: row.kind, author: row.author, role: row.role,
-    text: row.body, replyTo: row.reply_to, jobId: row.job_id, createdAt: row.created_at.toISOString(),
-  }));
+  return rows.reverse().map(viewPost);
+}
+
+export async function postsAfter(db: Database, projectId: string, after?: string): Promise<TownHallPost[]> {
+  if (!after) return posts(db, projectId, 24);
+  const cursor = await db.query<{ created_at: Date }>(
+    'SELECT created_at FROM town_hall_posts WHERE project_id=$1 AND id=$2', [projectId, after]);
+  requireCondition(cursor.rows[0], 'Town Hall cursor is outside this project', 422);
+  const { rows } = await db.query<StoredPost>(`
+    SELECT * FROM town_hall_posts WHERE project_id=$1
+      AND (created_at>$2 OR (created_at=$2 AND id>$3))
+    ORDER BY created_at,id LIMIT 24
+  `, [projectId, cursor.rows[0].created_at.toISOString(), after]);
+  return rows.map(viewPost);
 }
 
 export async function savePost(db: Database, projectId: string, generation: number, actor: Actor,
-  message: TownHallMessage, id: string = randomUUID(), createdAt = new Date()) {
+  message: TownHallMessage, id: string = randomUUID(), createdAt?: Date) {
   if (message.replyTo) {
     const parent = await db.query('SELECT id FROM town_hall_posts WHERE project_id=$1 AND id=$2', [projectId, message.replyTo]);
     requireCondition(parent.rowCount, 'The message you’re replying to is outside this project', 422);
+  }
+  if (!createdAt) {
+    // A newly committed post must sort after any cursor a reader already received.
+    const latest = await db.query<{ created_at: Date }>(
+      'SELECT created_at FROM town_hall_posts WHERE project_id=$1 ORDER BY created_at DESC,id DESC LIMIT 1', [projectId]);
+    createdAt = new Date(Math.max(Date.now(), (latest.rows[0]?.created_at.getTime() ?? 0) + 1));
   }
   await db.query(`
     INSERT INTO town_hall_posts (id,project_id,generation,kind,author,role,body,reply_to,job_id,created_at)

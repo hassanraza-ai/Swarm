@@ -75,7 +75,7 @@ function adapt(db: DatabaseSync): Database {
   };
 }
 
-type Scope = { project: string } | { job: string } | 'catalog';
+type Scope = { project: string } | { job: string; readOnly?: boolean } | 'catalog';
 interface Package { id: string; path: string; lastEvent?: number }
 
 async function atomicWrite(path: string, text: string) {
@@ -170,8 +170,8 @@ export class LocalStore {
     return operation;
   }
 
-  private connectProject(path: string) {
-    const db = connect(join(path, 'project.sqlite'));
+  private connectProject(path: string, readOnly = false) {
+    const db = connect(join(path, 'project.sqlite'), readOnly);
     try {
       db.prepare('ATTACH DATABASE $1 AS catalog').run({ '$1': this.catalog });
       return db;
@@ -181,12 +181,11 @@ export class LocalStore {
     }
   }
 
-  private async use<T>(pkg: Package | undefined, work: (db: Database) => Promise<T>, mode: 'read' | 'write' = 'write') {
-    // Reads need a consistent multi-query snapshot, not a writer reservation,
-    // catalog attachment, or regeneration of the portable handoff files.
-    const readOnly = mode === 'read';
+  private async use<T>(pkg: Package | undefined, work: (db: Database) => Promise<T>,
+    mode: 'read' | 'read-with-catalog' | 'write' = 'write') {
+    const readOnly = mode !== 'write';
     const db = !pkg ? connect(this.catalog, readOnly)
-      : readOnly ? connect(join(pkg.path, 'project.sqlite'), true) : this.connectProject(pkg.path);
+      : mode === 'read' ? connect(join(pkg.path, 'project.sqlite'), true) : this.connectProject(pkg.path, readOnly);
     try {
       db.exec(readOnly ? 'BEGIN' : 'BEGIN IMMEDIATE');
       let result: T;
@@ -300,12 +299,12 @@ export class LocalStore {
         return this.use(pkg, work);
       }
       for (const pkg of this.packages.values()) {
-        const db = this.connectProject(pkg.path);
+        const db = connect(join(pkg.path, 'project.sqlite'), true);
         const found = (() => {
           try { return db.prepare('SELECT 1 FROM jobs WHERE id=$1').get({ '$1': scope.job }); }
           finally { db.close(); }
         })();
-        if (found) return this.use(pkg, work);
+        if (found) return this.use(pkg, work, scope.readOnly ? 'read-with-catalog' : 'write');
       }
       throw new HttpError(404, 'Job not found');
     });

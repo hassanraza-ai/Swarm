@@ -125,7 +125,7 @@ export function TownHall({ view, plan, runners, onPost, onTeam }: {
           }}/>
         {error && <p className="hall-error" role="alert">{error}</p>}
         <div className="hall-composer-footer">
-          <small>Agents read recent posts when they start an assignment.</small>
+          <small>Connected agents can read and reply while they work.</small>
           <button type="submit" className="button" disabled={sending || !text.trim()}>{sending ? 'Sending…' : 'Send'}</button>
         </div>
       </form>

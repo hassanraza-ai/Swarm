@@ -77,6 +77,13 @@ export const townHallMessage = z.object({
   text: z.string().trim().min(1).max(4_000), replyTo: id.nullable().optional(),
 });
 export type TownHallMessage = z.infer<typeof townHallMessage>;
+export const townHallCursor = z.object({ after: id.optional() });
+export const townHallRead = townHallCursor.extend({ waitSeconds: z.number().int().min(0).max(20).optional() });
+export const townHallConnection = z.object({
+  url: z.string().regex(/^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}$/),
+  token: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+});
+export type TownHallConnection = z.infer<typeof townHallConnection>;
 export const townHallPost = townHallMessage.extend({
   id, replyTo: id.nullable(), kind: z.enum(['owner', 'agent']),
   author: name, role: name, generation: z.number().int().positive(),
@@ -98,10 +105,10 @@ export type JobInput = z.input<typeof jobInput>;
 export const runnerJob = z.object({
   version: z.literal(protocolVersion), id, attempt: z.number().int().positive(),
   mode: z.enum(modes), label: name, project: contextSchema, input: jobInput,
-  adapter: key.nullable(),
+  adapter: key.nullable(), liveDiscussion: z.literal(true).optional(),
 });
 export type RunnerJob = z.infer<typeof runnerJob>;
-export const adapterJob = runnerJob.extend({ mode: agentMode, workspace: z.string().min(1) });
+export const adapterJob = runnerJob.extend({ mode: agentMode, workspace: z.string().min(1), townHall: townHallConnection.optional() });
 export type AdapterJob = z.infer<typeof adapterJob>;
 export const adapterEvent = z.discriminatedUnion('type', [
   z.object({ type: z.literal('progress'), message: name }),

@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { access, mkdir, mkdtemp, rename, rm } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { z } from 'zod';
-import { adapterJob, completionSchemas, sha, type Commit, type RunnerJob, type TownHallMessage } from '../shared/protocol.js';
+import { adapterJob, completionSchemas, sha, type Commit, type RunnerJob, type TownHallConnection, type TownHallMessage } from '../shared/protocol.js';
 import { runAdapter } from './adapter.js';
 import type { Config } from './config.js';
 import { checked, commandError, execute, isolatedEnvironment } from './process.js';
@@ -12,6 +12,7 @@ interface RunOptions {
   confirmLease: () => Promise<void>;
   progress: (message: string) => void;
   postMessage?: (message: TownHallMessage) => void;
+  townHall?: TownHallConnection;
 }
 
 export async function perform(job: RunnerJob, config: Config, options: RunOptions) {
@@ -159,7 +160,7 @@ export async function perform(job: RunnerJob, config: Config, options: RunOption
     const adapter = config.adapters.find(adapter => adapter.name === job.adapter);
     if (!adapter) throw new Error('Configured adapter is missing: ' + job.adapter);
     if (job.mode === 'implement') await apply(input.commits);
-    const result = await runAdapter(adapter, adapterJob.parse({ ...job, workspace }), signal, progress, options.postMessage);
+    const result = await runAdapter(adapter, adapterJob.parse({ ...job, workspace, townHall: options.townHall }), signal, progress, options.postMessage);
     if (job.mode !== 'implement') return result;
     const task = input.task;
     if (!task) throw new Error('Implementation job is missing a task');

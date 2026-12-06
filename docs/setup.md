@@ -27,6 +27,8 @@ npm start
 
 Open [Swarm on this computer](http://127.0.0.1:8080). The app starts a built-in runner with one job slot and saves packages under `~/Swarm/projects`. Set `SWARM_HOME` to use a different location. Local mode uses SQLite bundled with Node.js.
 
+Set `SWARM_LOCAL_SLOTS=2` before starting the local app to let two independent assignments work and talk in Town Hall at the same time. To use multiple agent tools on that computer, set `SWARM_LOCAL_ADAPTERS_FILE` to the absolute path of a JSON file containing an adapter array. The array uses the same entries as the enrolled runner configuration and can mix built-ins and custom executables. [Adapter configuration](adapter.md#configure-an-adapter)
+
 Choose **New project** to start with an empty local repository, import the committed branch of an existing Git checkout, or clone a GitHub repository. Local Git projects use the built-in runner. Approve the reviewed plan to begin work. When the local integration branch passes its checks, choose **Apply to local branch** to fast-forward the package checkout to the verified commit.
 
 Copy a package while its app is stopped to bring it to another installation. Choose **Open .swarm project** and enter the package folder's absolute path. Use `START_HERE.md` for agent handoffs and `history.jsonl` for the complete activity log. See the [local-first development plan](local-first.md) for the format and lifecycle.
@@ -50,7 +52,7 @@ An initial build downloads the container images and locked npm dependencies. Lat
 
 ## Connect a runner
 
-Each computer needs Node.js 22.13 or later, Git, and the agent tools it will run. Build Swarm from the same checkout on each runner, or build once and copy `dist/runner`, `dist/shared`, `package.json`, and `node_modules/zod` with the same relative paths. Start a copied runner with `node dist/runner/index.js` followed by the same commands and arguments.
+Each computer needs Node.js 22.13 or later, Git, and the agent tools it will run. Build Swarm from the same checkout on each runner, or build once and copy `dist/runner`, `dist/shared`, `package.json`, and `package-lock.json` with the same relative paths. Run `npm ci --omit=dev` in the copied directory and use `node dist/runner/index.js` followed by the same commands and arguments.
 
 ```sh
 npm ci

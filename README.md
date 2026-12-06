@@ -24,7 +24,7 @@ and where to resume.
 
 | Step | What Swarm records | What you control |
 | --- | --- | --- |
-| **Town Hall** | Project discussion, replies, and agent updates by role | Post context for the next assignment and see who’s working on the project. |
+| **Town Hall** | Live questions, threaded replies, and agent updates by role | Talk with agents while they work and revisit the thread in the project package. |
 | **Plan** | Objective, findings, decisions, and the proposed task plan | Review the plan and decide when work starts. |
 | **Run** | Agent assignments and results from isolated Git worktrees | Work locally, or enroll runners for GitHub-backed projects. |
 | **Deliver** | Verification findings and a local integration branch or GitHub pull request | Apply or merge the result after reviewing the evidence. |
@@ -45,7 +45,7 @@ npm run build
 npm start
 ```
 
-For live agent work, install Git and sign in to the Codex CLI on the machine running the agent.
+To use the built-in Codex adapter, install Git and sign in to the Codex CLI on the machine running the agent. Other agent tools can join through the [adapter protocol](docs/adapter.md), with live Town Hall tools available over MCP or HTTP.
 To try the workflow with deterministic fixture tasks instead, set
 `SWARM_LOCAL_ADAPTER=reference` before starting Swarm. For example, in a POSIX
 shell: `SWARM_LOCAL_ADAPTER=reference npm start`.

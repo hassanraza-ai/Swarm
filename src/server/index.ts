@@ -1,4 +1,5 @@
 import express from 'express';
+import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createApp } from './app.js';
@@ -33,10 +34,11 @@ app.get(['/', '/projects/:id', '/runners'], (_req, res) => res.sendFile('index.h
 
 const protocolHost = host === '::1' ? '[::1]' : host === 'localhost' ? 'localhost' : '127.0.0.1';
 const adapter = process.env.SWARM_LOCAL_ADAPTER ?? 'codex';
+const adaptersFile = process.env.SWARM_LOCAL_ADAPTERS_FILE;
 const localConfig = local ? configSchema.parse({
   server: 'http://' + protocolHost + ':' + port,
-  name: 'This computer', publisher: true, workRoot: join(home, 'runner'),
-  adapters: [{ name: adapter, builtin: adapter }],
+  name: 'This computer', publisher: true, slots: Number(process.env.SWARM_LOCAL_SLOTS ?? 1), workRoot: join(home, 'runner'),
+  adapters: adaptersFile ? JSON.parse(await readFile(adaptersFile, 'utf8')) : [{ name: adapter, builtin: adapter }],
 }) : undefined;
 const credential = local && localConfig ? await local.setLocalRunner(registration(localConfig)) : undefined;
 const shutdown = new AbortController();
