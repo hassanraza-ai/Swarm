@@ -44,8 +44,8 @@ const jsonFields = new Set(['setup', 'registration', 'question', 'delivery', 'de
 const dateFields = new Set(['created_at', 'updated_at', 'last_seen', 'lease_until', 'expires_at']);
 const boolFields = new Set(['revoked', 'approved']);
 
-function connect(path: string) {
-  const db = new DatabaseSync(path, { enableForeignKeyConstraints: true });
+function connect(path: string, readOnly = false) {
+  const db = new DatabaseSync(path, { enableForeignKeyConstraints: true, readOnly });
   db.exec('PRAGMA busy_timeout=5000');
   db.function('now', () => new Date().toISOString());
   return db;
@@ -176,10 +176,14 @@ export class LocalStore {
     }
   }
 
-  private async use<T>(pkg: Package | undefined, work: (db: Database) => Promise<T>, materialize = true) {
-    const db = pkg ? this.connectProject(pkg.path) : connect(this.catalog);
+  private async use<T>(pkg: Package | undefined, work: (db: Database) => Promise<T>, mode: 'read' | 'write' = 'write') {
+    // Reads need a consistent multi-query snapshot, not a writer reservation,
+    // catalog attachment, or regeneration of the portable handoff files.
+    const readOnly = mode === 'read';
+    const db = !pkg ? connect(this.catalog, readOnly)
+      : readOnly ? connect(join(pkg.path, 'project.sqlite'), true) : this.connectProject(pkg.path);
     try {
-      db.exec('BEGIN IMMEDIATE');
+      db.exec(readOnly ? 'BEGIN' : 'BEGIN IMMEDIATE');
       let result: T;
       try {
         result = await work(adapt(db));
@@ -188,7 +192,7 @@ export class LocalStore {
         db.exec('ROLLBACK');
         throw error;
       }
-      if (pkg && materialize) {
+      if (pkg && !readOnly) {
         await projectFiles(db, pkg, false).catch(error => console.error('Could not update project handoff', String(error)));
       }
       return result;
@@ -303,7 +307,7 @@ export class LocalStore {
     return this.serial(async () => {
       const groups = [];
       for (const pkg of this.packages.values()) {
-        const items = await this.use(pkg, workflow.projects);
+        const items = await this.use(pkg, workflow.projects, 'read');
         groups.push(...items.map(item => ({ ...item, packagePath: pkg.path })));
       }
       return groups.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
@@ -311,9 +315,11 @@ export class LocalStore {
   }
 
   detail(projectId: string) {
-    return this.transaction({ project: projectId }, async db => {
-      const view = await workflow.details(db, projectId);
-      view.project.packagePath = this.packages.get(projectId)?.path;
+    return this.serial(async () => {
+      const pkg = this.packages.get(projectId);
+      requireCondition(pkg, 'Project not found', 404);
+      const view = await this.use(pkg, db => workflow.details(db, projectId), 'read');
+      view.project.packagePath = pkg.path;
       return view;
     });
   }
