@@ -115,16 +115,24 @@ async function start() {
     const ready = await window.webContents.executeJavaScript(`
       new Promise(resolve => {
         const stopAt = Date.now() + 10000;
+        let openedTools = false;
         const check = () => {
-          if (document.querySelector('main h1')?.textContent === 'Desktop smoke project' &&
-              document.body.textContent.includes('Agent handoff')) resolve(true);
-          else if (Date.now() >= stopAt) resolve(false);
+          if (document.querySelector('main h1')?.textContent === 'Desktop smoke project') {
+            if (!openedTools && document.querySelector('#town-hall-message')) {
+              const tabs = Array.from(document.querySelectorAll('nav[aria-label="Project sections"] button'));
+              const tools = tabs.find(tab => tab.textContent === 'Tools');
+              if (tools) { tools.click(); openedTools = true; }
+            }
+            if (openedTools && document.body.textContent.includes('Town Hall archive') &&
+                document.body.textContent.includes('Copy handoff path')) return resolve(true);
+          }
+          if (Date.now() >= stopAt) resolve(false);
           else setTimeout(check, 100);
         };
         check();
       })
     `, true);
-    if (!ready) throw new Error('The project and agent handoff did not render in the desktop window.');
+    if (!ready) throw new Error('Town Hall and the project handoff tools did not render in the desktop window.');
     console.log('Desktop smoke passed');
     app.quit();
   }
