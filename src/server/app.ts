@@ -1,10 +1,11 @@
 import express, { type ErrorRequestHandler, type Request } from 'express';
 import { createHash, scryptSync, timingSafeEqual } from 'node:crypto';
-import type { Pool, PoolClient } from 'pg';
+import type { Pool } from 'pg';
 import { z } from 'zod';
 import { id, message, projectSetup, runnerRegistration } from '../shared/protocol.js';
 import { HttpError, requireCondition } from './errors.js';
-import { transaction } from './db.js';
+import { transaction, type Database } from './db.js';
+import { LocalStore, localRunnerId } from './local-store.js';
 import * as workflow from './workflow.js';
 
 const secret = z.string().regex(/^[\w-]{43}$/);
@@ -15,10 +16,10 @@ const completionBody = z.discriminatedUnion('ok', [
 ]);
 
 interface Options {
-  ownerPassword: string;
+  ownerPassword?: string;
   origin: string;
 }
-export function createApp(db: Pool, options: Options) {
+export function createApp(db: Pool | LocalStore, options: Options) {
   const app = express();
   const api = express.Router();
   const owner = express.Router();
@@ -31,17 +32,20 @@ export function createApp(db: Pool, options: Options) {
     const pair = req.headers.cookie?.split(';').map(part => part.trim()).find(part => part.startsWith(cookieName + '='));
     return secret.safeParse(pair?.slice(cookieName.length + 1));
   };
-  const ownerPassword = createHash('sha256').update(options.ownerPassword).digest();
+  const local = db instanceof LocalStore ? db : undefined;
+  const ownerPassword = options.ownerPassword ? createHash('sha256').update(options.ownerPassword).digest() : undefined;
+  const ownerHost = new URL(options.origin).host;
   let failures = 0, failureReset = 0;
-  const act = <T>(fn: (client: PoolClient) => Promise<T>) => transaction(db, fn);
+  const act = <T>(fn: (client: Database) => Promise<T>, scope: Parameters<LocalStore['transaction']>[0] = 'catalog') =>
+    db instanceof LocalStore ? db.transaction(scope, fn) : transaction(db, fn);
   const runnerSecret = (req: Request) => {
     const result = secret.safeParse(req.headers.authorization?.match(/^Bearer (.+)$/i)?.[1]);
     requireCondition(result.success, 'Runner authentication required', 401);
     return result.data;
   };
-  const asRunner = <T>(req: Request, fn: (client: PoolClient, enrolled: Awaited<ReturnType<typeof workflow.identifyRunner>>) => Promise<T>) => {
+  const asRunner = <T>(req: Request, job: string, fn: (client: Database, enrolled: Awaited<ReturnType<typeof workflow.identifyRunner>>) => Promise<T>) => {
     const credential = runnerSecret(req);
-    return act(async client => fn(client, await workflow.identifyRunner(client, credential)));
+    return act(async client => fn(client, await workflow.identifyRunner(client, credential)), { job });
   };
 
   app.use((_req, res, next) => {
@@ -58,7 +62,7 @@ export function createApp(db: Pool, options: Options) {
     next();
   });
   api.get('/health', async (_req, res) => {
-    await db.query('SELECT 1');
+    await act(db => db.query('SELECT 1'));
     res.json({ ok: true });
   });
   api.use('/runner', runner);
@@ -67,17 +71,19 @@ export function createApp(db: Pool, options: Options) {
     res.status(201).json(await act(client => workflow.enroll(client, registration, code)));
   });
   runner.post('/claim', async (req, res) => {
-    res.json(await asRunner(req, workflow.claim));
+    const credential = runnerSecret(req);
+    res.json(local ? await local.claim(credential) :
+      await act(async client => workflow.claim(client, await workflow.identifyRunner(client, credential))));
   });
   runner.post('/jobs/:id/heartbeat', async (req, res) => {
     const jobId = id.parse(req.params.id), { lease } = leaseBody.parse(req.body);
-    await asRunner(req, (db, runner) => workflow.heartbeat(db, runner, jobId, lease));
+    await asRunner(req, jobId, (db, runner) => workflow.heartbeat(db, runner, jobId, lease));
     res.json({ ok: true });
   });
   runner.post('/jobs/:id/event', async (req, res) => {
     const jobId = id.parse(req.params.id);
     const { lease, text } = leaseBody.extend({ text: z.string().trim().min(1).max(220) }).parse(req.body);
-    await asRunner(req, async (db, runner) => {
+    await asRunner(req, jobId, async (db, runner) => {
       const { j, p } = await workflow.leasedJob(db, runner, jobId, lease);
       await workflow.activity(db, p, j.label + ' · ' + text);
     });
@@ -86,18 +92,25 @@ export function createApp(db: Pool, options: Options) {
   runner.post('/jobs/:id/complete', async (req, res) => {
     const jobId = id.parse(req.params.id);
     const body = completionBody.parse(req.body);
-    await asRunner(req, (db, runner) => workflow.complete(db, runner, jobId, body.lease, body));
+    const archive = await asRunner(req, jobId, async (db, runner) => {
+      const { j, p } = await workflow.leasedJob(db, runner, jobId, body.lease);
+      await workflow.complete(db, runner, jobId, body.lease, body);
+      return body.ok && p.setup.repository !== 'local' && ['inspect', 'implement', 'deliver'].includes(j.mode) ? p.id : null;
+    });
+    if (archive) local?.archiveSource(archive, jobId);
     res.json({ ok: true });
   });
   runner.use((_req, _res) => { throw new HttpError(404, 'Runner endpoint not found'); });
 
   api.use((req, _res, next) => {
+    if (!ownerPassword) requireCondition(local && req.headers.host === ownerHost, 'Invalid local app host', 403);
     if (!['GET', 'HEAD'].includes(req.method)) {
       requireCondition(req.headers.origin === options.origin, 'Request origin is invalid', 403);
     }
     next();
   });
   api.post('/login', async (req, res) => {
+    requireCondition(ownerPassword, 'Sign-in is disabled in local mode', 404);
     const password = z.object({ password: z.string().max(1024) }).parse(req.body).password;
     if (failureReset < Date.now()) {
       failures = 0;
@@ -114,75 +127,94 @@ export function createApp(db: Pool, options: Options) {
     await act(async db => {
       if (existing.success) await db.query('DELETE FROM sessions WHERE token_hash=$1', [workflow.hash(existing.data)]);
       await db.query('DELETE FROM sessions WHERE expires_at<=now()');
-      await db.query("INSERT INTO sessions VALUES($1,now()+interval '12 hours')", [workflow.hash(value)]);
+      await db.query('INSERT INTO sessions VALUES($1,$2)', [workflow.hash(value), new Date(Date.now() + 12 * 60 * 60 * 1000).toISOString()]);
     });
     res.cookie(cookieName, value, { ...cookie, maxAge: 12 * 60 * 60 * 1000 }).json({ ok: true });
   });
   api.use(owner);
   owner.use(async (req, _res, next) => {
+    if (!ownerPassword) return next();
     const credential = cookieSecret(req);
     requireCondition(credential.success, 'Sign in to Swarm', 401);
-    const valid = await db.query('SELECT 1 FROM sessions WHERE token_hash=$1 AND expires_at>now()', [workflow.hash(credential.data)]);
+    const valid = await act(db => db.query('SELECT 1 FROM sessions WHERE token_hash=$1 AND expires_at>now()', [workflow.hash(credential.data)]));
     requireCondition(valid.rowCount, 'Session expired. Sign in to Swarm.', 401);
     next();
   });
   owner.post('/logout', async (req, res) => {
     const credential = cookieSecret(req);
-    if (credential.success) await db.query('DELETE FROM sessions WHERE token_hash=$1', [workflow.hash(credential.data)]);
+    if (credential.success) await act(db => db.query('DELETE FROM sessions WHERE token_hash=$1', [workflow.hash(credential.data)]));
     res.clearCookie(cookieName, cookie).json({ ok: true });
   });
-  owner.get('/projects', async (_req, res) => res.json(await workflow.projects(db)));
-  owner.get('/runners', async (_req, res) => res.json(await workflow.runners(db)));
+  owner.get('/workspace', (_req, res) => res.json({ local: Boolean(local),
+    signIn: Boolean(ownerPassword), projectsRoot: local?.projectsRoot, localRunnerId: local ? localRunnerId : undefined }));
+  owner.get('/projects', async (_req, res) => res.json(local ? await local.summaries() : await act(workflow.projects)));
+  owner.get('/runners', async (_req, res) => res.json(await act(workflow.runners)));
   owner.post('/enrollment-codes', async (_req, res) => {
     const code = workflow.token();
     await act(async db => {
       await db.query('DELETE FROM enrollment_codes WHERE expires_at<=now()');
-      await db.query("INSERT INTO enrollment_codes VALUES($1,now()+interval '15 minutes')", [workflow.hash(code)]);
+      await db.query('INSERT INTO enrollment_codes VALUES($1,$2)', [workflow.hash(code), new Date(Date.now() + 15 * 60 * 1000).toISOString()]);
     });
     res.status(201).json({ code });
   });
   owner.post('/runners/:id/revoke', async (req, res) => {
     const runnerId = id.parse(req.params.id);
+    requireCondition(!local || runnerId !== localRunnerId, 'The built-in runner is managed by the local app');
     await act(async db => {
       const updated = await db.query('UPDATE runners SET revoked=true WHERE id=$1', [runnerId]);
       requireCondition(updated.rowCount, 'Runner not found', 404);
-      await workflow.reap(db);
+      if (!local) await workflow.reap(db);
     });
+    if (local) await local.sweep();
     res.json({ ok: true });
   });
+  owner.post('/projects/open', async (req, res) => {
+    requireCondition(local, 'Opening a package requires the local app', 404);
+    const { path } = z.object({ path: z.string().trim().min(1).max(4096) }).parse(req.body);
+    res.json({ id: await local.openProject(path) });
+  });
   owner.post('/projects', async (req, res) => {
-    const setup = projectSetup.parse(req.body);
-    const id = await act(db => workflow.createProject(db, setup));
-    res.status(201).json({ id });
+    const { sourcePath, ...setup } = projectSetup.extend({ sourcePath: z.string().trim().min(1).max(4096).optional() }).parse(req.body);
+    requireCondition(local || (setup.repository !== 'local' && !sourcePath), 'A local source requires the local app', 422);
+    const projectId = local ? await local.createProject(setup, sourcePath) : await act(db => workflow.createProject(db, setup));
+    res.status(201).json({ id: projectId });
   });
   owner.get('/projects/:id', async (req, res) => {
     const projectId = id.parse(req.params.id);
-    res.json(await act(db => workflow.details(db, projectId)));
+    res.json(local ? await local.detail(projectId) : await act(db => workflow.details(db, projectId)));
   });
   owner.post('/projects/:id/approve', async (req, res) => {
     const projectId = id.parse(req.params.id), { revisionId } = z.object({ revisionId: id }).parse(req.body);
-    await act(db => workflow.approve(db, projectId, revisionId));
+    await act(db => workflow.approve(db, projectId, revisionId), { project: projectId });
     res.json({ ok: true });
   });
   owner.post('/projects/:id/answer', async (req, res) => {
     const projectId = id.parse(req.params.id), body = z.object({ questionJob: id, answer: message }).parse(req.body);
-    await act(db => workflow.answer(db, projectId, body.questionJob, body.answer));
+    await act(db => workflow.answer(db, projectId, body.questionJob, body.answer), { project: projectId });
     res.json({ ok: true });
   });
   owner.post('/projects/:id/revise', async (req, res) => {
     const projectId = id.parse(req.params.id);
     const { feedback, setup } = z.object({ feedback: message, setup: projectSetup.optional() }).parse(req.body);
-    await act(db => workflow.requestRevision(db, projectId, feedback, setup));
+    if (local && setup?.repository === 'local') {
+      requireCondition(setup.runnerIds.length === 1 && setup.runnerIds[0] === localRunnerId, 'Local Git projects use the built-in runner', 422);
+    }
+    await act(db => workflow.requestRevision(db, projectId, feedback, setup), { project: projectId });
     res.json({ ok: true });
   });
   owner.post('/projects/:id/retry', async (req, res) => {
     const projectId = id.parse(req.params.id), { jobId } = z.object({ jobId: id }).parse(req.body);
-    await act(db => workflow.retry(db, projectId, jobId));
+    await act(db => workflow.retry(db, projectId, jobId), { project: projectId });
+    res.json({ ok: true });
+  });
+  owner.post('/projects/:id/apply', async (req, res) => {
+    requireCondition(local, 'Applying a local branch requires the local app', 404);
+    await local.applyDelivery(id.parse(req.params.id));
     res.json({ ok: true });
   });
   owner.post('/projects/:id/cancel', async (req, res) => {
     const projectId = id.parse(req.params.id);
-    await act(db => workflow.cancel(db, projectId));
+    await act(db => workflow.cancel(db, projectId), { project: projectId });
     res.json({ ok: true });
   });
   owner.use((_req, _res) => { throw new HttpError(404, 'Endpoint not found'); });

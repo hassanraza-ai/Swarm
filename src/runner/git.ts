@@ -16,7 +16,10 @@ interface RunOptions {
 export async function perform(job: RunnerJob, config: Config, options: RunOptions) {
   const { project, input } = job;
   const { signal, progress, confirmLease } = options;
-  const repository = project.repository.replace(/\.git$/, '');
+  const isLocal = project.repository === 'local';
+  if (isLocal && !project.localRepository) throw new Error('Local repository was not assigned by the app');
+  const repository = project.localRepository ?? project.repository.replace(/\.git$/, '');
+  const origin = isLocal ? repository : repository + '.git';
   const target = 'refs/heads/' + project.branch;
   const prefix = 'swarm/' + project.id + '/' + project.generation;
   const githubSlug = repository.slice('https://github.com/'.length);
@@ -66,7 +69,7 @@ export async function perform(job: RunnerJob, config: Config, options: RunOption
       const seed = await mkdtemp(join(cache, 'setup-'));
       try {
         await checked('git', ['init', '--bare', seed], 'Initialize local repository cache', opts);
-        await git(['remote', 'add', 'origin', repository + '.git'], 'Configure GitHub repository', seed);
+        await git(['remote', 'add', 'origin', origin], 'Configure GitHub repository', seed);
         try { await rename(seed, mirror); }
         catch (error) {
           // Another runner process may have initialized the same cache.
@@ -93,11 +96,11 @@ export async function perform(job: RunnerJob, config: Config, options: RunOption
         '--state', 'all', '--json', 'url,headRefOid,body,isCrossRepository'], 'Look up existing pull request');
       const checkNames = plan.checks.map(check => [check.executable, ...check.args].join(' ').slice(0, 100).trim());
       await confirmLease();
-      const existing = prSchema.parse(JSON.parse(await list())).find(pr => !pr.isCrossRepository);
+      const existing = isLocal ? undefined : prSchema.parse(JSON.parse(await list())).find(pr => !pr.isCrossRepository);
       if (existing) {
         const verified = proof.exec(existing.body);
         if (verified?.[1] !== existing.headRefOid) throw new Error('Existing pull request has no matching Swarm verification record');
-        return completionSchemas.deliver.parse({ url: existing.url, sha: verified[1], base: verified[2], checks: checkNames });
+        return completionSchemas.deliver.parse({ url: existing.url, branch: head, sha: verified[1], base: verified[2], checks: checkNames });
       }
 
       let candidate = base;
@@ -135,6 +138,7 @@ export async function perform(job: RunnerJob, config: Config, options: RunOption
           progress('Target moved before publication. Integrating again.');
           continue;
         }
+        if (isLocal) return { url: null, branch: head, sha: integrated, base: candidate, checks: checkNames };
         await confirmLease();
         const taskSummary = input.commits.map(commit => '- ' + commit.task + ' · ' +
           commit.summary.replace(/\s+/g, ' ').slice(0, 240) + ' (' + commit.sha.slice(0, 8) + ')').join('\n');
@@ -146,7 +150,7 @@ export async function perform(job: RunnerJob, config: Config, options: RunOption
         ].join('\n\n');
         const url = await gh(['pr', 'create', '--repo', githubSlug, '--head', head, '--base', project.branch,
           '--title', 'Swarm: ' + project.name, '--body-file', '-'], 'Open verified pull request', body);
-        return { url: url.split(/\r?\n/).at(-1), sha: integrated, base: candidate, checks: checkNames };
+        return { url: url.split(/\r?\n/).at(-1), branch: head, sha: integrated, base: candidate, checks: checkNames };
       }
       throw new Error('Target branch kept moving during verification. Retry delivery.');
     }

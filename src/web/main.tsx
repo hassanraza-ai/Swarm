@@ -4,6 +4,13 @@ import type { ProjectSetup } from '../shared/protocol.js';
 import type { JobView, Phase, ProjectSummary, ProjectView, RunnerView } from '../shared/views.js';
 import './styles.css';
 
+interface WorkspaceSettings {
+  local: boolean;
+  signIn: boolean;
+  projectsRoot?: string;
+  localRunnerId?: string;
+}
+
 const labels: Record<Phase, string> = {
   planning: 'Planning', owner_input: 'Decision needed', review: 'Ready for review', executing: 'In progress',
   verifying: 'Verifying', delivered: 'Delivered', blocked: 'Blocked', cancelled: 'Cancelled',
@@ -21,7 +28,7 @@ async function api<T>(path: string, body?: object): Promise<T> {
 }
 const online = (runner: RunnerView) => !runner.revoked && Date.now() - Date.parse(runner.lastSeen) < 60_000;
 const time = (value: string) => new Date(value).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
-const shortRepo = (value: string) => value.replace('https://github.com/', '').replace(/\.git$/, '');
+const shortRepo = (value: string) => value === 'local' ? 'Local repository' : value.replace('https://github.com/', '').replace(/\.git$/, '');
 const errorText = (error: unknown) => error instanceof Error ? error.message : 'Something went wrong';
 
 function Mark() {
@@ -66,14 +73,17 @@ function Login({ onLogin }: { onLogin: () => void }) {
   </section></main>;
 }
 
-function SetupFields({ runners, setup, onSubmit, busy }: {
-  runners: RunnerView[]; setup?: ProjectSetup; onSubmit: (setup: ProjectSetup, feedback?: string) => void; busy: boolean;
+function SetupFields({ runners, workspace, setup, onSubmit, busy }: {
+  runners: RunnerView[]; workspace: WorkspaceSettings; setup?: ProjectSetup;
+  onSubmit: (setup: ProjectSetup & { sourcePath?: string }, feedback?: string) => void; busy: boolean;
 }) {
-  const active = runners.filter(runner => !runner.revoked);
-  const [selected, setSelected] = useState(setup?.runnerIds ?? active.map(runner => runner.id));
+  const [source, setSource] = useState(setup ? (setup.repository === 'local' ? 'new' : 'github') : workspace.local ? 'new' : 'github');
+  const local = source !== 'github';
+  const active = runners.filter(runner => !runner.revoked && (!local || runner.id === workspace.localRunnerId));
+  const [selected, setSelected] = useState(setup?.runnerIds ?? runners.filter(runner => !runner.revoked).map(runner => runner.id));
   const [lead, setLead] = useState(setup ? setup.lead.runnerId + ':' + setup.lead.adapter : '');
   const [publisher, setPublisher] = useState(setup?.publisherId ?? '');
-  const eligible = active.filter(runner => selected.includes(runner.id));
+  const eligible = active.filter(runner => local || selected.includes(runner.id));
   const leads = eligible.flatMap(runner => runner.adapters
     .filter(adapter => ['delegate', 'draft', 'revise'].every(mode => (adapter.modes as string[]).includes(mode)))
     .map(adapter => ({ key: runner.id + ':' + adapter.name, label: runner.name + ' · ' + adapter.name })));
@@ -85,26 +95,34 @@ function SetupFields({ runners, setup, onSubmit, busy }: {
     const data = new FormData(event.currentTarget);
     const [runnerId, adapter] = leadValue.split(':');
     onSubmit({
-      name: String(data.get('name')), repository: String(data.get('repository')).trim(),
+      name: String(data.get('name')), repository: local ? 'local' : String(data.get('repository')).trim(),
+      sourcePath: source === 'local' ? String(data.get('sourcePath')).trim() : undefined,
       branch: String(data.get('branch')).trim(), objective: String(data.get('objective')),
       constraints: String(data.get('constraints')), runnerIds: eligible.map(runner => runner.id),
       lead: { runnerId, adapter }, publisherId: publisherValue,
     }, setup ? String(data.get('feedback')) : undefined);
   }
   return <form className="form" onSubmit={submit}>
-    {setup && <label>Revision request<textarea name="feedback" required placeholder="What should change in the next plan?" rows={3}/></label>}
+    {setup && <label>Planning instructions<textarea name="feedback" required placeholder="What should the agents do next?" rows={3}/></label>}
     <div className="form-grid"><label>Project name<input name="name" maxLength={100} required autoComplete="off"
       defaultValue={setup?.name} placeholder="Example app"/></label>
       <label>Target branch<input name="branch" maxLength={200} required readOnly={!!setup} defaultValue={setup?.branch ?? 'main'}/></label></div>
-    <label>GitHub repository<input name="repository" type="url" readOnly={!!setup} required
-      placeholder="https://github.com/owner/repository" defaultValue={setup?.repository}/></label>
+    {workspace.local && !setup && <label>Project source<select value={source} onChange={event => setSource(event.target.value)}>
+      <option value="new">New local repository</option>
+      <option value="local">Import a local Git repository</option>
+      <option value="github">Import a GitHub repository</option>
+    </select></label>}
+    {source === 'github' && <label>GitHub repository<input name="repository" type="url" readOnly={!!setup} required
+      placeholder="https://github.com/owner/repository" defaultValue={setup?.repository}/></label>}
+    {source === 'local' && <label>Local Git folder<input name="sourcePath" required
+      placeholder="Absolute path to the source checkout"/></label>}
     <label>Objective<textarea name="objective" required rows={3} defaultValue={setup?.objective}
       placeholder="What should the agents deliver?"/></label>
     <label>Constraints<textarea name="constraints" rows={2} defaultValue={setup?.constraints}
       placeholder="Project rules, dependencies, or scope limits"/></label>
     <fieldset><legend>Eligible runners</legend>
       {active.length ? <div className="choices">{active.map(runner => <label key={runner.id} className="choice">
-        <input type="checkbox" checked={selected.includes(runner.id)}
+        <input type="checkbox" checked={local || selected.includes(runner.id)} disabled={local}
           onChange={event => setSelected(current => event.target.checked ? [...current, runner.id] : current.filter(id => id !== runner.id))}/>
         <span>{runner.name}<small>{online(runner) ? 'Online' : 'Offline'}</small></span>
       </label>)}</div> : <p className="muted">Enroll a runner before creating a project.</p>}
@@ -114,7 +132,7 @@ function SetupFields({ runners, setup, onSubmit, busy }: {
         <option value="" disabled>Choose a lead adapter</option>
         {leads.map(option => <option key={option.key} value={option.key}>{option.label}</option>)}
       </select></label>
-      <label>Publishing runner<select value={publisherValue} onChange={event => setPublisher(event.target.value)} required>
+      <label>{local ? 'Verification runner' : 'Publishing runner'}<select value={publisherValue} onChange={event => setPublisher(event.target.value)} required>
         <option value="" disabled>Choose a publishing runner</option>
         {publishers.map(runner => <option key={runner.id} value={runner.id}>{runner.name}</option>)}
       </select></label>
@@ -123,7 +141,9 @@ function SetupFields({ runners, setup, onSubmit, busy }: {
   </form>;
 }
 
-function RunnerPage({ runners, refresh }: { runners: RunnerView[]; refresh: () => Promise<void> }) {
+function RunnerPage({ runners, workspace, refresh }: {
+  runners: RunnerView[]; workspace: WorkspaceSettings; refresh: () => Promise<void>;
+}) {
   const [code, setCode] = useState('');
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState('');
@@ -156,7 +176,7 @@ function RunnerPage({ runners, refresh }: { runners: RunnerView[]; refresh: () =
       {runners.map(runner => <div key={runner.id} className="runner-row">
         <div><strong>{runner.name}</strong><p>{runner.adapters.map(adapter => adapter.name).join(', ')} · {runner.slots} {runner.slots === 1 ? 'slot' : 'slots'}{runner.publisher ? ' · Can publish' : ''}</p></div>
         <span className={'status ' + (online(runner) ? 'delivered' : '')}><i aria-hidden="true"/>{runner.revoked ? 'Revoked' : online(runner) ? 'Online' : 'Offline'}</span>
-        {!runner.revoked && <Button secondary onClick={() => void revoke(runner)}>Revoke</Button>}
+        {!runner.revoked && runner.id !== workspace.localRunnerId && <Button secondary onClick={() => void revoke(runner)}>Revoke</Button>}
       </div>)}
     </section>
   </>;
@@ -178,12 +198,15 @@ function JobRow({ job, runner, canRetry, onRetry }: { job: JobView; runner?: Run
   </div>;
 }
 
-function ProjectPage({ view, runners, refresh }: { view: ProjectView; runners: RunnerView[]; refresh: () => Promise<void> }) {
+function ProjectPage({ view, runners, workspace, refresh }: {
+  view: ProjectView; runners: RunnerView[]; workspace: WorkspaceSettings; refresh: () => Promise<void>;
+}) {
   const { project, revisions } = view;
   const jobs = view.jobs.filter(job => job.generation === project.generation);
   const revision = revisions.find(item => item.generation === project.generation);
   const [section, setSection] = useState<'Overview' | 'Plan' | 'Tasks' | 'Activity'>('Overview');
   const [revising, setRevising] = useState(false);
+  const [copiedHandoff, setCopiedHandoff] = useState(false);
   const [answer, setAnswer] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -225,13 +248,16 @@ function ProjectPage({ view, runners, refresh }: { view: ProjectView; runners: R
       <p>{revision.plan.summary}</p>
       <Button secondary onClick={() => setRevising(prev => !prev)}>Request changes</Button>
     </section>}
-    {project.delivery && <section className="panel decision delivery"><h2>Verified pull request</h2>
+    {project.delivery && <section className="panel decision delivery"><h2>{project.delivery.url ? 'Verified pull request' : 'Verified local branch'}</h2>
       <p>Commit <code>{project.delivery.sha.slice(0, 8)}</code> was verified against <code>{project.delivery.base.slice(0, 8)}</code>.</p>
       <ul>{project.delivery.checks.map((check, index) => <li key={index}>{check}</li>)}</ul>
-      <a className="button" href={project.delivery.url} target="_blank" rel="noreferrer">Review pull request ↗</a>
+      {project.delivery.url ? <a className="button" href={project.delivery.url} target="_blank" rel="noreferrer">Review pull request ↗</a>
+        : <><p><code>{project.delivery.branch}</code></p>
+          {project.delivery.applied ? <p>Applied to the local target branch.</p> :
+            <Button disabled={busy} onClick={() => void action('apply')}>Apply to local branch</Button>}</>}
     </section>}
     {revising && <section className="panel"><h2>Request a revision</h2>
-      <SetupFields runners={runners} setup={project.setup} busy={busy}
+      <SetupFields runners={runners} workspace={workspace} setup={project.setup} busy={busy}
         onSubmit={(setup, feedback) => void action('revise', { setup, feedback })}/></section>}
     {section === 'Overview' && <div className="columns"><div className="stack">
       <section className="panel"><h2>Project brief</h2><p className="preserve">{project.setup.objective}</p>
@@ -239,6 +265,15 @@ function ProjectPage({ view, runners, refresh }: { view: ProjectView; runners: R
       <section className="panel"><div className="section-head"><h2>Planning work</h2><span className="muted">Run {project.generation}</span></div>
         {jobsOf(jobs.filter(job => job.mode !== 'implement' && job.mode !== 'deliver'))}</section>
     </div><div className="stack">
+      {project.packagePath && <section className="panel"><h2>Agent handoff</h2>
+        <p className="muted">Point an agent at START_HERE.md to give it the project history and next steps.</p>
+        <p><code>{project.packagePath}</code></p>
+        <Button secondary onClick={() => {
+          const path = project.packagePath!;
+          void navigator.clipboard.writeText(path + (path.includes('\\') ? '\\' : '/') + 'START_HERE.md')
+            .then(() => setCopiedHandoff(true), () => setCopiedHandoff(false));
+        }}>{copiedHandoff ? 'Copied' : 'Copy handoff path'}</Button>
+      </section>}
       <section className="panel"><h2>Project runners</h2>
         {project.setup.runnerIds.map(id => {
           const runner = runners.find(runner => runner.id === id);
@@ -294,6 +329,7 @@ function ProjectPage({ view, runners, refresh }: { view: ProjectView; runners: R
     <div className="project-actions">
       {section === 'Plan' && project.phase === 'review' && revision && <Button disabled={busy}
         onClick={() => void action('approve', { revisionId: revision.id })}>Approve revision {revision.number} and start</Button>}
+      {project.phase === 'delivered' && <Button secondary onClick={() => setRevising(prev => !prev)}>Plan next run</Button>}
       {['blocked', 'cancelled', 'owner_input'].includes(project.phase) && <Button secondary onClick={() => setRevising(prev => !prev)}>Request revision</Button>}
       {!['cancelled', 'delivered'].includes(project.phase) && <Button secondary disabled={busy}
         onClick={() => { if (window.confirm('Cancel jobs in this run?')) void action('cancel'); }}>Cancel run</Button>}
@@ -306,11 +342,13 @@ function App() {
   const [path, setPath] = useState(location.pathname);
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const [runners, setRunners] = useState<RunnerView[]>([]);
+  const [workspace, setWorkspace] = useState<WorkspaceSettings>({ local: false, signIn: true });
   const [view, setView] = useState<ProjectView | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const selected = /^\/projects\/([\w-]+)$/.exec(path)?.[1];
   const newProject = path === '/projects/new';
+  const openProject = path === '/projects/open';
   function navigate(path: string) {
     if (location.pathname !== path) history.pushState({}, '', path);
     setPath(path);
@@ -330,8 +368,10 @@ function App() {
     } else setError(errorText(error));
   }
   async function refresh() {
-    const [projects, runners] = await Promise.all([api<ProjectSummary[]>('/projects'), api<RunnerView[]>('/runners')]);
-    setProjects(projects); setRunners(runners); setAuth('in');
+    const [projects, runners, workspace] = await Promise.all([
+      api<ProjectSummary[]>('/projects'), api<RunnerView[]>('/runners'), api<WorkspaceSettings>('/workspace'),
+    ]);
+    setProjects(projects); setRunners(runners); setWorkspace(workspace); setAuth('in');
   }
   useEffect(() => {
     if (auth === 'out') return;
@@ -342,10 +382,10 @@ function App() {
   }, [auth]);
   async function refreshProject() {
     await refresh();
-    if (selected && !newProject) setView(await api<ProjectView>('/projects/' + selected));
+    if (selected && !newProject && !openProject) setView(await api<ProjectView>('/projects/' + selected));
   }
   useEffect(() => {
-    if (!selected || newProject || auth !== 'in') return;
+    if (!selected || newProject || openProject || auth !== 'in') return;
     let replaced = false;
     const load = () => { void api<ProjectView>('/projects/' + selected).then(data => {
       if (!replaced) setView(data);
@@ -353,7 +393,7 @@ function App() {
     load();
     const timer = setInterval(load, 2500);
     return () => { replaced = true; clearInterval(timer); };
-  }, [selected, newProject, auth]);
+  }, [selected, newProject, openProject, auth]);
 
   if (auth === 'loading') return <main className="login"><div className="login-card"><Mark/><p>Connecting to Swarm…</p>
     <ErrorNotice>{error}</ErrorNotice></div></main>;
@@ -370,12 +410,12 @@ function App() {
         {!projects.length && <p>No projects yet</p>}
       </nav>
       <div className="sidebar-foot"><span className="avatar">O</span><span>Owner<small>Private workspace</small></span>
-        <button title="Sign out" aria-label="Sign out" onClick={() => void api('/logout', {}).then(
-          () => { setAuth('out'); setView(null); }, handle)}>↗</button></div>
+        {workspace.signIn && <button title="Sign out" aria-label="Sign out" onClick={() => void api('/logout', {}).then(
+          () => { setAuth('out'); setView(null); }, handle)}>↗</button>}</div>
     </aside>
     <div className="work-area">
       <div className="topbar"><span>Workspace</span><span className="topbar-line"/>
-        <span className="topbar-title">{path === '/runners' ? 'Runners' : newProject ? 'New project' : projects.find(project => project.id === selected)?.name ?? 'Projects'}</span>
+        <span className="topbar-title">{path === '/runners' ? 'Runners' : newProject ? 'New project' : openProject ? 'Open project' : projects.find(project => project.id === selected)?.name ?? 'Projects'}</span>
         <button className="top-new" onClick={() => navigate('/projects/new')}>+ New project</button>
       </div>
       {!!projects.length && <nav className="project-tabs" aria-label="Project tabs">{projects.map(project =>
@@ -383,10 +423,20 @@ function App() {
           onClick={() => navigate('/projects/' + project.id)}>{project.name}</button>)}</nav>}
       <main className="content">
         <ErrorNotice>{error}</ErrorNotice>
-        {path === '/runners' ? <RunnerPage runners={runners} refresh={refresh}/> : newProject ? <>
-          <header className="page-title"><div><h1>New project</h1><p>Pick a repository and decide who will plan and deliver the work.</p></div></header>
+        {path === '/runners' ? <RunnerPage runners={runners} workspace={workspace} refresh={refresh}/> : openProject && workspace.local ? <>
+          <header className="page-title"><div><h1>Open a Swarm project</h1><p>Open an existing project folder on this computer.</p></div></header>
+          <section className="panel form-panel"><form className="form" onSubmit={event => {
+            event.preventDefault(); setBusy(true); setError('');
+            const path = String(new FormData(event.currentTarget).get('packagePath'));
+            void api<{ id: string }>('/projects/open', { path }).then(async ({ id }) => {
+              navigate('/projects/' + id); await refresh();
+            }).catch(handle).finally(() => setBusy(false));
+          }}><label>Project folder<input name="packagePath" required placeholder="Absolute path to a .swarm folder"/></label>
+            <Button submit disabled={busy}>Open project</Button></form></section>
+        </> : newProject ? <>
+          <header className="page-title"><div><h1>New project</h1><p>Choose the source and who will plan and verify the work.</p></div></header>
           <section className="panel form-panel"><h2>Project brief and runners</h2>
-            <SetupFields runners={runners} busy={busy} onSubmit={setup => {
+            <SetupFields runners={runners} workspace={workspace} busy={busy} onSubmit={setup => {
               setBusy(true); setError('');
               void api<{ id: string }>('/projects', setup).then(async ({ id }) => {
                 navigate('/projects/' + id); await refresh();
@@ -395,15 +445,17 @@ function App() {
             {!runners.some(runner => runner.publisher && !runner.revoked) && <p>
               A publishing runner is required. <button className="text-link" onClick={() => navigate('/runners')}>Manage runners</button>
             </p>}
-          </section></> : selected ? view?.project.id === selected ? <ProjectPage key={selected} view={view} runners={runners} refresh={refreshProject}/>
+            {workspace.projectsRoot && <p className="muted">Projects are saved in <code>{workspace.projectsRoot}</code>.</p>}
+          </section></> : selected ? view?.project.id === selected ? <ProjectPage key={selected} view={view} runners={runners} workspace={workspace} refresh={refreshProject}/>
           : <p className="muted">Loading project…</p> : <>
             <header className="page-title"><div><h1>Projects</h1><p>Plan, run, and review work across your connected agents.</p></div>
-              <Button onClick={() => navigate('/projects/new')}>+ New project</Button></header>
+              <div className="inline wrap">{workspace.local && <Button secondary onClick={() => navigate('/projects/open')}>Open .swarm project</Button>}
+                <Button onClick={() => navigate('/projects/new')}>+ New project</Button></div></header>
             {projects.length ? <div className="project-grid">{projects.map(project => <button className="panel project-card" key={project.id}
               onClick={() => navigate('/projects/' + project.id)}><Status phase={project.phase}/><strong>{project.name}</strong>
               <span>{shortRepo(project.repository)}</span><small>Updated {time(project.updatedAt)}</small></button>)}</div> :
               <section className="panel empty"><div className="empty-icon"><Mark/></div><h2>Start your first project</h2>
-                <p>Connect a runner, then bring in a GitHub repository for your agents to plan and deliver.</p>
+                <p>{workspace.local ? 'Create a .swarm project to start recording its history.' : 'Connect a runner, then bring in a GitHub repository for your agents to plan and deliver.'}</p>
                 <Button onClick={() => navigate(runners.length ? '/projects/new' : '/runners')}>
                   {runners.length ? 'Create a project' : 'Connect a runner'}</Button></section>}
           </>}

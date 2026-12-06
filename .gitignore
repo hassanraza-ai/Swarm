@@ -4,3 +4,4 @@ dist/
 .runner/
 coverage/
 *.credentials.json
+*.swarm/

@@ -1,8 +1,32 @@
 # Swarm
 
-Swarm is a private, self-hosted workspace for coding agents. Bring in a GitHub repository, connect the computers that will run the agents, and give a project lead an objective. The lead delegates repository investigations, drafts a plan, and revises it after independent critique and any owner decisions. Once you approve a specific revision, agents work in isolated Git worktrees. Swarm verifies their combined changes and opens one GitHub pull request for your review.
+Swarm is a local-first workspace for coding agents. Each project lives in a portable `.swarm` folder with its own Git checkout, plan, decisions, task history, and results. Open projects in the dashboard, point an incoming agent at `START_HERE.md`, and connect runners on other computers when a GitHub-backed project needs them.
 
-## Self-host Swarm
+## Start the local app
+
+Install Node.js 22.13 or later and Git. Sign in to the Codex CLI on the computer that will run the built-in Codex adapter.
+
+```sh
+npm ci
+npm run build
+npm start
+```
+
+Open [Swarm on this computer](http://127.0.0.1:8080). The app starts a built-in runner with one job slot and saves packages under `~/Swarm/projects`. Set `SWARM_HOME` to use a different location. Local mode uses SQLite bundled with Node.js.
+
+Choose **New project** to start with an empty local repository, import the committed branch of an existing Git checkout, or clone a GitHub repository. Local Git projects use the built-in runner. Approve the reviewed plan to begin work. When the local integration branch passes its checks, choose **Apply to local branch** to fast-forward the package checkout to the verified commit.
+
+Copy a package while its app is stopped to bring it to another installation. Choose **Open .swarm project** and enter the package folder's absolute path. Use `START_HERE.md` for agent handoffs and `history.jsonl` for the complete activity log. See the [local-first development plan](docs/local-first.md) for the format and lifecycle.
+
+For a local demonstration, start with `SWARM_LOCAL_ADAPTER=reference npm start` in a POSIX shell, or set `SWARM_LOCAL_ADAPTER` to `reference` in your shell before starting. The reference adapter uses deterministic fixture tasks and works without an agent-provider account.
+
+## Connect remote runners to a local installation
+
+Point an HTTPS reverse proxy at the local app on `127.0.0.1:8080`. Start Swarm with `SWARM_ORIGIN` set to the proxy's public HTTPS origin and `SWARM_OWNER_PASSWORD` set to a strong password of at least 16 characters. Enroll the remote computers using that same HTTPS origin. Choose a GitHub source and select the eligible runners when creating a project.
+
+## Self-host Swarm with PostgreSQL
+
+The PostgreSQL deployment serves projects from a central database. Existing installations can continue using it.
 
 1. Point a DNS name at a server you control. Install Docker with Compose and allow inbound ports 80 and 443 for Caddy.
 2. Clone this repository on the server. Copy `.env.example` to `.env` and set `SWARM_DOMAIN`, a random `POSTGRES_PASSWORD`, and an owner password of at least 16 characters.
@@ -13,7 +37,7 @@ An initial build downloads the container images and locked npm dependencies. Lat
 
 ## Connect a runner
 
-Each computer needs Node.js 22.12 or later, Git, and the agent tools it will run. Build Swarm from the same checkout on each runner, or build once and copy `dist/runner`, `dist/shared`, `package.json`, and `node_modules/zod` with the same relative paths. Start a copied runner with `node dist/runner/index.js` followed by the same commands and arguments.
+Each computer needs Node.js 22.13 or later, Git, and the agent tools it will run. Build Swarm from the same checkout on each runner, or build once and copy `dist/runner`, `dist/shared`, `package.json`, and `node_modules/zod` with the same relative paths. Start a copied runner with `node dist/runner/index.js` followed by the same commands and arguments.
 
 ```sh
 npm ci
@@ -44,7 +68,7 @@ For a deterministic demonstration in a disposable repository, initialize a runne
 
 ## Development and verification
 
-Use a local PostgreSQL database and a development owner password. With PostgreSQL available, configure these variables before starting the API. For example:
+Use `SWARM_ORIGIN=http://127.0.0.1:5173 npm run dev:api` with `npm run dev` for local dashboard development. To exercise the PostgreSQL deployment, configure its connection and an owner password:
 
 ```sh
 export DATABASE_URL=postgres://swarm:swarm@127.0.0.1:5432/swarm
@@ -61,6 +85,6 @@ npm run build
 npm test
 ```
 
-Set `SWARM_TEST_DATABASE_URL` to a local test PostgreSQL connection to enable the workflow test, which creates and removes a temporary schema. This test uses local Git repositories and a GitHub CLI fixture.
+The local package workflow runs with the default tests. Set `SWARM_TEST_DATABASE_URL` to a local test PostgreSQL connection to enable the additional hosted workflow test, which creates and removes a temporary schema. This test uses local Git repositories and a GitHub CLI fixture.
 
 See [the adapter protocol](docs/adapter.md) to connect another agent tool.

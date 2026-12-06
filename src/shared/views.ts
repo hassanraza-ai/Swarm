@@ -9,6 +9,7 @@ export interface ProjectSummary {
   name: string;
   repository: string;
   phase: Phase;
+  packagePath?: string;
   updatedAt: string;
 }
 
@@ -30,6 +31,7 @@ export interface JobView {
   taskId: string | null;
   error: string | null;
   result: unknown;
+  input?: unknown;
 }
 
 export interface ProjectView {
@@ -40,7 +42,7 @@ export interface ProjectView {
     question: Question | null;
     questionJob: string | null;
     decisions: { question: string; answer: string }[];
-    delivery: { url: string; sha: string; base: string; checks: string[] } | null;
+    delivery: { url: string | null; branch?: string; applied?: boolean; sha: string; base: string; checks: string[] } | null;
   };
   revisions: { id: string; generation: number; number: number; plan: Plan; approved: boolean; createdAt: string }[];
   jobs: JobView[];

@@ -1,8 +1,14 @@
-import pg, { type PoolClient } from 'pg';
+import pg, { type QueryResultRow } from 'pg';
+
+export interface Database {
+  query<Row extends QueryResultRow = QueryResultRow>(sql: string, params?: unknown[]):
+    Promise<{ rows: Row[]; rowCount: number | null }>;
+}
+
 
 export const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 8 });
 
-export async function transaction<T>(db: pg.Pool, work: (client: PoolClient) => Promise<T>): Promise<T> {
+export async function transaction<T>(db: pg.Pool, work: (client: Database) => Promise<T>): Promise<T> {
   const client = await db.connect();
   try {
     await client.query('BEGIN');

@@ -1,34 +1,63 @@
 import express from 'express';
-import { resolve } from 'node:path';
+import { homedir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { createApp } from './app.js';
 import { migrate, pool, transaction } from './db.js';
+import { LocalStore } from './local-store.js';
 import { reap } from './workflow.js';
+import { configSchema, registration } from '../runner/config.js';
+import { poll } from '../runner/poll.js';
 
 const ownerPassword = process.env.SWARM_OWNER_PASSWORD;
-const origin = process.env.SWARM_ORIGIN ?? 'http://127.0.0.1:8080';
+const port = Number(process.env.PORT ?? 8080);
+const host = process.env.HOST ?? '127.0.0.1';
+const origin = process.env.SWARM_ORIGIN ?? 'http://127.0.0.1:' + port;
 const url = new URL(origin);
-const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
-if (url.origin !== origin || (url.protocol !== 'https:' && !(url.protocol === 'http:' && loopback))) {
+const isLoopback = (name: string) => ['localhost', '127.0.0.1', '[::1]', '::1'].includes(name);
+if (url.origin !== origin || (url.protocol !== 'https:' && !(url.protocol === 'http:' && isLoopback(url.hostname)))) {
   throw new Error('SWARM_ORIGIN must be an HTTPS origin, or an HTTP loopback origin for development');
 }
-if (!ownerPassword || ownerPassword.length < 16 || ownerPassword.length > 1024) {
+const storage = process.env.SWARM_STORAGE ?? (process.env.DATABASE_URL || process.env.PGHOST ? 'postgres' : 'local');
+if (storage !== 'local' && storage !== 'postgres') throw new Error('SWARM_STORAGE must be local or postgres');
+const passwordRequired = storage === 'postgres' || url.protocol === 'https:' || !isLoopback(host);
+if ((passwordRequired && !ownerPassword) || (ownerPassword && (ownerPassword.length < 16 || ownerPassword.length > 1024))) {
   throw new Error('Set SWARM_OWNER_PASSWORD to a password of at least 16 characters');
 }
-await migrate(pool);
-const app = createApp(pool, { ownerPassword, origin });
+const home = resolve(process.env.SWARM_HOME ?? join(homedir(), 'Swarm'));
+const local = storage === 'local' ? await LocalStore.open(home) : undefined;
+if (!local) await migrate(pool);
+const app = createApp(local ?? pool, { ownerPassword, origin });
 const web = resolve('dist/web');
 app.use(express.static(web, { index: false, dotfiles: 'deny' }));
 app.get(['/', '/projects/:id', '/runners'], (_req, res) => res.sendFile(resolve(web, 'index.html')));
 
-const server = app.listen(Number(process.env.PORT ?? 8080), process.env.HOST ?? '127.0.0.1',
-  () => console.log('Swarm listening for ' + origin));
+const protocolHost = host === '::1' ? '[::1]' : host === 'localhost' ? 'localhost' : '127.0.0.1';
+const adapter = process.env.SWARM_LOCAL_ADAPTER ?? 'codex';
+const localConfig = local ? configSchema.parse({
+  server: 'http://' + protocolHost + ':' + port,
+  name: 'This computer', publisher: true, workRoot: join(home, 'runner'),
+  adapters: [{ name: adapter, builtin: adapter }],
+}) : undefined;
+const credential = local && localConfig ? await local.setLocalRunner(registration(localConfig)) : undefined;
+const shutdown = new AbortController();
+const server = app.listen(port, host, () => {
+  console.log('Swarm is available at ' + origin);
+  if (local) console.log('Project packages: ' + local.projectsRoot);
+});
+let runner: Promise<void> | undefined;
+if (localConfig && credential) {
+  server.once('listening', () => {
+    runner = poll(localConfig, credential, shutdown.signal).catch(error => console.error('Built-in runner failed', error));
+  });
+}
 const sweep = setInterval(() => {
-  transaction(pool, reap).catch(error => console.error('Lease sweep failed', error));
+  (local ? local.sweep() : transaction(pool, reap)).catch(error => console.error('Lease sweep failed', error));
 }, 10_000);
 sweep.unref();
 for (const signal of ['SIGTERM', 'SIGINT'] as const) {
   process.once(signal, () => {
     clearInterval(sweep);
-    server.close(() => void pool.end());
+    shutdown.abort();
+    server.close(() => void Promise.allSettled([runner, local?.stop(), pool.end()]));
   });
 }

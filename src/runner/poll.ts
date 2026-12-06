@@ -1,0 +1,115 @@
+import { setTimeout as delay } from 'node:timers/promises';
+import { z } from 'zod';
+import type { Config } from './config.js';
+import { perform } from './git.js';
+import { runnerJob } from '../shared/protocol.js';
+
+const claimSchema = z.object({ job: runnerJob, lease: z.string(), leaseSeconds: z.number().positive() }).nullable();
+type Claim = NonNullable<z.infer<typeof claimSchema>>;
+
+class ApiError extends Error {
+  constructor(public status: number, message: string) { super(message); }
+}
+export async function post(config: Config, path: string, body: object, token?: string, signal?: AbortSignal): Promise<unknown> {
+  const response = await fetch(config.server.replace(/\/$/, '') + '/api/v1/runner/' + path, {
+    method: 'POST', redirect: 'error', body: JSON.stringify(body),
+    headers: { 'Content-Type': 'application/json', ...(token && { Authorization: 'Bearer ' + token }) },
+    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(8000)]) : AbortSignal.timeout(8000),
+  });
+  const data = await response.json();
+  if (!response.ok) throw new ApiError(response.status, data.error ?? 'Runner request failed');
+  return data;
+}
+
+async function runClaim(config: Config, auth: string, claim: Claim, shutdown: AbortSignal) {
+  const controller = new AbortController();
+  const signal = AbortSignal.any([controller.signal, shutdown]);
+  const endpoint = 'jobs/' + claim.job.id + '/';
+  const lease = claim.lease;
+  let timer: NodeJS.Timeout | undefined;
+  let renewing: Promise<void> | null = null;
+  const startWatchdog = (from: number) => {
+    clearTimeout(timer);
+    timer = setTimeout(() => controller.abort(new Error('Job lease expired')),
+      Math.max(0, from + (claim.leaseSeconds - 5) * 1000 - Date.now()));
+  };
+  const renew = async () => {
+    signal.throwIfAborted();
+    if (!renewing) {
+      const started = Date.now();
+      renewing = post(config, endpoint + 'heartbeat', { lease }, auth, signal).then(() => {
+        startWatchdog(started);
+      }).catch(error => {
+        if (error instanceof ApiError && [401, 409].includes(error.status)) controller.abort(error);
+        throw error;
+      }).finally(() => { renewing = null; });
+    }
+    await renewing;
+  };
+  startWatchdog(Date.now() - 8000);
+  const heartbeat = setInterval(() => void renew().catch(() => {}), 12_000);
+  let events = Promise.resolve();
+  const progress = (text: string) => {
+    events = events.then(async () => {
+      if (!signal.aborted) await post(config, endpoint + 'event', { lease, text: text.slice(0, 220) }, auth, signal);
+    }).catch(() => {});
+  };
+  const finish = async (result: { ok: true; result: unknown } | { ok: false; error: string }) => {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        await post(config, endpoint + 'complete', { lease, ...result }, auth, signal);
+        return;
+      } catch (error) {
+        if (error instanceof ApiError || attempt === 2) throw error;
+        await delay(1000, undefined, { signal });
+      }
+    }
+  };
+
+  try {
+    await renew();
+    const result = await perform(claim.job, config, { signal, confirmLease: renew, progress });
+    await events;
+    await finish({ ok: true, result });
+    console.log('Completed ' + claim.job.label);
+  } catch (error) {
+    const reason = error instanceof Error ? error.message.slice(0, 4000) : 'Job failed';
+    const stale = error instanceof ApiError && [401, 409].includes(error.status);
+    if (!signal.aborted && !stale) {
+      try { await finish({ ok: false, error: reason }); }
+      catch (failure) { console.error('Could not report failure', String(failure)); }
+    }
+    console.error(claim.job.label + ' · ' + reason);
+  } finally {
+    clearInterval(heartbeat);
+    clearTimeout(timer);
+    controller.abort();
+  }
+}
+
+export async function poll(config: Config, token: string, signal: AbortSignal) {
+  const running = new Set<Promise<void>>();
+  console.log(config.name + ' polling ' + config.server + ' with ' + config.slots + ' slot(s)');
+  try {
+    while (!signal.aborted) {
+      if (running.size < config.slots) {
+        try {
+          const claim = claimSchema.parse(await post(config, 'claim', {}, token, signal));
+          if (claim) {
+            const promise = runClaim(config, token, claim, signal)
+              .finally(() => running.delete(promise));
+            running.add(promise);
+          }
+        } catch (error) {
+          if (error instanceof ApiError && error.status === 401) {
+            throw error;
+          }
+          if (!signal.aborted) console.error('Claim failed', String(error));
+        }
+      }
+      await delay(2000, undefined, { signal: signal }).catch(() => {});
+    }
+  } finally {
+    await Promise.allSettled(running);
+  }
+}

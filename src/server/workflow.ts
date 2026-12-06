@@ -1,5 +1,6 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import type { Pool, PoolClient, QueryResultRow } from 'pg';
+import type { QueryResultRow } from 'pg';
+import type { Database } from './db.js';
 import { z } from 'zod';
 import { completionSchemas, jobInput, type Agent, type AgentMode, type Commit, type JobInput,
   type Mode, type Plan, type ProjectSetup, type Question, type Registration, type RunnerJob } from '../shared/protocol.js';
@@ -26,7 +27,7 @@ export interface Runner extends QueryResultRow {
 interface Revision extends QueryResultRow {
   id: string; generation: number; number: number; plan: Plan; approved: boolean; created_at: Date;
 }
-type Reader = Pool | PoolClient;
+type Reader = Database;
 
 function projectSummary(p: Project) {
   return { id: p.id, name: p.setup.name, repository: p.setup.repository, phase: p.phase,
@@ -47,18 +48,18 @@ async function project(db: Reader, id: string) {
 }
 async function jobs(db: Reader, p: Project, currentOnly = true) {
   const { rows } = await db.query<Job>(
-    'SELECT * FROM jobs WHERE project_id=$1 AND ($2::integer IS NULL OR generation=$2) ORDER BY created_at,id',
-    [p.id, currentOnly ? p.generation : null]);
+    'SELECT * FROM jobs WHERE project_id=$1' + (currentOnly ? ' AND generation=$2' : '') + ' ORDER BY created_at,id',
+    currentOnly ? [p.id, p.generation] : [p.id]);
   return rows;
 }
 async function revisions(db: Reader, p: Project) {
   return (await db.query<Revision>('SELECT * FROM revisions WHERE project_id=$1 ORDER BY number DESC', [p.id])).rows;
 }
-export async function details(db: Reader, id: string): Promise<ProjectView> {
+export async function details(db: Reader, id: string, fullHistory = false): Promise<ProjectView> {
   const p = await project(db, id);
   const history = await revisions(db, p);
   const { rows: events } = await db.query<{ id: string; generation: number; message: string; created_at: Date }>(
-    'SELECT * FROM events WHERE project_id=$1 ORDER BY id DESC LIMIT 200', [id]);
+    'SELECT * FROM events WHERE project_id=$1 ORDER BY id DESC' + (fullHistory ? '' : ' LIMIT 200'), [id]);
   return {
     project: { ...projectSummary(p), setup: p.setup, base: p.base, generation: p.generation, question: p.question,
       questionJob: p.question_job, decisions: p.decisions, delivery: p.delivery },
@@ -67,16 +68,17 @@ export async function details(db: Reader, id: string): Promise<ProjectView> {
     jobs: (await jobs(db, p, false)).map(j => ({
       id: j.id, generation: j.generation, label: j.label, mode: j.mode, status: j.status, attempt: j.attempt,
       runnerId: j.runner_id, adapter: j.adapter, taskId: j.task_id, error: j.error, result: j.result,
+      ...(fullHistory ? { input: j.input } : {}),
     })),
-    events: events.map(e => ({ id: e.id, generation: e.generation, message: e.message, createdAt: e.created_at.toISOString() })),
+    events: events.map(e => ({ id: String(e.id), generation: e.generation, message: e.message, createdAt: e.created_at.toISOString() })),
   };
 }
-export async function activity(db: PoolClient, p: Project, message: string) {
+export async function activity(db: Database, p: Project, message: string) {
   await db.query('INSERT INTO events(project_id,generation,message) VALUES ($1,$2,$3)', [p.id, p.generation, message]);
   await db.query('UPDATE projects SET updated_at=now() WHERE id=$1', [p.id]);
 }
 
-async function setPhase(db: PoolClient, p: Project, phase: Phase) {
+async function setPhase(db: Database, p: Project, phase: Phase) {
   await db.query('UPDATE projects SET phase=$2,updated_at=now() WHERE id=$1', [p.id, phase]);
   p.phase = phase;
 }
@@ -124,7 +126,7 @@ function validatePlan(plan: Plan, roster: RunnerView[]) {
   requireCondition(plan.tasks.every(task => roles.has(task.role)), 'Every task needs a valid role', 422);
   orderedTasks(plan);
 }
-async function enqueue(db: PoolClient, p: Project, mode: Mode, label: string, runnerId: string, adapter: string | null,
+async function enqueue(db: Database, p: Project, mode: Mode, label: string, runnerId: string, adapter: string | null,
   input: JobInput = {}, taskId: string | null = null) {
   await db.query(`
     INSERT INTO jobs(id,project_id,generation,mode,label,runner_id,adapter,input,task_id)
@@ -132,14 +134,14 @@ async function enqueue(db: PoolClient, p: Project, mode: Mode, label: string, ru
   `, [randomUUID(), p.id, p.generation, mode, label, runnerId, adapter, input, taskId]);
   await activity(db, p, 'Queued ' + label);
 }
-async function lead(db: PoolClient, p: Project, mode: 'delegate' | 'draft' | 'revise', input: JobInput = {}) {
+async function lead(db: Database, p: Project, mode: 'delegate' | 'draft' | 'revise', input: JobInput = {}) {
   const roster = await eligible(db, p.setup);
   await enqueue(db, p, mode, { delegate: 'Delegate investigations', draft: 'Draft execution plan', revise: 'Revise execution plan' }[mode],
     p.setup.lead.runnerId, p.setup.lead.adapter, {
       ...input, roster: roster.map(r => ({ id: r.id, name: r.name, adapters: r.adapters })),
     });
 }
-async function collectEvidence(db: PoolClient, p: Project): Promise<JobInput['evidence']> {
+async function collectEvidence(db: Database, p: Project): Promise<JobInput['evidence']> {
   const all = await jobs(db, p);
   return all.filter(j => j.status === 'done' && (j.mode === 'investigate' || j.mode === 'critique'))
     .map(j => ({ mode: j.mode as 'investigate' | 'critique', label: j.label, report: z.json().parse(j.result) }));
@@ -153,21 +155,21 @@ function specialist(roster: RunnerView[], mode: 'investigate' | 'critique', pref
   }
   return undefined;
 }
-export async function createProject(db: PoolClient, setup: ProjectSetup) {
+export async function createProject(db: Database, setup: ProjectSetup, id = randomUUID()) {
   await checkSetup(db, setup);
-  const id = randomUUID();
   await db.query("INSERT INTO projects(id,setup,phase) VALUES($1,$2,'planning')", [id, setup]);
   const p = await project(db, id);
+  await activity(db, p, 'Project objective: ' + setup.objective + (setup.constraints ? '\nConstraints: ' + setup.constraints : ''));
   await enqueue(db, p, 'inspect', 'Record repository revision', setup.lead.runnerId, null);
   return id;
 }
 
-async function reviewQuestion(db: PoolClient, p: Project, j: Job, question: Question) {
+async function reviewQuestion(db: Database, p: Project, j: Job, question: Question) {
   await db.query('UPDATE projects SET question=$2,question_job=$3 WHERE id=$1', [p.id, question, j.id]);
   await setPhase(db, p, 'owner_input');
   await activity(db, p, 'The project lead requested a decision');
 }
-export async function answer(db: PoolClient, projectId: string, questionJob: string, value: string) {
+export async function answer(db: Database, projectId: string, questionJob: string, value: string) {
   const p = await project(db, projectId);
   requireCondition(p.phase === 'owner_input' && p.question && p.question_job === questionJob, 'This question is no longer pending');
   const j = (await jobs(db, p)).find(job => job.id === questionJob);
@@ -178,9 +180,9 @@ export async function answer(db: PoolClient, projectId: string, questionJob: str
   await enqueue(db, p, j.mode, j.label, j.runner_id, j.adapter, j.input);
   await activity(db, p, 'Owner answered the planning question');
 }
-export async function requestRevision(db: PoolClient, projectId: string, feedback: string, setup?: ProjectSetup) {
+export async function requestRevision(db: Database, projectId: string, feedback: string, setup?: ProjectSetup) {
   const p = await project(db, projectId);
-  requireCondition(['review', 'blocked', 'cancelled', 'owner_input'].includes(p.phase), 'Cancel active work before requesting a revision');
+  requireCondition(['review', 'blocked', 'cancelled', 'owner_input', 'delivered'].includes(p.phase), 'Cancel active work before requesting a revision');
   if (setup) {
     requireCondition(setup.repository === p.setup.repository && setup.branch === p.setup.branch,
       'Create a separate project for a different repository or branch', 422);
@@ -190,13 +192,33 @@ export async function requestRevision(db: PoolClient, projectId: string, feedbac
     [p.id, p.generation]);
   await db.query(`
     UPDATE projects SET generation=generation+1,phase='planning',base=NULL,
-    feedback=$2,question=NULL,question_job=NULL,setup=COALESCE($3,setup) WHERE id=$1
+    feedback=$2,question=NULL,question_job=NULL,delivery=NULL,setup=COALESCE($3,setup) WHERE id=$1
   `, [p.id, feedback, setup ?? null]);
   const current = await project(db, p.id);
-  await activity(db, current, 'Owner requested a revised plan');
+  await activity(db, current, 'Owner requested a revised plan: ' + feedback);
+  if (setup && (p.setup.objective !== setup.objective || p.setup.constraints !== setup.constraints)) {
+    await activity(db, current, 'Project objective: ' + setup.objective + (setup.constraints ? '\nConstraints: ' + setup.constraints : ''));
+  }
   await enqueue(db, current, 'inspect', 'Record repository revision', current.setup.lead.runnerId, null);
 }
-export async function cancel(db: PoolClient, projectId: string) {
+export async function requeueLocalAttempts(db: Database, projectId: string, runnerId: string) {
+  const p = await project(db, projectId);
+  const { rows } = await db.query<{ label: string }>(`
+    UPDATE jobs SET status='queued',lease_hash=NULL,lease_until=NULL
+    WHERE project_id=$1 AND generation=$2 AND runner_id=$3 AND status='running'
+    RETURNING label
+  `, [projectId, p.generation, runnerId]);
+  for (const row of rows) await activity(db, p, 'Requeued ' + row.label + ' after reopening the local project');
+}
+
+export async function recordApplied(db: Database, projectId: string) {
+  const p = await project(db, projectId);
+  requireCondition(p.delivery && !p.delivery.url, 'There is no verified local delivery');
+  await db.query('UPDATE projects SET delivery=$2 WHERE id=$1', [projectId, { ...p.delivery, applied: true }]);
+  await activity(db, p, 'Applied the verified integration branch to ' + p.setup.branch);
+}
+
+export async function cancel(db: Database, projectId: string) {
   const p = await project(db, projectId);
   requireCondition(!['delivered', 'cancelled'].includes(p.phase), 'This project cannot be cancelled');
   await db.query("UPDATE jobs SET status='cancelled',lease_hash=NULL WHERE project_id=$1 AND generation=$2 AND status IN ('queued','running')",
@@ -205,7 +227,7 @@ export async function cancel(db: PoolClient, projectId: string) {
   await activity(db, p, 'Owner cancelled this run');
 }
 
-async function dispatchTasks(db: PoolClient, p: Project, plan: Plan) {
+async function dispatchTasks(db: Database, p: Project, plan: Plan) {
   if (p.phase !== 'executing') return;
   const all = await jobs(db, p);
   const implementation = all.filter(j => j.mode === 'implement');
@@ -223,11 +245,11 @@ async function dispatchTasks(db: PoolClient, p: Project, plan: Plan) {
   }
   if (completed.size === order.length) {
     await setPhase(db, p, 'verifying');
-    await enqueue(db, p, 'deliver', 'Integrate, verify, and open pull request', p.setup.publisherId, null,
+    await enqueue(db, p, 'deliver', p.setup.repository === 'local' ? 'Integrate and verify local branch' : 'Integrate, verify, and open pull request', p.setup.publisherId, null,
       { plan, commits: order.map(task => completed.get(task.id)!) });
   }
 }
-export async function approve(db: PoolClient, projectId: string, revisionId: string) {
+export async function approve(db: Database, projectId: string, revisionId: string) {
   const p = await project(db, projectId);
   const [revision] = await revisions(db, p);
   requireCondition(p.phase === 'review' && revision?.id === revisionId && revision.generation === p.generation,
@@ -240,30 +262,30 @@ export async function approve(db: PoolClient, projectId: string, revisionId: str
   await dispatchTasks(db, p, revision.plan);
 }
 
-export async function enroll(db: PoolClient, registration: Registration, code: string) {
+export async function enroll(db: Database, registration: Registration, code: string) {
   const used = await db.query('DELETE FROM enrollment_codes WHERE code_hash=$1 AND expires_at>now() RETURNING code_hash', [hash(code)]);
   requireCondition(used.rowCount, 'Enrollment code is invalid or expired', 401);
   const id = randomUUID(), secret = token();
   await db.query('INSERT INTO runners(id,token_hash,registration) VALUES($1,$2,$3)', [id, hash(secret), registration]);
   return { id, token: secret };
 }
-export async function identifyRunner(db: PoolClient, secret: string) {
+export async function identifyRunner(db: Database, secret: string) {
   const { rows: [runner] } = await db.query<Runner>('SELECT * FROM runners WHERE token_hash=$1 AND NOT revoked', [hash(secret)]);
   requireCondition(runner, 'Runner credentials are invalid or revoked', 401);
   return runner;
 }
-async function replacement(db: PoolClient, p: Project, job: Job) {
+async function replacement(db: Database, p: Project, job: Job) {
   if (!job.adapter || !['implement', 'investigate', 'critique'].includes(job.mode)) return job.runner_id;
   const roster = await eligible(db, p.setup);
   return roster.find(r => r.id !== job.runner_id && Date.now() - Date.parse(r.lastSeen) < 60_000 &&
     supports(r, job.adapter!, job.mode as AgentMode))?.id ?? job.runner_id;
 }
-async function fail(db: PoolClient, p: Project, j: Job, error: string) {
+async function fail(db: Database, p: Project, j: Job, error: string) {
   await db.query("UPDATE jobs SET status='failed',error=$2,lease_hash=NULL,lease_until=NULL WHERE id=$1", [j.id, error]);
   await setPhase(db, p, 'blocked');
   await activity(db, p, j.label + ' blocked · ' + error.slice(0, 300));
 }
-export async function reap(db: PoolClient) {
+export async function reap(db: Database) {
   const { rows } = await db.query<Job>(`
     SELECT j.* FROM jobs j JOIN runners r ON r.id=j.runner_id JOIN projects p ON p.id=j.project_id
     WHERE p.generation=j.generation AND ((j.status='running' AND j.lease_until<=now())
@@ -282,7 +304,7 @@ export async function reap(db: PoolClient) {
     await activity(db, p, 'Requeued ' + j.label + ' after runner disconnected');
   }
 }
-export async function retry(db: PoolClient, projectId: string, jobId: string) {
+export async function retry(db: Database, projectId: string, jobId: string) {
   const p = await project(db, projectId);
   const all = await jobs(db, p);
   const j = all.find(job => job.id === jobId && job.status === 'failed');
@@ -300,7 +322,7 @@ export async function retry(db: PoolClient, projectId: string, jobId: string) {
 }
 
 const leaseSeconds = 60;
-export async function claim(db: PoolClient, runner: Runner): Promise<{ job: RunnerJob; lease: string; leaseSeconds: number } | null> {
+export async function claim(db: Database, runner: Runner, limit = runner.registration.slots): Promise<{ job: RunnerJob; lease: string; leaseSeconds: number } | null> {
   await db.query('UPDATE runners SET last_seen=now() WHERE id=$1', [runner.id]);
   await reap(db);
   const { rows: [j] } = await db.query<Job>(`
@@ -309,14 +331,14 @@ export async function claim(db: PoolClient, runner: Runner): Promise<{ job: Runn
       AND p.phase IN ('planning','executing','verifying')
       AND (SELECT count(*) FROM jobs WHERE runner_id=$1 AND status='running') < $2
     ORDER BY j.created_at,j.id LIMIT 1
-  `, [runner.id, runner.registration.slots]);
+  `, [runner.id, limit]);
   if (!j) return null;
   const p = await project(db, j.project_id);
   requireCondition(p.setup.runnerIds.includes(runner.id), 'Runner is outside the project scope', 403);
   const lease = token();
   await db.query(`
-    UPDATE jobs SET status='running',attempt=attempt+1,lease_hash=$2,lease_until=now()+$3*interval '1 second' WHERE id=$1
-  `, [j.id, hash(lease), leaseSeconds]);
+    UPDATE jobs SET status='running',attempt=attempt+1,lease_hash=$2,lease_until=$3 WHERE id=$1
+  `, [j.id, hash(lease), new Date(Date.now() + leaseSeconds * 1000).toISOString()]);
   await activity(db, p, runner.registration.name + ' started ' + j.label);
   const { name, repository, branch, objective, constraints } = p.setup;
   return { lease, leaseSeconds, job: {
@@ -325,7 +347,7 @@ export async function claim(db: PoolClient, runner: Runner): Promise<{ job: Runn
     input: jobInput.parse({ ...j.input, decisions: p.decisions }),
   } };
 }
-export async function leasedJob(db: PoolClient, runner: Runner, jobId: string, lease: string) {
+export async function leasedJob(db: Database, runner: Runner, jobId: string, lease: string) {
   const { rows: [j] } = await db.query<Job>(`
     SELECT j.* FROM jobs j JOIN projects p ON p.id=j.project_id WHERE j.id=$1 AND j.runner_id=$2
       AND lease_hash=$3 AND lease_until>now() AND j.status='running' AND j.generation=p.generation
@@ -333,12 +355,12 @@ export async function leasedJob(db: PoolClient, runner: Runner, jobId: string, l
   requireCondition(j, 'This attempt no longer owns the job');
   return { j, p: await project(db, j.project_id) };
 }
-export async function heartbeat(db: PoolClient, runner: Runner, jobId: string, lease: string) {
+export async function heartbeat(db: Database, runner: Runner, jobId: string, lease: string) {
   await leasedJob(db, runner, jobId, lease);
-  await db.query("UPDATE jobs SET lease_until=now()+$2*interval '1 second' WHERE id=$1", [jobId, leaseSeconds]);
+  await db.query("UPDATE jobs SET lease_until=$2 WHERE id=$1", [jobId, new Date(Date.now() + leaseSeconds * 1000).toISOString()]);
   await db.query('UPDATE runners SET last_seen=now() WHERE id=$1', [runner.id]);
 }
-export async function complete(db: PoolClient, runner: Runner, jobId: string, lease: string,
+export async function complete(db: Database, runner: Runner, jobId: string, lease: string,
   completion: { ok: true; result: unknown } | { ok: false; error: string }) {
   const { j, p } = await leasedJob(db, runner, jobId, lease);
   if (!completion.ok) return fail(db, p, j, completion.error);
@@ -406,11 +428,16 @@ export async function complete(db: PoolClient, runner: Runner, jobId: string, le
     await dispatchTasks(db, p, approved.plan);
   } else {
     const delivery = completionSchemas.deliver.parse(result);
-    const prefix = p.setup.repository.replace(/\.git$/, '') + '/pull/';
-    requireCondition(delivery.url.toLowerCase().startsWith(prefix.toLowerCase()) &&
-      /^\d+$/.test(delivery.url.slice(prefix.length)), 'Pull request is outside the project repository', 422);
+    if (p.setup.repository === 'local') {
+      requireCondition(delivery.url === null && delivery.branch === 'swarm/' + p.id + '/' + p.generation + '/integration',
+        'Local delivery needs the project integration branch', 422);
+    } else {
+      const prefix = p.setup.repository.replace(/\.git$/, '') + '/pull/';
+      requireCondition(delivery.url?.toLowerCase().startsWith(prefix.toLowerCase()) &&
+        /^\d+$/.test(delivery.url.slice(prefix.length)), 'Pull request is outside the project repository', 422);
+    }
     await db.query('UPDATE projects SET delivery=$2 WHERE id=$1', [p.id, delivery]);
     await setPhase(db, p, 'delivered');
-    await activity(db, p, 'Verified pull request is ready');
+    await activity(db, p, delivery.url ? 'Verified pull request is ready' : 'Verified local branch is ready');
   }
 }

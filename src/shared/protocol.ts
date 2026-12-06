@@ -20,14 +20,15 @@ export const capability = z.object({ name: key, modes: z.array(agentMode).min(1)
 export const agent = z.object({ runnerId: id, adapter: key });
 export type Agent = z.infer<typeof agent>;
 
+const storedRepository = z.union([repository, z.literal('local')]);
 export const projectSetup = z.object({
-  name, repository, branch, objective: message, constraints: z.string().max(16_000),
+  name, repository: storedRepository, branch, objective: message, constraints: z.string().max(16_000),
   runnerIds: z.array(id).min(1).max(40), lead: agent, publisherId: id,
 });
 export type ProjectSetup = z.infer<typeof projectSetup>;
 
-export const brief = z.object({ name, repository, branch, objective: message, constraints: z.string().max(16_000) });
-export const contextSchema = brief.extend({ id, base: sha.nullable(), generation: z.number().int().positive() });
+export const brief = z.object({ name, repository: storedRepository, branch, objective: message, constraints: z.string().max(16_000) });
+export const contextSchema = brief.extend({ id, localRepository: z.string().min(1).optional(), base: sha.nullable(), generation: z.number().int().positive() });
 export type ProjectContext = z.infer<typeof contextSchema>;
 
 export const question = z.object({ prompt: message, options: z.array(name).max(8) });
@@ -63,7 +64,7 @@ export const completionSchemas = {
   ...resultSchemas,
   inspect: z.object({ sha }),
   implement: commitSchema,
-  deliver: z.object({ url: z.url(), sha, base: sha, checks: z.array(name).min(1).max(12) }),
+  deliver: z.object({ url: z.url().nullable(), branch: branch.optional(), sha, base: sha, checks: z.array(name).min(1).max(12) }),
 };
 export type Plan = z.infer<typeof planSchema>;
 export type Task = z.infer<typeof taskSchema>;
