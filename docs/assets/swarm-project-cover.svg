@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 284" role="img" aria-labelledby="title desc">
+<title id="title">Swarm</title><desc id="desc">A local workspace for coding agents. Three stages share one portable project: plan, run and deliver.</desc>
+<defs>
+  <linearGradient id="bg" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#101d2d"/><stop offset="1" stop-color="#0b1220"/></linearGradient>
+  <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M24 0H0V24" fill="none" stroke="#354a5d" stroke-opacity=".26"/></pattern>
+</defs>
+<rect width="1200" height="284" rx="24" fill="url(#bg)"/>
+<path d="M627 32h538v220H627z" fill="url(#grid)"/>
+<path d="M628 43v197" stroke="#364b5f"/>
+<g font-family="ui-monospace, SFMono-Regular, Consolas, monospace">
+  <text x="62" y="71" fill="#83e2c4" font-size="17" font-weight="700" letter-spacing="3">LOCAL-FIRST DEVELOPER TOOLS</text>
+  <text x="64" y="186" fill="#b6c4d2" font-size="23">Plan, run and hand off agent work.</text>
+  <text x="65" y="235" fill="#86a1b8" font-size="15">ONE PORTABLE PROJECT / .SWARM</text>
+  <text x="896" y="233" fill="#99bacf" text-anchor="middle" font-size="15">CHECKOUT + DECISIONS + EVIDENCE</text>
+</g>
+<text x="58" y="147" fill="#f4fbff" font-family="system-ui, sans-serif" font-size="81" font-weight="800" letter-spacing="-5">Swarm</text>
+<path d="M735 119h320M735 147v49h320v-49M895 147v49" fill="none" stroke="#6d9aa7" stroke-width="2"/>
+<g font-family="system-ui, sans-serif" font-size="18" font-weight="700" text-anchor="middle">
+  <rect x="680" y="93" width="110" height="54" rx="10" fill="#203a4c" stroke="#71c0cb"/><text x="735" y="126" fill="#ddfaff">Plan</text>
+  <rect x="840" y="93" width="110" height="54" rx="10" fill="#29433b" stroke="#83e2c4"/><text x="895" y="126" fill="#ddffee">Run</text>
+  <rect x="1000" y="93" width="110" height="54" rx="10" fill="#283953" stroke="#9bbcf5"/><text x="1055" y="126" fill="#ecf3ff">Deliver</text>
+</g>
+</svg>

@@ -1,37 +1,42 @@
-<p align="center">
-  <img src="desktop/icon.png" width="88" height="88" alt="Swarm logo">
-</p>
-
 <h1 align="center">Swarm</h1>
+
+<p align="center">
+  <img src="docs/assets/swarm-project-cover.svg" width="1200" alt="Swarm: plan, run and deliver agent work in one portable project.">
+</p>
 
 <p align="center"><strong>A local workspace for coding agents that can pick up where you left off.</strong></p>
 
 <p align="center">
-  <a href="https://github.com/hassanraza-ai/Swarm/actions/runs/47675081586#artifacts">Download Desktop</a>
+  <a href="https://github.com/hassanraza-ai/Swarm/actions/workflows/desktop.yml">Desktop builds</a>
   · <a href="#quick-start">Quick start</a>
-  · <a href="docs/local-first.md">Project format</a>
+  · <a href="#try-the-handoff">Try the handoff</a>
   · <a href="docs/setup.md">Setup guide</a>
 </p>
 
-![Swarm dashboard showing a plan ready for review and a handoff path for the next agent](docs/assets/swarm-overview.webp)
+Swarm keeps a repository, approved plan, decisions, and test evidence together
+in one `.swarm` folder. Hand the folder to a new installation or point a fresh
+agent at `START_HERE.md`. The next person or agent can see what changed, why,
+and where to resume.
 
-## A project your next agent can open
+![Swarm dashboard showing a plan ready for review, with project status and a handoff path](docs/assets/swarm-overview.webp)
 
-A `.swarm` folder holds the checkout, approved plan, decisions, task history, and verification results together. Give a fresh agent `START_HERE.md` so it can see what changed, why it changed, and where to resume.
+## What the workflow looks like
 
-- **Plan together.** Let a lead delegate investigations, ask for decisions, and prepare a plan for your approval.
-- **Run work in parallel.** Agents work in isolated Git worktrees. Enrolled runners can help with GitHub-backed projects from other computers.
-- **Deliver with evidence.** Review a verified local integration branch or a GitHub pull request. The findings and checks stay with the project.
+| Step | What Swarm records | What you control |
+| --- | --- | --- |
+| **Plan** | Objective, findings, decisions, and the proposed task plan | Review the plan and decide when work starts. |
+| **Run** | Agent assignments and results from isolated Git worktrees | Work locally, or enroll runners for GitHub-backed projects. |
+| **Deliver** | Verification findings and a local integration branch or GitHub pull request | Apply or merge the result after reviewing the evidence. |
 
 ## Quick start
 
-| Where you want to work | How to start |
+| Where you want to work | What you need |
 | --- | --- |
-| **Desktop** | Download the Linux `.deb`, Windows installer, or Apple Silicon Mac app from [Desktop builds](https://github.com/hassanraza-ai/Swarm/actions/runs/47675081586#artifacts). These development builds are unsigned and include the app runtime. |
-| **Browser on your PC** | Run the commands below and open [localhost](http://127.0.0.1:8080). |
-| **Remote runners or self-hosting** | Follow the [remote runner and deployment setup](docs/setup.md#connect-remote-runners-to-a-local-installation). |
+| **Desktop** | Open [Desktop builds](https://github.com/hassanraza-ai/Swarm/actions/workflows/desktop.yml), select a successful run, and download the artifact for Linux x64, Windows x64, or macOS ARM64. These unsigned development builds include the app runtime. |
+| **Browser on your PC** | Install Node.js 22.13+ and Git, then start the local workspace with the commands below. |
+| **Remote runners or self-hosting** | Follow the [remote-runner and deployment setup](docs/setup.md#connect-remote-runners-to-a-local-installation). |
 
-For the browser build, install Node.js 22.13 or later and Git. Run these commands from the checkout.
+Run these commands from the checkout, then open [127.0.0.1:8080](http://127.0.0.1:8080):
 
 ```sh
 npm ci
@@ -39,23 +44,30 @@ npm run build
 npm start
 ```
 
-For live work, install Git and sign in to the Codex CLI on the machine running the agent. To try the workflow with fixture tasks, start with `SWARM_LOCAL_ADAPTER=reference npm start` in a POSIX shell.
+For live agent work, install Git and sign in to the Codex CLI on the machine running the agent.
+To try the workflow with deterministic fixture tasks instead, set
+`SWARM_LOCAL_ADAPTER=reference` before starting Swarm. For example, in a POSIX
+shell: `SWARM_LOCAL_ADAPTER=reference npm start`.
 
 ## Try the handoff
 
 1. Choose **New project**, select **New local repository**, and give the agent an objective.
-2. Review the plan and approve it when you’re ready. Swarm stores the project in `~/Swarm/projects` by default.
-3. In **Overview**, select **Copy handoff path** and give the `START_HERE.md` path to a fresh agent. To move the whole project, stop the app, copy its `.swarm` folder, and open the copy in Swarm.
+2. Review and approve the plan. Swarm saves local projects in `~/Swarm/projects` by default.
+3. In **Overview**, choose **Copy handoff path** and give `START_HERE.md` to a fresh agent. To move the whole project, stop Swarm, copy the closed `.swarm` folder, and open the copy in another Swarm installation.
 
 ```text
 Field Notes.swarm/
   START_HERE.md      Current objective, decisions, and next steps
-  history.jsonl      Full activity timeline
+  project.sqlite     Authoritative project state
   project.json       Readable plan and job evidence
-  project.sqlite     Project state
+  history.jsonl      Ordered activity timeline
   repository/        Source checkout and Git history
 ```
 
+The receiving installation uses its own runner credentials. See the
+[local-first design](docs/local-first.md#project-format) for the complete
+format and remote collaboration model.
+
 ## Explore the project
 
-[Setup and development](docs/setup.md) · [Local-first design](docs/local-first.md) · [Runner adapter protocol](docs/adapter.md) · [Competitor landscape](docs/competitors.md)
+[Setup and development](docs/setup.md) · [Project format](docs/local-first.md) · [Runner adapter protocol](docs/adapter.md) · [Competitor landscape](docs/competitors.md)
