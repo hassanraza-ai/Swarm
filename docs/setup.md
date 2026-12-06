@@ -4,7 +4,7 @@
 
 The desktop window uses the same workspace and built-in runner as the browser dashboard. Choose **File → Open .swarm Project** to open an existing package from a native picker. On macOS the app registers `.swarm` project folders for Finder. On Linux and Windows, you can also open a project by passing the folder path to the launcher. **File → Open in Browser** opens the same workspace in your default browser.
 
-Desktop builds are available as workflow artifacts for Ubuntu and Debian (`.deb`), Windows (installer), and macOS (app ZIP). These development builds are unsigned. The app includes its own runtime. Install Git and sign in to the Codex CLI separately for live agent work. [Desktop builds](https://github.com/hassanraza-ai/Swarm/actions/workflows/desktop.yml)
+Start at the [desktop preview downloads](desktop-downloads.md) for exact artifacts, platform instructions, and package checksums. The packages are unsigned and require GitHub sign-in to download. For live Codex work, install Git and sign in to the Codex CLI separately.
 
 To run the desktop launcher from source after building the app:
 
