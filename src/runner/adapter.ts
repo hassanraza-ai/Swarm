@@ -1,10 +1,10 @@
 import { fileURLToPath } from 'node:url';
-import { adapterEvent, resultSchemas, type AdapterJob } from '../shared/protocol.js';
+import { adapterEvent, resultSchemas, type AdapterJob, type TownHallMessage } from '../shared/protocol.js';
 import type { Adapter } from './config.js';
 import { checked, isolatedEnvironment } from './process.js';
 
 export async function runAdapter(adapter: Adapter, job: AdapterJob, signal: AbortSignal,
-  progress: (message: string) => void) {
+  progress: (message: string) => void, postMessage?: (message: TownHallMessage) => void) {
   const builtin = 'builtin' in adapter;
   const executable = builtin ? process.execPath : adapter.command;
   const args = builtin ? [fileURLToPath(new URL('./' + adapter.builtin + '.js', import.meta.url))] : adapter.args;
@@ -22,7 +22,8 @@ export async function runAdapter(adapter: Adapter, job: AdapterJob, signal: Abor
         finished = true;
         result = event.result;
       } else if (count++ < 100) {
-        progress(event.message);
+        if (event.type === 'message') postMessage?.({ text: event.text, replyTo: event.replyTo });
+        else progress(event.message);
       }
     } catch (error) {
       failure = error;

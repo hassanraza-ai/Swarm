@@ -92,6 +92,7 @@ test('a .swarm package carries source and planning history to a fresh installati
     const { id } = await app.call<{ id: string }>('/projects', setup);
     const path = '/projects/' + id;
     const view = () => app.call<ProjectView>(path);
+    const opening = await app.call<{ id: string }>(path + '/town-hall', { text: 'Record the Git evidence in the handoff.' });
 
     async function run(mode: RunnerJob['mode']) {
       const item = await app.claim();
@@ -100,11 +101,24 @@ test('a .swarm package carries source and planning history to a fresh installati
       assert.equal(item.job.project.id, id);
       assert.ok(item.job.project.localRepository?.endsWith('repository'));
       const job = '/runner/jobs/' + item.job.id;
+      if (mode === 'delegate' && !item.job.input.decisions.length) {
+        assert.ok(item.job.input.discussion?.some(post => post.id === opening.id && post.kind === 'owner'));
+        assert.equal((await app.request(job + '/message', {
+          lease: item.lease, text: 'Unrelated reply', replyTo: item.job.id,
+        }, app.token)).status, 422);
+        await app.call(job + '/message', {
+          lease: item.lease, text: 'I will keep the Git evidence with the project.', replyTo: opening.id,
+        }, app.token);
+      }
+      if (mode === 'investigate') assert.ok(item.job.input.discussion?.some(post =>
+        post.kind === 'agent' && post.replyTo === opening.id && post.role === 'Project lead'));
       const result = await perform(item.job, app.config, {
         signal: AbortSignal.timeout(10_000), progress: () => {},
         confirmLease: async () => { await app.call(job + '/heartbeat', { lease: item.lease }, app.token); },
       });
       await app.call(job + '/complete', { lease: item.lease, ok: true, result }, app.token);
+      if (mode === 'delegate') assert.equal((await app.request(job + '/message',
+        { lease: item.lease, text: 'Stale runner message' }, app.token)).status, 409);
       return item.job;
     }
     await run('inspect');
@@ -138,6 +152,9 @@ test('a .swarm package carries source and planning history to a fresh installati
     assert.equal(afterOpen.project.packagePath, copied);
     assert.deepEqual(afterOpen.project.decisions, first.project.decisions);
     assert.deepEqual(afterOpen.revisions, first.revisions);
+    assert.deepEqual(afterOpen.discussion, first.discussion);
+    assert.match(await readFile(join(copied, 'town-hall.jsonl'), 'utf8'), /I will keep the Git evidence/);
+    assert.match(await readFile(join(copied, 'START_HERE.md'), 'utf8'), /## Town Hall/);
     await app.call(path + '/approve', { revisionId: first.revisions[0].id });
     const interrupted = await app.claim();
     assert.ok(interrupted);
@@ -153,6 +170,7 @@ test('a .swarm package carries source and planning history to a fresh installati
     assert.equal(delivered.project.phase, 'delivered');
     assert.equal(delivered.project.delivery?.url, null);
     assert.ok(delivered.project.delivery?.branch);
+    assert.ok(delivered.discussion.some(post => post.kind === 'agent' && post.role === 'Writer 1' && post.text.includes('handoff.txt')));
     await app.call(path + '/apply', {});
     await app.call(path + '/apply', {});
     assert.equal((await view()).project.delivery?.applied, true);

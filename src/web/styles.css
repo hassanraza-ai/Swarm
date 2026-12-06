@@ -186,3 +186,63 @@ ul { padding-left: 1.2rem; }
   .event { flex-wrap: wrap; }
   .runner-row { flex-wrap: wrap; }
 }
+
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0;
+  margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
+.hall-layout {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(230px, .43fr);
+  gap: 17px; align-items: start; margin-top: 17px;
+}
+.hall-room { min-width: 0; border: 1px solid #cfdbcf; border-radius: 15px; background: #fffefa; overflow: hidden; box-shadow: 0 8px 26px #263c2910; }
+.hall-room-header { display: flex; align-items: center; gap: 12px; padding: 15px 19px; background: #e8f0e6; border-bottom: 1px solid #d7e2d5; }
+.hall-room-header p { margin: 3px 0 0; font-size: .8rem; }
+.hall-symbol, .hall-avatar {
+  display: grid; place-items: center; flex: 0 0 auto; border-radius: 9px;
+  width: 36px; height: 36px; color: #244334; background: #e0ecdf; font-size: .76rem; font-weight: 720;
+}
+.hall-symbol { width: 41px; height: 41px; color: #e2efdf; background: #274e3f; font-size: 1.38rem; }
+.hall-count { color: #496055; font-size: .76rem; white-space: nowrap; margin-left: auto; }
+.hall-feed { min-height: 240px; max-height: min(43vh, 410px); overflow-y: auto; }
+.hall-empty { display: grid; align-content: center; justify-items: start; min-height: 240px; padding: 24px; }
+.hall-empty p { max-width: 31ch; margin-bottom: 0; }
+.hall-messages { list-style: none; padding: 0 19px; margin: 0; }
+.hall-message { display: flex; align-items: start; gap: 11px; border-bottom: 1px solid #e6ebe2; padding: 15px 0 12px; }
+.hall-message:last-child { border-bottom: 0; }
+.hall-message.owner .hall-avatar, .hall-avatar.owner { color: #1d453d; background: #cce4dc; }
+.hall-message-content { flex: 1; min-width: 0; }
+.hall-byline { display: flex; flex-wrap: wrap; align-items: baseline; gap: 5px 8px; color: var(--ink); font-size: .88rem; }
+.hall-role { display: inline-block; padding: 2px 7px; border-radius: 4px; color: #3f5c4b; background: #eef3ed; font-weight: 600; font-size: .72rem; }
+.hall-byline time { color: var(--muted); font-size: .72rem; margin-left: auto; }
+.hall-quote { font-size: .78rem; border-left: 2px solid #8aaf97; padding-left: 8px; overflow-wrap: anywhere; }
+.hall-text { color: #263930; margin: 5px 0 3px; font-size: .89rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.hall-reply, .hall-replying button { color: #38644d; background: transparent; border: 0; padding: 3px 0; font-size: .75rem; font-weight: 650; }
+.hall-reply:hover, .hall-replying button:hover { text-decoration: underline; }
+.hall-composer { padding: 12px 17px; border-top: 1px solid #e0e8dc; background: #f7f9f4; }
+.hall-composer textarea { display: block; resize: vertical; min-height: 62px; }
+.hall-composer-footer, .hall-replying { display: flex; gap: 10px; align-items: center; justify-content: space-between; margin-top: 8px; }
+.hall-replying { font-size: .79rem; color: var(--muted); margin: 0 0 8px; }
+.hall-error { color: #8d332d; font-size: .83rem; }
+.hall-side { display: grid; gap: 13px; }
+.hall-side > .panel { margin: 0; }
+.hall-panel > .button { margin-top: 14px; }
+.hall-person { display: flex; align-items: center; gap: 9px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.hall-person:last-child { border-bottom: 0; }
+.hall-person strong { display: block; font-size: .85rem; }
+.hall-person small, .person-runner { display: block; font-size: .76rem; color: var(--muted); margin-top: 3px; }
+.person-runner i { display: inline-block; background: #8a938c; width: 6px; height: 6px; margin-right: 5px; border-radius: 50%; vertical-align: 1px; }
+.person-runner i.online { background: #428653; }
+.tool-row { display: flex; flex-wrap: wrap; gap: 9px; align-items: center; justify-content: space-between; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.tool-row:last-child { padding-bottom: 0; border-bottom: 0; }
+.tool-row p { margin: 3px 0 0; font-size: .84rem; }
+@media (max-width: 900px) {
+  .hall-layout { grid-template-columns: 1fr; }
+  .hall-side { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 575px) {
+  .hall-side { grid-template-columns: 1fr; }
+  .hall-room-header, .hall-composer { padding-inline: 11px; }
+  .hall-messages { padding-inline: 11px; }
+  .hall-byline time { margin-left: 0; }
+}

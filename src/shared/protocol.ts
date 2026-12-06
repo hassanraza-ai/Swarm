@@ -73,7 +73,19 @@ export type Question = z.infer<typeof question>;
 export type Command = z.infer<typeof verificationCommand>;
 export type Finding = z.infer<typeof resultSchemas.investigate>;
 
+export const townHallMessage = z.object({
+  text: z.string().trim().min(1).max(4_000), replyTo: id.nullable().optional(),
+});
+export type TownHallMessage = z.infer<typeof townHallMessage>;
+export const townHallPost = townHallMessage.extend({
+  id, replyTo: id.nullable(), kind: z.enum(['owner', 'agent']),
+  author: name, role: name, generation: z.number().int().positive(),
+  jobId: id.nullable(), createdAt: z.string(),
+});
+export type TownHallPost = z.infer<typeof townHallPost>;
+
 export const jobInput = z.object({
+  discussion: z.array(townHallPost).max(24).optional(),
   evidence: z.array(z.object({ mode: agentMode, label: name, report: z.json() })).default([]),
   decisions: z.array(z.object({ question: message, answer: message })).default([]),
   roster: z.array(z.object({ id, name, adapters: z.array(capability) })).default([]),
@@ -93,6 +105,7 @@ export const adapterJob = runnerJob.extend({ mode: agentMode, workspace: z.strin
 export type AdapterJob = z.infer<typeof adapterJob>;
 export const adapterEvent = z.discriminatedUnion('type', [
   z.object({ type: z.literal('progress'), message: name }),
+  townHallMessage.extend({ type: z.literal('message') }),
   z.object({ type: z.literal('result'), result: z.json() }),
 ]);
 export const runnerRegistration = z.object({

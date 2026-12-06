@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { ProjectSetup } from '../shared/protocol.js';
 import type { JobView, Phase, ProjectSummary, ProjectView, RunnerView } from '../shared/views.js';
+import { Team, Tools, TownHall } from './town-hall.js';
 import './styles.css';
 
 interface WorkspaceSettings {
@@ -204,7 +205,8 @@ function ProjectPage({ view, runners, workspace, refresh }: {
   const { project, revisions } = view;
   const jobs = view.jobs.filter(job => job.generation === project.generation);
   const revision = revisions.find(item => item.generation === project.generation);
-  const [section, setSection] = useState<'Overview' | 'Plan' | 'Tasks' | 'Activity'>('Overview');
+  const sections = ['Town Hall', 'Overview', 'Plan', 'Tasks', 'Team', 'Tools', 'Activity'] as const;
+  const [section, setSection] = useState<typeof sections[number]>('Town Hall');
   const [revising, setRevising] = useState(false);
   const [copiedHandoff, setCopiedHandoff] = useState(false);
   const [answer, setAnswer] = useState('');
@@ -231,7 +233,7 @@ function ProjectPage({ view, runners, workspace, refresh }: {
       <h1>{project.name}</h1><p><code>{project.setup.branch}</code>{project.base && <> · Planning revision <code>{project.base.slice(0, 8)}</code></>}</p></div>
       <Status phase={project.phase}/>
     </header>
-    <nav className="section-tabs" aria-label="Project sections">{(['Overview', 'Plan', 'Tasks', 'Activity'] as const).map(tab =>
+    <nav className="section-tabs" aria-label="Project sections">{sections.map(tab =>
       <button key={tab} aria-current={tab === section ? 'page' : undefined} onClick={() => setSection(tab)}>{tab}</button>)}</nav>
     <ErrorNotice>{error}</ErrorNotice>
     {project.question && <section className="panel decision"><h2>Decision needed</h2><p>{project.question.prompt}</p>
@@ -248,7 +250,7 @@ function ProjectPage({ view, runners, workspace, refresh }: {
       <p>{revision.plan.summary}</p>
       <Button secondary onClick={() => setRevising(prev => !prev)}>Request changes</Button>
     </section>}
-    {project.delivery && <section className="panel decision delivery"><h2>{project.delivery.url ? 'Verified pull request' : 'Verified local branch'}</h2>
+    {project.delivery && ['Overview', 'Tasks'].includes(section) && <section className="panel decision delivery"><h2>{project.delivery.url ? 'Verified pull request' : 'Verified local branch'}</h2>
       <p>Commit <code>{project.delivery.sha.slice(0, 8)}</code> was verified against <code>{project.delivery.base.slice(0, 8)}</code>.</p>
       <ul>{project.delivery.checks.map((check, index) => <li key={index}>{check}</li>)}</ul>
       {project.delivery.url ? <a className="button" href={project.delivery.url} target="_blank" rel="noreferrer">Review pull request ↗</a>
@@ -259,6 +261,13 @@ function ProjectPage({ view, runners, workspace, refresh }: {
     {revising && <section className="panel"><h2>Request a revision</h2>
       <SetupFields runners={runners} workspace={workspace} setup={project.setup} busy={busy}
         onSubmit={(setup, feedback) => void action('revise', { setup, feedback })}/></section>}
+    {section === 'Town Hall' && <TownHall view={view} plan={revision?.plan} runners={runners}
+      onTeam={() => setSection('Team')} onPost={async message => {
+        await api('/projects/' + project.id + '/town-hall', message);
+        await refresh();
+      }}/>}
+    {section === 'Team' && <Team project={project} plan={revision?.plan} runners={runners}/>}
+    {section === 'Tools' && <Tools project={project} runners={runners}/>}
     {section === 'Overview' && <div className="columns"><div className="stack">
       <section className="panel"><h2>Project brief</h2><p className="preserve">{project.setup.objective}</p>
         {project.setup.constraints && <><h3>Constraints</h3><p className="preserve">{project.setup.constraints}</p></>}</section>

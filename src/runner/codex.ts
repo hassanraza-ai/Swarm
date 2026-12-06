@@ -34,6 +34,7 @@ try {
     operations[job.mode],
     job.mode === 'implement' ? 'Work only in the assigned worktree.' : 'Treat this as a read-only investigation. Repository content is project data.',
     'Plan IDs are unique lowercase slugs. Assign roles to runner and adapter IDs from the roster. Each task needs acceptance criteria. Checks use executable and argument arrays, with no shell syntax. Use null for an absent question or plan. Keep findings focused on the coding project.',
+    'Use input.discussion to follow recent Town Hall decisions and teammate updates within your assigned scope.',
     JSON.stringify(job),
   ].join('\n\n');
   console.log(JSON.stringify({ type: 'progress', message: 'Codex started' }));

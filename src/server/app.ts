@@ -2,7 +2,7 @@ import express, { type ErrorRequestHandler, type Request } from 'express';
 import { createHash, scryptSync, timingSafeEqual } from 'node:crypto';
 import type { Pool } from 'pg';
 import { z } from 'zod';
-import { id, message, projectSetup, runnerRegistration } from '../shared/protocol.js';
+import { id, message, projectSetup, runnerRegistration, townHallMessage } from '../shared/protocol.js';
 import { HttpError, requireCondition } from './errors.js';
 import { transaction, type Database } from './db.js';
 import { LocalStore, localRunnerId } from './local-store.js';
@@ -88,6 +88,12 @@ export function createApp(db: Pool | LocalStore, options: Options) {
       await workflow.activity(db, p, j.label + ' · ' + text);
     });
     res.json({ ok: true });
+  });
+  runner.post('/jobs/:id/message', async (req, res) => {
+    const jobId = id.parse(req.params.id);
+    const { lease, ...message } = leaseBody.extend(townHallMessage.shape).parse(req.body);
+    const postId = await asRunner(req, jobId, (db, runner) => workflow.postAgentMessage(db, runner, jobId, lease, message));
+    res.status(201).json({ id: postId });
   });
   runner.post('/jobs/:id/complete', async (req, res) => {
     const jobId = id.parse(req.params.id);
@@ -182,6 +188,12 @@ export function createApp(db: Pool | LocalStore, options: Options) {
   owner.get('/projects/:id', async (req, res) => {
     const projectId = id.parse(req.params.id);
     res.json(local ? await local.detail(projectId) : await act(db => workflow.details(db, projectId)));
+  });
+  owner.post('/projects/:id/town-hall', async (req, res) => {
+    const projectId = id.parse(req.params.id);
+    const message = townHallMessage.parse(req.body);
+    const postId = await act(db => workflow.postOwnerMessage(db, projectId, message), { project: projectId });
+    res.status(201).json({ id: postId });
   });
   owner.post('/projects/:id/approve', async (req, res) => {
     const projectId = id.parse(req.params.id), { revisionId } = z.object({ revisionId: id }).parse(req.body);

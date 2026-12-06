@@ -10,6 +10,7 @@ import { checked } from '../runner/process.js';
 import type { Database } from './db.js';
 import { HttpError, requireCondition } from './errors.js';
 import * as workflow from './workflow.js';
+import { backfillDiscussion, townHallSchema } from './town-hall.js';
 
 export const localRunnerId = 'b4f9dd11-17c9-49c2-9267-a0cbe1484761';
 const manifest = z.object({ format: z.literal('swarm'), version: z.literal(1), id });
@@ -41,7 +42,7 @@ const projectSchema = `
   );
 `;
 const jsonFields = new Set(['setup', 'registration', 'question', 'delivery', 'decisions', 'input', 'result', 'plan']);
-const dateFields = new Set(['created_at', 'updated_at', 'last_seen', 'lease_until', 'expires_at']);
+const dateFields = new Set(['created_at', 'updated_at', 'completed_at', 'last_seen', 'lease_until', 'expires_at']);
 const boolFields = new Set(['revoked', 'approved']);
 
 function connect(path: string, readOnly = false) {
@@ -86,7 +87,7 @@ async function atomicWrite(path: string, text: string) {
 }
 
 function handoff(view: ProjectView) {
-  const { project, revisions, jobs, events } = view;
+  const { project, revisions, jobs, events, discussion } = view;
   const revision = revisions.find(item => item.generation === project.generation);
   const active = jobs.filter(job => job.generation === project.generation);
   return [
@@ -107,7 +108,9 @@ function handoff(view: ProjectView) {
     ...(project.delivery ? ['', '## Verified delivery', '', project.delivery.url ?? project.delivery.branch ?? '',
       'Commit: ' + project.delivery.sha, ...project.delivery.checks.map(check => '- Passed: ' + check)] : []),
     '', '## Recent activity', '', ...events.slice(0, 12).reverse().map(event => '- ' + event.createdAt + ' · ' + event.message.replace(/\s+/g, ' ').slice(0, 260)),
-    '', 'Read project.json for the plan, findings, assignments, and results. Read history.jsonl for the full activity timeline.', '',
+    ...(discussion.length ? ['', '## Town Hall', '', ...discussion.slice(-8).map(post =>
+      '- ' + post.role + ' · ' + post.text.replace(/\s+/g, ' ').slice(0, 280))] : []),
+    '', 'Read project.json for the plan, findings, assignments, and results. Read history.jsonl for the complete activity timeline and town-hall.jsonl for the project discussion.', '',
   ].join('\n');
 }
 
@@ -119,6 +122,8 @@ async function projectFiles(db: DatabaseSync, pkg: Package, force: boolean) {
     version: 1, project: view.project, revisions: view.revisions, jobs: view.jobs,
   }, null, 2) + '\n');
   await atomicWrite(join(pkg.path, 'history.jsonl'), [...view.events].reverse().map(event => JSON.stringify(event)).join('\n') + '\n');
+  await atomicWrite(join(pkg.path, 'town-hall.jsonl'), view.discussion.map(post => JSON.stringify(post)).join('\n') +
+    (view.discussion.length ? '\n' : ''));
   await atomicWrite(join(pkg.path, 'START_HERE.md'), handoff(view));
   pkg.lastEvent = lastEvent;
 }
@@ -221,6 +226,8 @@ export class LocalStore {
         requireCondition(row.length === 1 && row[0].id === meta.id, 'Package database does not match its manifest', 422);
         if (!existing) {
           db.exec('BEGIN IMMEDIATE');
+          db.exec(townHallSchema);
+          await backfillDiscussion(adapt(db));
           await workflow.requeueLocalAttempts(adapt(db), pkg.id, localRunnerId);
           db.exec('COMMIT');
         }
@@ -271,6 +278,7 @@ export class LocalStore {
         const db = this.connectProject(staging);
         try {
           db.exec(projectSchema);
+          db.exec(townHallSchema);
           db.exec('BEGIN IMMEDIATE');
           await workflow.createProject(adapt(db), setup, id);
           db.exec('COMMIT');

@@ -1,0 +1,97 @@
+import { randomUUID } from 'node:crypto';
+import { completionSchemas, type JobInput, type Mode, type TownHallMessage, type TownHallPost } from '../shared/protocol.js';
+import type { Database } from './db.js';
+import { requireCondition } from './errors.js';
+
+export const townHallSchema = `
+  CREATE TABLE IF NOT EXISTS town_hall_posts (
+    id uuid PRIMARY KEY, project_id uuid NOT NULL REFERENCES projects(id),
+    generation integer NOT NULL, kind text NOT NULL, author text NOT NULL, role text NOT NULL,
+    body text NOT NULL, reply_to uuid REFERENCES town_hall_posts(id), job_id uuid,
+    created_at timestamptz NOT NULL DEFAULT (now())
+  );
+  CREATE INDEX IF NOT EXISTS town_hall_project_idx ON town_hall_posts(project_id, created_at DESC, id DESC);
+`;
+
+type Actor = Pick<TownHallPost, 'kind' | 'author' | 'role' | 'jobId'>;
+interface Assignment {
+  id: string;
+  project_id: string;
+  generation: number;
+  mode: Mode;
+  label: string;
+  adapter: string | null;
+  task_id: string | null;
+  input: JobInput;
+}
+interface StoredPost {
+  id: string; generation: number; kind: Actor['kind']; author: string; role: string;
+  body: string; reply_to: string | null; job_id: string | null; created_at: Date;
+}
+export const ownerActor: Actor = { kind: 'owner', author: 'Owner', role: 'Project owner', jobId: null };
+
+export function assignmentActor(job: Assignment): Actor {
+  const plan = job.input.plan;
+  const task = plan?.tasks.find(item => item.id === job.task_id);
+  const implementation = plan?.roles.find(role => role.id === task?.role);
+  const role = implementation?.title ?? {
+    delegate: 'Project lead', draft: 'Project lead', revise: 'Project lead', critique: 'Reviewer',
+    deliver: 'Publisher', inspect: 'Repository scout', investigate: job.label, implement: 'Implementer',
+  }[job.mode];
+  return { kind: 'agent', author: job.adapter === 'codex' ? 'Codex' : job.adapter ?? 'Swarm runner', role, jobId: job.id };
+}
+
+export async function posts(db: Database, projectId: string, limit?: 24 | 150): Promise<TownHallPost[]> {
+  const { rows } = await db.query<StoredPost>(
+    'SELECT * FROM town_hall_posts WHERE project_id=$1 ORDER BY created_at DESC,id DESC' + (limit ? ' LIMIT ' + limit : ''),
+    [projectId]);
+  return rows.reverse().map(row => ({
+    id: row.id, generation: row.generation, kind: row.kind, author: row.author, role: row.role,
+    text: row.body, replyTo: row.reply_to, jobId: row.job_id, createdAt: row.created_at.toISOString(),
+  }));
+}
+
+export async function savePost(db: Database, projectId: string, generation: number, actor: Actor,
+  message: TownHallMessage, id: string = randomUUID(), createdAt = new Date()) {
+  if (message.replyTo) {
+    const parent = await db.query('SELECT id FROM town_hall_posts WHERE project_id=$1 AND id=$2', [projectId, message.replyTo]);
+    requireCondition(parent.rowCount, 'The message you’re replying to is outside this project', 422);
+  }
+  await db.query(`
+    INSERT INTO town_hall_posts (id,project_id,generation,kind,author,role,body,reply_to,job_id,created_at)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT (id) DO NOTHING
+  `, [id, projectId, generation, actor.kind, actor.author, actor.role,
+    message.text, message.replyTo ?? null, actor.jobId, createdAt.toISOString()]);
+  return id;
+}
+
+const publishedModes = ['investigate', 'critique', 'implement', 'revise'] as const;
+export async function publishResult(db: Database, job: Assignment, result: unknown, completedAt?: Date) {
+  let text: string | undefined;
+  if (job.mode === 'investigate' || job.mode === 'critique') {
+    const report = completionSchemas[job.mode].safeParse(result);
+    if (report.success) text = [report.data.summary, ...report.data.findings.slice(0, 4).map(finding => '• ' + finding)].join('\n');
+  } else if (job.mode === 'implement') {
+    const report = completionSchemas.implement.safeParse(result);
+    if (report.success) text = job.label + '\n' + report.data.summary +
+      (report.data.checks.length ? '\nChecks reported: ' + report.data.checks.join(', ') : '');
+  } else if (job.mode === 'revise') {
+    const report = completionSchemas.revise.safeParse(result);
+    if (report.success) text = report.data.plan?.summary;
+  }
+  if (!text) return;
+  await savePost(db, job.project_id, job.generation, assignmentActor(job), { text: text.slice(0, 4_000) }, job.id, completedAt);
+}
+
+export async function backfillDiscussion(db: Database) {
+  const { rows } = await db.query<Assignment & { result: unknown; completed_at: Date }>(`
+    SELECT j.*,COALESCE((
+      SELECT MAX(e.created_at) FROM events e WHERE e.project_id=j.project_id AND e.generation=j.generation
+        AND e.message='Completed ' || j.label
+    ), j.created_at) AS completed_at FROM jobs j
+    WHERE j.status='done' AND j.mode IN (${publishedModes.map(mode => "'" + mode + "'").join(',')})
+      AND NOT EXISTS (SELECT 1 FROM town_hall_posts p WHERE p.id=j.id)
+    ORDER BY completed_at,j.id
+  `);
+  for (const row of rows) await publishResult(db, row, row.result, row.completed_at);
+}

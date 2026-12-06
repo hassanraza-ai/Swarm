@@ -10,10 +10,17 @@ Each project starts as a `.swarm` folder. The local Swarm app owns its history a
 | `project.sqlite` | Authoritative project brief, plan revisions, decisions, jobs, and activity |
 | `START_HERE.md` | Current objective, decisions, assignments, and where to resume |
 | `project.json` | Readable project state, job inputs, findings, and results |
+| `town-hall.jsonl` | Complete project discussion and agent updates |
 | `history.jsonl` | Complete ordered activity history |
 | `repository/` | Project source checkout and Git history |
 
 Swarm updates the readable files after project changes and regenerates them when a package opens. Use those files to read context. Submit decisions, approvals, and jobs through the dashboard or runner interface. The app stores enrollment credentials and sessions in its local catalog outside the package.
+
+## Town Hall
+
+Each project opens in Town Hall. The owner and agents can post updates and reply to messages. Swarm publishes agent findings and completed work with the role that produced them. New assignments include recent replies and updates. The full discussion stays in the package and the handoff file links to it.
+
+Use **Team** to see who owns each assignment and **Tools** to access the handoff, discussion archive, Git checkout, and runner settings. The **Plan** and **Tasks** tabs still handle approval and execution.
 
 ## Local workflow
 

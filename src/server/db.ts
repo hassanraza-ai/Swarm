@@ -1,4 +1,5 @@
 import pg, { type QueryResultRow } from 'pg';
+import { backfillDiscussion, townHallSchema } from './town-hall.js';
 
 export interface Database {
   query<Row extends QueryResultRow = QueryResultRow>(sql: string, params?: unknown[]):
@@ -66,5 +67,7 @@ export async function migrate(db: pg.Pool) {
       CREATE INDEX IF NOT EXISTS jobs_runner_idx ON jobs(runner_id, status, created_at);
       CREATE INDEX IF NOT EXISTS events_project_idx ON events(project_id, id DESC);
     `);
+    await client.query(townHallSchema);
+    await backfillDiscussion(client);
   });
 }

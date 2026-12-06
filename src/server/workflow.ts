@@ -3,9 +3,10 @@ import type { QueryResultRow } from 'pg';
 import type { Database } from './db.js';
 import { z } from 'zod';
 import { completionSchemas, jobInput, type Agent, type AgentMode, type Commit, type JobInput,
-  type Mode, type Plan, type ProjectSetup, type Question, type Registration, type RunnerJob } from '../shared/protocol.js';
+  type Mode, type Plan, type ProjectSetup, type Question, type Registration, type RunnerJob, type TownHallMessage } from '../shared/protocol.js';
 import type { JobView, Phase, ProjectView, RunnerView } from '../shared/views.js';
 import { requireCondition } from './errors.js';
+import { assignmentActor, ownerActor, posts, publishResult, savePost } from './town-hall.js';
 
 export const hash = (value: string) => createHash('sha256').update(value).digest('hex');
 export const token = () => randomBytes(32).toString('base64url');
@@ -70,12 +71,29 @@ export async function details(db: Reader, id: string, fullHistory = false): Prom
       runnerId: j.runner_id, adapter: j.adapter, taskId: j.task_id, error: j.error, result: j.result,
       ...(fullHistory ? { input: j.input } : {}),
     })),
+    discussion: await posts(db, p.id, fullHistory ? undefined : 150),
     events: events.map(e => ({ id: String(e.id), generation: e.generation, message: e.message, createdAt: e.created_at.toISOString() })),
   };
 }
 export async function activity(db: Database, p: Project, message: string) {
   await db.query('INSERT INTO events(project_id,generation,message) VALUES ($1,$2,$3)', [p.id, p.generation, message]);
   await db.query('UPDATE projects SET updated_at=now() WHERE id=$1', [p.id]);
+}
+
+export async function postOwnerMessage(db: Database, projectId: string, message: TownHallMessage) {
+  const p = await project(db, projectId);
+  const id = await savePost(db, p.id, p.generation, ownerActor, message);
+  await activity(db, p, 'Owner posted in Town Hall');
+  return id;
+}
+
+export async function postAgentMessage(db: Database, runner: Runner, jobId: string, lease: string, message: TownHallMessage) {
+  const { j, p } = await leasedJob(db, runner, jobId, lease);
+  requireCondition(j.adapter, 'Only agent assignments can post in Town Hall', 422);
+  const actor = assignmentActor(j);
+  const id = await savePost(db, p.id, p.generation, actor, message);
+  await activity(db, p, actor.role + ' posted in Town Hall');
+  return id;
 }
 
 async function setPhase(db: Database, p: Project, phase: Phase) {
@@ -344,7 +362,8 @@ export async function claim(db: Database, runner: Runner, limit = runner.registr
   return { lease, leaseSeconds, job: {
     version: 1, id: j.id, attempt: j.attempt + 1, mode: j.mode, label: j.label, adapter: j.adapter,
     project: { id: p.id, generation: p.generation, base: p.base, name, repository, branch, objective, constraints },
-    input: jobInput.parse({ ...j.input, decisions: p.decisions }),
+    input: jobInput.parse({ ...j.input, decisions: p.decisions,
+      ...(j.adapter ? { discussion: await posts(db, p.id, 24) } : {}) }),
   } };
 }
 export async function leasedJob(db: Database, runner: Runner, jobId: string, lease: string) {
@@ -367,6 +386,7 @@ export async function complete(db: Database, runner: Runner, jobId: string, leas
   const result = completionSchemas[j.mode].parse(completion.result);
   await db.query("UPDATE jobs SET status='done',result=$2,lease_hash=NULL,lease_until=NULL WHERE id=$1", [j.id, result]);
   await activity(db, p, 'Completed ' + j.label);
+  await publishResult(db, j, result);
 
   if (j.mode === 'inspect') {
     const { sha } = completionSchemas.inspect.parse(result);

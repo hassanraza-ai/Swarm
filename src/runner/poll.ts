@@ -2,7 +2,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { z } from 'zod';
 import type { Config } from './config.js';
 import { perform } from './git.js';
-import { runnerJob } from '../shared/protocol.js';
+import { runnerJob, type TownHallMessage } from '../shared/protocol.js';
 
 const claimSchema = z.object({ job: runnerJob, lease: z.string(), leaseSeconds: z.number().positive() }).nullable();
 type Claim = NonNullable<z.infer<typeof claimSchema>>;
@@ -54,6 +54,11 @@ async function runClaim(config: Config, auth: string, claim: Claim, shutdown: Ab
       if (!signal.aborted) await post(config, endpoint + 'event', { lease, text: text.slice(0, 220) }, auth, signal);
     }).catch(() => {});
   };
+  const postMessage = (message: TownHallMessage) => {
+    events = events.then(async () => {
+      if (!signal.aborted) await post(config, endpoint + 'message', { lease, ...message }, auth, signal);
+    }).catch(error => { console.error('Could not post Town Hall message', String(error)); });
+  };
   const finish = async (result: { ok: true; result: unknown } | { ok: false; error: string }) => {
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
@@ -68,7 +73,7 @@ async function runClaim(config: Config, auth: string, claim: Claim, shutdown: Ab
 
   try {
     await renew();
-    const result = await perform(claim.job, config, { signal, confirmLease: renew, progress });
+    const result = await perform(claim.job, config, { signal, confirmLease: renew, progress, postMessage });
     await events;
     await finish({ ok: true, result });
     console.log('Completed ' + claim.job.label);

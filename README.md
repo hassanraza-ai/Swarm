@@ -24,6 +24,7 @@ and where to resume.
 
 | Step | What Swarm records | What you control |
 | --- | --- | --- |
+| **Town Hall** | Project discussion, replies, and agent updates by role | Post context for the next assignment and see who’s working on the project. |
 | **Plan** | Objective, findings, decisions, and the proposed task plan | Review the plan and decide when work starts. |
 | **Run** | Agent assignments and results from isolated Git worktrees | Work locally, or enroll runners for GitHub-backed projects. |
 | **Deliver** | Verification findings and a local integration branch or GitHub pull request | Apply or merge the result after reviewing the evidence. |
@@ -60,6 +61,7 @@ Field Notes.swarm/
   START_HERE.md      Current objective, decisions, and next steps
   project.sqlite     Authoritative project state
   project.json       Readable plan and job evidence
+  town-hall.jsonl    Full project discussion
   history.jsonl      Ordered activity timeline
   repository/        Source checkout and Git history
 ```

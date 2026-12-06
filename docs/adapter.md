@@ -13,6 +13,8 @@ The canonical schemas are in [protocol.ts](../src/shared/protocol.ts). A job con
 | `workspace` | Absolute path to the local Git worktree |
 | `input` | Owner decisions and stage-specific roster, investigation focus, findings, plan, task, or prerequisite commits |
 
+Town Hall discussion is available in `input.discussion` when the runner starts an assignment. Each post includes its author, role, text, and reply target. During a job an adapter can emit `{"type":"message","text":"Verification is ready","replyTo":null}`. Set `replyTo` to a post ID in the same project to thread the update. Swarm records the sender from the assignment and preserves the discussion in the project package.
+
 Any stage can emit progress records such as `{"type":"progress","message":"Read project configuration"}`. Finish with `{"type":"result","result":{...}}` using the payload for the declared mode:
 
 | Mode | Result |
