@@ -284,6 +284,10 @@ function ProjectPage({ view, runners, refresh }: { view: ProjectView; runners: R
       {jobs.some(job => job.mode === 'deliver') && <><h3>Delivery</h3>{jobsOf(jobs.filter(job => job.mode === 'deliver'))}</>}
     </section>}
     {section === 'Activity' && <div className="stack">
+      {!!project.decisions.length && <section className="panel"><h2>Owner decisions</h2>
+        {project.decisions.map((decision, index) => <details key={index}>
+          <summary>{decision.question}</summary><p className="preserve">{decision.answer}</p></details>)}
+      </section>}
       <section className="panel"><h2>Activity timeline</h2>
         {view.events.map(event => <div key={event.id} className="event"><span>{event.message}</span>
           <time dateTime={event.createdAt}>Run {event.generation} · {time(event.createdAt)}</time></div>)}

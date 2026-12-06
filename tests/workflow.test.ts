@@ -1,0 +1,232 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { delimiter, join } from 'node:path';
+import test from 'node:test';
+import pg from 'pg';
+import { createApp } from '../src/server/app.js';
+import { migrate } from '../src/server/db.js';
+import { checked } from '../src/runner/process.js';
+import { agentModes, type ProjectSetup, type RunnerJob } from '../src/shared/protocol.js';
+import type { ProjectView } from '../src/shared/views.js';
+
+interface Claim { lease: string; job: RunnerJob }
+interface ResponseData { status: number; data: any; cookie: string | undefined }
+const connectionString = process.env.SWARM_TEST_DATABASE_URL;
+
+test('two runners plan, recover a lease, verify Git work, and retry pull request delivery', {
+  skip: !connectionString || process.platform === 'win32', timeout: 90_000,
+}, async () => {
+  const { perform } = await import(new URL('../dist/runner/git.js', import.meta.url).href) as typeof import('../src/runner/git.js');
+  const namespace = 'swarm_test_' + randomUUID().replaceAll('-', '');
+  const admin = new pg.Pool({ connectionString });
+  const db = new pg.Pool({ connectionString, options: '-c search_path=' + namespace });
+  const temp = await mkdtemp(join(tmpdir(), 'swarm-workflow-'));
+  const previousEnv = { PATH: process.env.PATH, GIT_CONFIG_GLOBAL: process.env.GIT_CONFIG_GLOBAL,
+    SWARM_TEST_PR_STATE: process.env.SWARM_TEST_PR_STATE };
+  let server: ReturnType<ReturnType<typeof createApp>['listen']> | undefined;
+
+  try {
+    await admin.query('CREATE SCHEMA ' + namespace);
+    await migrate(db);
+    const seed = join(temp, 'seed'), remote = join(temp, 'remote.git'), bin = join(temp, 'bin');
+    await mkdir(seed);
+    await mkdir(bin);
+    const git = (args: string[], cwd = seed) => checked('git', args, 'Fixture Git', { cwd });
+    await git(['init', '-b', 'main']);
+    await writeFile(join(seed, 'README.md'), 'Fixture repository\n');
+    await git(['add', '.']);
+    await git(['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.com', 'commit', '-m', 'Seed']);
+    await git(['clone', '--bare', seed, remote]);
+    const gitConfig = join(temp, 'gitconfig');
+    await git(['config', '--file', gitConfig, 'url.' + remote + '.insteadOf', 'https://github.com/fixture/swarm.git']);
+    process.env.GIT_CONFIG_GLOBAL = gitConfig;
+    const gh = join(bin, 'gh'), pr = join(temp, 'pr.json');
+    await writeFile(gh, [
+      '#!/usr/bin/env node',
+      "const fs = require('node:fs');",
+      "const child = require('node:child_process');",
+      "const args = process.argv.slice(2);",
+      "const path = process.env.SWARM_TEST_PR_STATE;",
+      "const prior = fs.existsSync(path) ? JSON.parse(fs.readFileSync(path, 'utf8')) : [];",
+      "if (args[0] !== 'pr') process.exit(2);",
+      "if (args[1] === 'list') { console.log(JSON.stringify(prior)); process.exit(0); }",
+      "if (args[1] !== 'create' || prior.length) process.exit(3);",
+      "const head = args[args.indexOf('--head')+1];",
+      "const remote = child.execFileSync('git',['ls-remote','origin','refs/heads/'+head],{encoding:'utf8'});",
+      "const body = fs.readFileSync(0,'utf8');",
+      "fs.writeFileSync(path,JSON.stringify([{ url:'https://github.com/fixture/swarm/pull/1',",
+      "  headRefOid:remote.trim().split(/\\s/)[0], body, isCrossRepository:false }]));",
+      "console.error('Simulated lost GitHub response after creation'); process.exit(1);",
+    ].join('\n') + '\n');
+    await chmod(gh, 0o755);
+    process.env.PATH = bin + delimiter + previousEnv.PATH;
+    process.env.SWARM_TEST_PR_STATE = pr;
+
+    const origin = 'http://127.0.0.1:5173', password = 'development-owner-secret';
+    server = createApp(db, { origin, ownerPassword: password }).listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    const endpoint = 'http://127.0.0.1:' + (server.address() as AddressInfo).port + '/api/v1';
+    let cookie = '';
+    async function request(path: string, body?: object, token?: string): Promise<ResponseData> {
+      const result = await fetch(endpoint + path, {
+        method: body ? 'POST' : 'GET', body: body ? JSON.stringify(body) : undefined,
+        headers: { Origin: origin, 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token }
+          : cookie ? { Cookie: cookie } : {}) },
+      });
+      return { status: result.status, data: await result.json(), cookie: result.headers.get('set-cookie')?.split(';')[0] };
+    }
+    async function ok<T = any>(path: string, body?: object, token?: string): Promise<T> {
+      const response = await request(path, body, token);
+      assert.ok(response.status >= 200 && response.status < 300, path + ' · ' + JSON.stringify(response.data));
+      return response.data;
+    }
+    assert.equal((await request('/projects')).status, 401);
+    const login = await request('/login', { password });
+    assert.equal(login.status, 200);
+    cookie = login.cookie!;
+    async function enroll(name: string, publisher: boolean) {
+      const { code } = await ok('/enrollment-codes', {});
+      const registration = { name, publisher, slots: 1, adapters: [{ name: 'reference', modes: agentModes }] };
+      const runner = await ok<{ id: string; token: string }>('/runner/enroll', { code, registration });
+      assert.equal((await request('/runner/enroll', { code, registration })).status, 401);
+      return { ...runner, config: { ...registration, server: endpoint, workRoot: join(temp, name),
+        adapters: [{ name: 'reference', builtin: 'reference' as const }] } };
+    }
+    const alpha = await enroll('alpha', true), beta = await enroll('beta', false), isolated = await enroll('isolation', true);
+    const setup: ProjectSetup = {
+      name: 'First project', repository: 'https://github.com/fixture/swarm', branch: 'main', objective: 'Deliver the reference example.',
+      constraints: '', runnerIds: [alpha.id, beta.id], lead: { runnerId: alpha.id, adapter: 'reference' }, publisherId: alpha.id,
+    };
+    const { id } = await ok<{ id: string }>('/projects', setup);
+    const { id: separate } = await ok<{ id: string }>('/projects', { ...setup, name: 'Other project', objective: 'Separate context',
+      runnerIds: [isolated.id], lead: { runnerId: isolated.id, adapter: 'reference' }, publisherId: isolated.id });
+    const path = '/projects/' + id;
+    const view = () => ok<ProjectView>(path);
+    const claim = (runner: typeof alpha) => ok<Claim | null>('/runner/claim', {}, runner.token);
+    async function next(runner: typeof alpha, mode: RunnerJob['mode']) {
+      const value = await claim(runner);
+      assert.ok(value, runner.config.name + ' has no queued job for ' + mode);
+      assert.equal(value.job.mode, mode);
+      assert.equal(value.job.project.id, id);
+      assert.equal(value.job.project.objective, setup.objective);
+      return value;
+    }
+    const jobPath = (item: Claim, action: string) => '/runner/jobs/' + item.job.id + '/' + action;
+    async function complete(runner: typeof alpha, item: Claim) {
+      let outcome: { ok: true; result: unknown } | { ok: false; error: string };
+      try {
+        const result = await perform(item.job, runner.config, {
+          signal: AbortSignal.timeout(10_000), progress: () => {},
+          confirmLease: () => ok(jobPath(item, 'heartbeat'), { lease: item.lease }, runner.token),
+        });
+        outcome = { ok: true, result };
+      } catch (error) { outcome = { ok: false, error: String(error) }; }
+      await ok(jobPath(item, 'complete'), { ...outcome, lease: item.lease }, runner.token);
+      return outcome;
+    }
+    async function run(runner: typeof alpha, mode: RunnerJob['mode']) {
+      const outcome = await complete(runner, await next(runner, mode));
+      assert.ok(outcome.ok, outcome.ok ? undefined : outcome.error);
+    }
+
+    const other = await claim(isolated);
+    assert.equal(other?.job.project.id, separate);
+    assert.equal(other?.job.project.objective, 'Separate context');
+    await ok('/projects/' + separate + '/cancel', {});
+    assert.equal((await request(jobPath(other!, 'heartbeat'), { lease: other!.lease }, isolated.token)).status, 409);
+    assert.equal(await claim(isolated), null);
+    assert.ok((await view()).events.every(event => !event.message.includes('Other project')));
+
+    await run(alpha, 'inspect');
+    await run(alpha, 'delegate');
+    const waiting = await view();
+    assert.equal(waiting.project.phase, 'owner_input');
+    assert.equal(await claim(beta), null);
+    assert.equal((await request(path + '/answer', { questionJob: randomUUID(), answer: 'Yes' })).status, 409);
+    await ok(path + '/answer', { questionJob: waiting.project.questionJob, answer: 'Yes' });
+    await run(alpha, 'delegate');
+    await run(beta, 'investigate');
+    await run(alpha, 'investigate');
+    await run(beta, 'investigate');
+    await run(alpha, 'draft');
+    await run(beta, 'critique');
+    await run(alpha, 'revise');
+    const review = await view();
+    assert.equal(review.project.phase, 'review');
+    assert.equal(review.revisions[0].plan.tasks.length, 3);
+    assert.equal(await claim(alpha), null);
+    assert.equal((await request(path + '/approve', { revisionId: randomUUID() })).status, 409);
+    await ok(path + '/approve', { revisionId: review.revisions[0].id });
+
+    const first = await next(alpha, 'implement');
+    const second = await next(beta, 'implement');
+    assert.equal(first.job.input.task?.id, 'first');
+    assert.equal(second.job.input.task?.id, 'second');
+    assert.equal(await claim(alpha), null);
+    assert.ok((await complete(beta, second)).ok);
+    await db.query("UPDATE jobs SET lease_until = now() - interval '1 second' WHERE id = $1", [first.job.id]);
+    const reassigned = await next(beta, 'implement');
+    assert.equal(reassigned.job.id, first.job.id);
+    assert.equal(reassigned.job.attempt, 2);
+    assert.equal((await request(jobPath(first, 'complete'), { lease: first.lease, ok: true, result: {} }, alpha.token)).status, 409);
+    const afterRetry = await complete(beta, reassigned);
+    assert.ok(afterRetry.ok, afterRetry.ok ? undefined : afterRetry.error);
+    const handoff = await next(alpha, 'implement');
+    assert.deepEqual(handoff.job.input.commits.map(commit => commit.task), ['first', 'second']);
+    const handoffResult = await complete(alpha, handoff);
+    assert.ok(handoffResult.ok, handoffResult.ok ? undefined : handoffResult.error);
+
+    const delivery = await next(alpha, 'deliver');
+    const failedCheck = structuredClone(delivery.job);
+    failedCheck.input.plan!.checks = [{ executable: 'node', args: ['-e', 'process.exit(17)'] }];
+    await assert.rejects(perform(failedCheck, alpha.config, { signal: AbortSignal.timeout(10_000),
+      progress: () => {}, confirmLease: async () => {} }), /Verification check 1 failed/);
+    const initial = await git(['rev-parse', 'HEAD']);
+    assert.equal(delivery.job.project.base, initial);
+
+    await mkdir(join(seed, 'swarm-demo'));
+    await writeFile(join(seed, 'swarm-demo', 'first.txt'), 'Conflicting change on the target branch');
+    await git(['add', '.']);
+    await git(['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.com', 'commit', '-m', 'Conflict']);
+    await git(['push', remote, 'main']);
+    await assert.rejects(perform(delivery.job, alpha.config, { signal: AbortSignal.timeout(10_000),
+      progress: () => {}, confirmLease: async () => {} }), /Integrate first.*conflict/);
+    await git(['reset', '--hard', initial]);
+    await writeFile(join(seed, 'README.md'), 'A compatible change on the target branch.\n');
+    await git(['add', '.']);
+    await git(['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.com', 'commit', '-m', 'Advance target']);
+    const advanced = await git(['rev-parse', 'HEAD']);
+    await git(['push', '--force-with-lease=refs/heads/main:' +
+      await git(['--git-dir=' + remote, 'rev-parse', 'refs/heads/main']), remote, 'main']);
+
+    const fault = await complete(alpha, delivery);
+    assert.ok(!fault.ok && fault.error.includes('Simulated lost GitHub response'), JSON.stringify(fault));
+    assert.equal((await view()).project.phase, 'blocked');
+    await ok(path + '/retry', { jobId: delivery.job.id });
+    await run(alpha, 'deliver');
+    const delivered = await view();
+    assert.equal(delivered.project.phase, 'delivered');
+    assert.equal(delivered.project.delivery?.url, 'https://github.com/fixture/swarm/pull/1');
+    assert.equal(delivered.project.delivery?.base, advanced);
+    assert.equal(JSON.parse(await readFile(pr, 'utf8')).length, 1);
+    const integrationRef = 'refs/heads/swarm/' + id + '/1/integration';
+    assert.match(await git(['--git-dir=' + remote, 'show', integrationRef + ':swarm-demo/handoff.txt']), /first, second/);
+    assert.equal(await git(['--git-dir=' + remote, 'rev-parse', 'refs/heads/main']), advanced);
+    await ok('/runners/' + beta.id + '/revoke', {});
+    assert.equal((await request('/runner/claim', {}, beta.token)).status, 401);
+  } finally {
+    if (server) { server.closeAllConnections(); await new Promise<void>(resolve => server!.close(() => resolve())); }
+    await db.end();
+    await admin.query('DROP SCHEMA IF EXISTS ' + namespace + ' CASCADE');
+    await admin.end();
+    for (const [key, value] of Object.entries(previousEnv)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+    await rm(temp, { recursive: true, force: true });
+  }
+});

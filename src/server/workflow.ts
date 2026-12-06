@@ -1,5 +1,6 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { Pool, PoolClient, QueryResultRow } from 'pg';
+import { z } from 'zod';
 import { completionSchemas, jobInput, type Agent, type AgentMode, type Commit, type JobInput,
   type Mode, type Plan, type ProjectSetup, type Question, type Registration, type RunnerJob } from '../shared/protocol.js';
 import type { JobView, Phase, ProjectView, RunnerView } from '../shared/views.js';
@@ -19,7 +20,7 @@ interface Job extends QueryResultRow {
   adapter: string | null; task_id: string | null; input: JobInput; status: JobView['status'];
   attempt: number; losses: number; error: string | null; result: unknown;
 }
-interface Runner extends QueryResultRow {
+export interface Runner extends QueryResultRow {
   id: string; registration: Registration; last_seen: Date; revoked: boolean;
 }
 interface Revision extends QueryResultRow {
@@ -60,7 +61,7 @@ export async function details(db: Reader, id: string): Promise<ProjectView> {
     'SELECT * FROM events WHERE project_id=$1 ORDER BY id DESC LIMIT 200', [id]);
   return {
     project: { ...projectSummary(p), setup: p.setup, base: p.base, generation: p.generation, question: p.question,
-      questionJob: p.question_job, delivery: p.delivery },
+      questionJob: p.question_job, decisions: p.decisions, delivery: p.delivery },
     revisions: history.map(r => ({ id: r.id, generation: r.generation, number: r.number, plan: r.plan,
       approved: r.approved, createdAt: r.created_at.toISOString() })),
     jobs: (await jobs(db, p, false)).map(j => ({
@@ -141,7 +142,7 @@ async function lead(db: PoolClient, p: Project, mode: 'delegate' | 'draft' | 're
 async function collectEvidence(db: PoolClient, p: Project): Promise<JobInput['evidence']> {
   const all = await jobs(db, p);
   return all.filter(j => j.status === 'done' && (j.mode === 'investigate' || j.mode === 'critique'))
-    .map(j => ({ mode: j.mode as 'investigate' | 'critique', label: j.label, report: j.result as never }));
+    .map(j => ({ mode: j.mode as 'investigate' | 'critique', label: j.label, report: z.json().parse(j.result) }));
 }
 function specialist(roster: RunnerView[], mode: 'investigate' | 'critique', preferred: string) {
   const sorted = [...roster].sort((a, b) =>

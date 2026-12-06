@@ -1,5 +1,6 @@
-import { mkdir, mkdtemp, rm } from 'node:fs/promises';
-import { join } from 'node:path';
+import { createHash } from 'node:crypto';
+import { access, mkdir, mkdtemp, rename, rm } from 'node:fs/promises';
+import { basename, join } from 'node:path';
 import { z } from 'zod';
 import { adapterJob, completionSchemas, sha, type Commit, type RunnerJob } from '../shared/protocol.js';
 import { runAdapter } from './adapter.js';
@@ -21,23 +22,34 @@ export async function perform(job: RunnerJob, config: Config, options: RunOption
   const githubSlug = repository.slice('https://github.com/'.length);
   const transport = { ...process.env, GIT_TERMINAL_PROMPT: '0', GH_PROMPT_DISABLED: '1' };
   const opts = { signal, env: transport };
-  await mkdir(config.workRoot, { recursive: true });
+  const cache = join(config.workRoot, 'repositories');
+  await mkdir(cache, { recursive: true, mode: 0o700 });
+  const mirror = join(cache, createHash('sha256').update(repository.toLowerCase()).digest('hex'));
   const directory = await mkdtemp(join(config.workRoot, 'job-'));
-  const mirror = join(directory, 'repo.git');
-  const workspace = join(directory, 'worktree');
+  const workspace = join(directory, basename(directory));
+  let worktreeReady = false;
   const git = (args: string[], label: string, cwd = mirror) =>
     checked('git', ['-c', 'core.hooksPath=' + join(directory, 'hooks'), ...args], label, { ...opts, cwd });
   const gh = (args: string[], label: string, input?: string) =>
     checked('gh', args, label, { ...opts, cwd: workspace, input });
-  const fetch = async (ref: string) => {
-    await git(['fetch', '--no-tags', 'origin', ref], 'Fetch ' + ref);
-    return sha.parse(await git(['rev-parse', 'FETCH_HEAD^{commit}'], 'Resolve fetched commit'));
+  const lookup = async (ref: string) => {
+    const remote = await git(['ls-remote', '--exit-code', '--refs', 'origin', ref], 'Look up ' + ref);
+    return sha.parse(remote.split(/\s/)[0]);
+  };
+  const haveCommit = async (revision: string) => (await execute('git',
+    ['cat-file', '-e', revision + '^{commit}'], { ...opts, cwd: mirror })).code === 0;
+  const download = async (revision: string) => {
+    if (await haveCommit(revision)) return;
+    const result = await execute('git', ['fetch', '--no-tags', '--no-write-fetch-head', 'origin',
+      revision + ':refs/swarm-cache/' + revision], { ...opts, cwd: mirror });
+    if (result.code !== 0 && !(await haveCommit(revision))) throw commandError('Fetch commit ' + revision, result);
   };
   const work = (args: string[], label: string) => git(args, label, workspace);
   const apply = async (commits: Commit[]) => {
     for (const commit of commits) {
-      const revision = await fetch('refs/heads/' + commit.ref);
+      const revision = await lookup('refs/heads/' + commit.ref);
       if (revision !== commit.sha) throw new Error('Dependency branch changed for ' + commit.task);
+      await download(revision);
       const picked = await execute('git', [
         '-c', 'core.hooksPath=' + join(directory, 'hooks'), '-c', 'user.name=Swarm',
         '-c', 'user.email=swarm@users.noreply.github.com', '-c', 'commit.gpgsign=false',
@@ -48,17 +60,27 @@ export async function perform(job: RunnerJob, config: Config, options: RunOption
   };
 
   try {
-    await checked('git', ['init', '--bare', mirror], 'Initialize isolated repository', opts);
-    await git(['remote', 'add', 'origin', repository + '.git'], 'Configure GitHub repository');
-    const latest = await fetch(target);
+    try {
+      await access(join(mirror, 'HEAD'));
+    } catch {
+      const seed = await mkdtemp(join(cache, 'setup-'));
+      try {
+        await checked('git', ['init', '--bare', seed], 'Initialize local repository cache', opts);
+        await git(['remote', 'add', 'origin', repository + '.git'], 'Configure GitHub repository', seed);
+        try { await rename(seed, mirror); }
+        catch (error) {
+          // Another runner process may have initialized the same cache.
+          try { await access(join(mirror, 'HEAD')); } catch { throw error; }
+        }
+      } finally { await rm(seed, { recursive: true, force: true }); }
+    }
+    const latest = await lookup(target);
     if (job.mode === 'inspect') return { sha: latest };
     const base = job.mode === 'deliver' ? latest : project.base;
     if (!base) throw new Error('Project has no pinned planning revision');
-    if (base !== latest) {
-      const present = await execute('git', ['cat-file', '-e', base + '^{commit}'], { ...opts, cwd: mirror });
-      if (present.code !== 0) await fetch(base);
-    }
+    await download(base);
     await git(['worktree', 'add', '--detach', workspace, base], 'Create isolated worktree');
+    worktreeReady = true;
     if (job.mode === 'deliver') {
       if (!config.publisher) throw new Error('Enable publishing on the designated runner');
       const plan = input.plan;
@@ -80,6 +102,7 @@ export async function perform(job: RunnerJob, config: Config, options: RunOption
 
       let candidate = base;
       for (let pass = 0; pass < 3; pass++) {
+        await download(candidate);
         await work(['reset', '--hard', candidate], 'Reset integration worktree');
         await work(['clean', '-ffdx'], 'Clean integration worktree');
         await apply(input.commits);
@@ -94,7 +117,7 @@ export async function perform(job: RunnerJob, config: Config, options: RunOption
         if (dirty || integrated !== await work(['rev-parse', 'HEAD'], 'Confirm verified commit')) {
           throw new Error('Verification changed tracked files or the integration commit');
         }
-        const afterChecks = await fetch(target);
+        const afterChecks = await lookup(target);
         if (afterChecks !== candidate) {
           candidate = afterChecks;
           progress('Target moved during verification. Integrating again.');
@@ -106,7 +129,7 @@ export async function perform(job: RunnerJob, config: Config, options: RunOption
         const expected = previous ? sha.parse(previous.split(/\s/)[0]) : '';
         await work(['push', '--force-with-lease=' + destination + ':' + expected, 'origin', integrated + ':' + destination],
           'Publish verified integration branch');
-        const beforePr = await fetch(target);
+        const beforePr = await lookup(target);
         if (beforePr !== candidate) {
           candidate = beforePr;
           progress('Target moved before publication. Integrating again.');
@@ -145,6 +168,10 @@ export async function perform(job: RunnerJob, config: Config, options: RunOption
     await work(['push', 'origin', commit + ':refs/heads/' + ref], 'Publish task commit');
     return { ...implementation, task: task.id, ref, sha: commit };
   } finally {
+    if (worktreeReady) {
+      await execute('git', ['worktree', 'remove', '--force', workspace],
+        { cwd: mirror, signal: AbortSignal.timeout(10_000) }).catch(() => {});
+    }
     await rm(directory, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 });
   }
 }

@@ -39,6 +39,7 @@ export interface ProjectView {
     generation: number;
     question: Question | null;
     questionJob: string | null;
+    decisions: { question: string; answer: string }[];
     delivery: { url: string; sha: string; base: string; checks: string[] } | null;
   };
   revisions: { id: string; generation: number; number: number; plan: Plan; approved: boolean; createdAt: string }[];
