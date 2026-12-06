@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { cp, mkdtemp, rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { createServer } from 'node:net';
 import type { AddressInfo } from 'node:net';
@@ -31,14 +31,19 @@ test('desktop backend starts, reuses, opens a package, and shuts down only the s
   await once(socket, 'listening');
   const port = (socket.address() as AddressInfo).port;
   await new Promise<void>(resolve => socket.close(() => resolve()));
+  const source = fileURLToPath(new URL('../', import.meta.url));
+  const root = await mkdtemp(join(source, '.swarm-desktop-install-'));
   let own: Backend | undefined;
   try {
-    const root = fileURLToPath(new URL('../', import.meta.url));
+    await cp(join(source, 'dist'), join(root, 'dist'), { recursive: true });
     own = await startBackend(root, port, process.execPath, {
       SWARM_HOME: directory, SWARM_OWNER_PASSWORD: '', SWARM_LOCAL_ADAPTER: 'reference',
     });
     const attached = await startBackend(root, port, process.execPath);
     await attached.stop();
+    const dashboard = await fetch(own.origin);
+    assert.equal(dashboard.status, 200);
+    assert.match(await dashboard.text(), /<title>Swarm\b/);
 
     const send = async (path: string, body?: object) => {
       const response = await fetch(own!.origin + '/api/v1' + path, body ? {
@@ -61,6 +66,7 @@ test('desktop backend starts, reuses, opens a package, and shuts down only the s
     await assert.rejects(fetch(own.origin + '/api/v1/health'));
   } finally {
     await own?.stop();
+    await rm(root, { recursive: true, force: true });
     await rm(directory, { recursive: true, force: true });
   }
 });

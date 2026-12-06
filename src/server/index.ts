@@ -29,7 +29,7 @@ if (!local) await migrate(pool);
 const app = createApp(local ?? pool, { ownerPassword, origin });
 const web = resolve('dist/web');
 app.use(express.static(web, { index: false, dotfiles: 'deny' }));
-app.get(['/', '/projects/:id', '/runners'], (_req, res) => res.sendFile(resolve(web, 'index.html')));
+app.get(['/', '/projects/:id', '/runners'], (_req, res) => res.sendFile('index.html', { root: web }));
 
 const protocolHost = host === '::1' ? '[::1]' : host === 'localhost' ? 'localhost' : '127.0.0.1';
 const adapter = process.env.SWARM_LOCAL_ADAPTER ?? 'codex';
