@@ -20,23 +20,12 @@ jobs:
           cache: npm
           cache-dependency-path: |
             package-lock.json
-            desktop/package.json
+            desktop/package-lock.json
       - run: npm ci
       - run: npm run build
-      - shell: bash
-        run: |
-          if test -f desktop/package-lock.json; then
-            npm --prefix desktop ci
-          else
-            npm --prefix desktop install --no-audit --no-fund
-          fi
+      - run: npm --prefix desktop ci
         env:
           ELECTRON_SKIP_BINARY_DOWNLOAD: 1
-      - if: runner.os == 'Linux'
-        uses: actions/upload-artifact@v4
-        with:
-          name: swarm-desktop-lock
-          path: desktop/package-lock.json
       - run: npm --prefix desktop run package
       - if: runner.os == 'Linux'
         run: node desktop/smoke.cjs
