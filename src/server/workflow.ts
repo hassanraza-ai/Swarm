@@ -1,0 +1,415 @@
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import type { Pool, PoolClient, QueryResultRow } from 'pg';
+import { completionSchemas, jobInput, type Agent, type AgentMode, type Commit, type JobInput,
+  type Mode, type Plan, type ProjectSetup, type Question, type Registration, type RunnerJob } from '../shared/protocol.js';
+import type { JobView, Phase, ProjectView, RunnerView } from '../shared/views.js';
+import { requireCondition } from './errors.js';
+
+export const hash = (value: string) => createHash('sha256').update(value).digest('hex');
+export const token = () => randomBytes(32).toString('base64url');
+
+interface Project extends QueryResultRow {
+  id: string; setup: ProjectSetup; phase: Phase; generation: number; base: string | null;
+  question: Question | null; question_job: string | null; feedback: string | null;
+  delivery: ProjectView['project']['delivery']; updated_at: Date;
+  decisions: { question: string; answer: string }[];
+}
+interface Job extends QueryResultRow {
+  id: string; project_id: string; generation: number; mode: Mode; label: string; runner_id: string;
+  adapter: string | null; task_id: string | null; input: JobInput; status: JobView['status'];
+  attempt: number; losses: number; error: string | null; result: unknown;
+}
+interface Runner extends QueryResultRow {
+  id: string; registration: Registration; last_seen: Date; revoked: boolean;
+}
+interface Revision extends QueryResultRow {
+  id: string; generation: number; number: number; plan: Plan; approved: boolean; created_at: Date;
+}
+type Reader = Pool | PoolClient;
+
+function projectSummary(p: Project) {
+  return { id: p.id, name: p.setup.name, repository: p.setup.repository, phase: p.phase,
+    updatedAt: p.updated_at.toISOString() };
+}
+export async function projects(db: Reader) {
+  const { rows } = await db.query<Project>('SELECT * FROM projects ORDER BY updated_at DESC, id');
+  return rows.map(projectSummary);
+}
+export async function runners(db: Reader): Promise<RunnerView[]> {
+  const { rows } = await db.query<Runner>('SELECT * FROM runners ORDER BY registration->>\'name\', id');
+  return rows.map(r => ({ ...r.registration, id: r.id, revoked: r.revoked, lastSeen: r.last_seen.toISOString() }));
+}
+async function project(db: Reader, id: string) {
+  const { rows: [row] } = await db.query<Project>('SELECT * FROM projects WHERE id=$1', [id]);
+  requireCondition(row, 'Project not found', 404);
+  return row;
+}
+async function jobs(db: Reader, p: Project, currentOnly = true) {
+  const { rows } = await db.query<Job>(
+    'SELECT * FROM jobs WHERE project_id=$1 AND ($2::integer IS NULL OR generation=$2) ORDER BY created_at,id',
+    [p.id, currentOnly ? p.generation : null]);
+  return rows;
+}
+async function revisions(db: Reader, p: Project) {
+  return (await db.query<Revision>('SELECT * FROM revisions WHERE project_id=$1 ORDER BY number DESC', [p.id])).rows;
+}
+export async function details(db: Reader, id: string): Promise<ProjectView> {
+  const p = await project(db, id);
+  const history = await revisions(db, p);
+  const { rows: events } = await db.query<{ id: string; generation: number; message: string; created_at: Date }>(
+    'SELECT * FROM events WHERE project_id=$1 ORDER BY id DESC LIMIT 200', [id]);
+  return {
+    project: { ...projectSummary(p), setup: p.setup, base: p.base, generation: p.generation, question: p.question,
+      questionJob: p.question_job, delivery: p.delivery },
+    revisions: history.map(r => ({ id: r.id, generation: r.generation, number: r.number, plan: r.plan,
+      approved: r.approved, createdAt: r.created_at.toISOString() })),
+    jobs: (await jobs(db, p, false)).map(j => ({
+      id: j.id, generation: j.generation, label: j.label, mode: j.mode, status: j.status, attempt: j.attempt,
+      runnerId: j.runner_id, adapter: j.adapter, taskId: j.task_id, error: j.error, result: j.result,
+    })),
+    events: events.map(e => ({ id: e.id, generation: e.generation, message: e.message, createdAt: e.created_at.toISOString() })),
+  };
+}
+export async function activity(db: PoolClient, p: Project, message: string) {
+  await db.query('INSERT INTO events(project_id,generation,message) VALUES ($1,$2,$3)', [p.id, p.generation, message]);
+  await db.query('UPDATE projects SET updated_at=now() WHERE id=$1', [p.id]);
+}
+
+async function setPhase(db: PoolClient, p: Project, phase: Phase) {
+  await db.query('UPDATE projects SET phase=$2,updated_at=now() WHERE id=$1', [p.id, phase]);
+  p.phase = phase;
+}
+async function eligible(db: Reader, setup: ProjectSetup) {
+  return (await runners(db)).filter(r => !r.revoked && setup.runnerIds.includes(r.id));
+}
+function supports(runner: RunnerView, adapter: string, mode: AgentMode) {
+  return runner.adapters.some(a => a.name === adapter && a.modes.includes(mode));
+}
+function canRun(roster: RunnerView[], assignment: Agent, mode: AgentMode) {
+  return roster.some(r => r.id === assignment.runnerId && supports(r, assignment.adapter, mode));
+}
+async function checkSetup(db: Reader, setup: ProjectSetup) {
+  const roster = await eligible(db, setup);
+  requireCondition(['delegate', 'draft', 'revise'].every(mode => canRun(roster, setup.lead, mode as AgentMode)),
+    'Choose an eligible lead adapter that supports delegation, drafting, and revision', 422);
+  requireCondition(roster.some(r => r.id === setup.publisherId && r.publisher), 'Choose an eligible publishing runner', 422);
+  for (const mode of ['investigate', 'critique', 'implement'] as const) {
+    requireCondition(roster.some(r => r.adapters.some(a => a.modes.includes(mode))),
+      'An eligible adapter must support ' + mode, 422);
+  }
+}
+export function orderedTasks(plan: Plan) {
+  const completed = new Set<string>();
+  const remaining = new Map(plan.tasks.map(task => [task.id, task]));
+  requireCondition(remaining.size === plan.tasks.length, 'Task IDs must be unique', 422);
+  const sorted: Plan['tasks'] = [];
+  while (remaining.size) {
+    const next = [...remaining.values()].find(task => task.dependsOn.every(dep => completed.has(dep)));
+    requireCondition(next, 'Tasks contain a cycle or an unknown dependency', 422);
+    sorted.push(next);
+    completed.add(next.id);
+    remaining.delete(next.id);
+  }
+  return sorted;
+}
+function validatePlan(plan: Plan, roster: RunnerView[]) {
+  const teams = new Set(plan.teams.map(team => team.id));
+  const roles = new Set(plan.roles.map(role => role.id));
+  requireCondition(teams.size === plan.teams.length && roles.size === plan.roles.length, 'Team and role IDs must be unique', 422);
+  for (const role of plan.roles) {
+    requireCondition(teams.has(role.team) && canRun(roster, role.agent, 'implement'),
+      'Role ' + role.title + ' needs a team and an eligible implementation adapter', 422);
+  }
+  requireCondition(plan.tasks.every(task => roles.has(task.role)), 'Every task needs a valid role', 422);
+  orderedTasks(plan);
+}
+async function enqueue(db: PoolClient, p: Project, mode: Mode, label: string, runnerId: string, adapter: string | null,
+  input: JobInput = {}, taskId: string | null = null) {
+  await db.query(`
+    INSERT INTO jobs(id,project_id,generation,mode,label,runner_id,adapter,input,task_id)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)
+  `, [randomUUID(), p.id, p.generation, mode, label, runnerId, adapter, input, taskId]);
+  await activity(db, p, 'Queued ' + label);
+}
+async function lead(db: PoolClient, p: Project, mode: 'delegate' | 'draft' | 'revise', input: JobInput = {}) {
+  const roster = await eligible(db, p.setup);
+  await enqueue(db, p, mode, { delegate: 'Delegate investigations', draft: 'Draft execution plan', revise: 'Revise execution plan' }[mode],
+    p.setup.lead.runnerId, p.setup.lead.adapter, {
+      ...input, roster: roster.map(r => ({ id: r.id, name: r.name, adapters: r.adapters })),
+    });
+}
+async function collectEvidence(db: PoolClient, p: Project): Promise<JobInput['evidence']> {
+  const all = await jobs(db, p);
+  return all.filter(j => j.status === 'done' && (j.mode === 'investigate' || j.mode === 'critique'))
+    .map(j => ({ mode: j.mode as 'investigate' | 'critique', label: j.label, report: j.result as never }));
+}
+function specialist(roster: RunnerView[], mode: 'investigate' | 'critique', preferred: string) {
+  const sorted = [...roster].sort((a, b) =>
+    Number(b.id === preferred) - Number(a.id === preferred));
+  for (const runner of sorted) {
+    const adapter = runner.adapters.find(a => a.modes.includes(mode));
+    if (adapter) return { runner, adapter };
+  }
+  return undefined;
+}
+export async function createProject(db: PoolClient, setup: ProjectSetup) {
+  await checkSetup(db, setup);
+  const id = randomUUID();
+  await db.query("INSERT INTO projects(id,setup,phase) VALUES($1,$2,'planning')", [id, setup]);
+  const p = await project(db, id);
+  await enqueue(db, p, 'inspect', 'Record repository revision', setup.lead.runnerId, null);
+  return id;
+}
+
+async function reviewQuestion(db: PoolClient, p: Project, j: Job, question: Question) {
+  await db.query('UPDATE projects SET question=$2,question_job=$3 WHERE id=$1', [p.id, question, j.id]);
+  await setPhase(db, p, 'owner_input');
+  await activity(db, p, 'The project lead requested a decision');
+}
+export async function answer(db: PoolClient, projectId: string, questionJob: string, value: string) {
+  const p = await project(db, projectId);
+  requireCondition(p.phase === 'owner_input' && p.question && p.question_job === questionJob, 'This question is no longer pending');
+  const j = (await jobs(db, p)).find(job => job.id === questionJob);
+  requireCondition(j, 'Planning job is missing');
+  await db.query('UPDATE projects SET question=NULL,question_job=NULL,decisions=$2 WHERE id=$1',
+    [p.id, JSON.stringify([...p.decisions, { question: p.question.prompt, answer: value }])]);
+  await setPhase(db, p, 'planning');
+  await enqueue(db, p, j.mode, j.label, j.runner_id, j.adapter, j.input);
+  await activity(db, p, 'Owner answered the planning question');
+}
+export async function requestRevision(db: PoolClient, projectId: string, feedback: string, setup?: ProjectSetup) {
+  const p = await project(db, projectId);
+  requireCondition(['review', 'blocked', 'cancelled', 'owner_input'].includes(p.phase), 'Cancel active work before requesting a revision');
+  if (setup) {
+    requireCondition(setup.repository === p.setup.repository && setup.branch === p.setup.branch,
+      'Create a separate project for a different repository or branch', 422);
+    await checkSetup(db, setup);
+  }
+  await db.query("UPDATE jobs SET status='cancelled',lease_hash=NULL WHERE project_id=$1 AND generation=$2 AND status IN ('queued','running')",
+    [p.id, p.generation]);
+  await db.query(`
+    UPDATE projects SET generation=generation+1,phase='planning',base=NULL,
+    feedback=$2,question=NULL,question_job=NULL,setup=COALESCE($3,setup) WHERE id=$1
+  `, [p.id, feedback, setup ?? null]);
+  const current = await project(db, p.id);
+  await activity(db, current, 'Owner requested a revised plan');
+  await enqueue(db, current, 'inspect', 'Record repository revision', current.setup.lead.runnerId, null);
+}
+export async function cancel(db: PoolClient, projectId: string) {
+  const p = await project(db, projectId);
+  requireCondition(!['delivered', 'cancelled'].includes(p.phase), 'This project cannot be cancelled');
+  await db.query("UPDATE jobs SET status='cancelled',lease_hash=NULL WHERE project_id=$1 AND generation=$2 AND status IN ('queued','running')",
+    [p.id, p.generation]);
+  await setPhase(db, p, 'cancelled');
+  await activity(db, p, 'Owner cancelled this run');
+}
+
+async function dispatchTasks(db: PoolClient, p: Project, plan: Plan) {
+  if (p.phase !== 'executing') return;
+  const all = await jobs(db, p);
+  const implementation = all.filter(j => j.mode === 'implement');
+  const completed = new Map(implementation.filter(j => j.status === 'done').map(j => [j.task_id, j.result as Commit]));
+  const order = orderedTasks(plan);
+  for (const task of order) {
+    if (implementation.some(j => j.task_id === task.id) || !task.dependsOn.every(dep => completed.has(dep))) continue;
+    const dependencies = new Set(task.dependsOn);
+    for (const prior of [...order].reverse()) {
+      if (dependencies.has(prior.id)) prior.dependsOn.forEach(dep => dependencies.add(dep));
+    }
+    const commits = order.filter(prior => dependencies.has(prior.id)).map(prior => completed.get(prior.id)!);
+    const role = plan.roles.find(role => role.id === task.role)!;
+    await enqueue(db, p, 'implement', task.title, role.agent.runnerId, role.agent.adapter, { task, plan, commits }, task.id);
+  }
+  if (completed.size === order.length) {
+    await setPhase(db, p, 'verifying');
+    await enqueue(db, p, 'deliver', 'Integrate, verify, and open pull request', p.setup.publisherId, null,
+      { plan, commits: order.map(task => completed.get(task.id)!) });
+  }
+}
+export async function approve(db: PoolClient, projectId: string, revisionId: string) {
+  const p = await project(db, projectId);
+  const [revision] = await revisions(db, p);
+  requireCondition(p.phase === 'review' && revision?.id === revisionId && revision.generation === p.generation,
+    'This revision is no longer awaiting approval');
+  await checkSetup(db, p.setup);
+  validatePlan(revision.plan, await eligible(db, p.setup));
+  await db.query('UPDATE revisions SET approved=true WHERE id=$1', [revisionId]);
+  await setPhase(db, p, 'executing');
+  await activity(db, p, 'Owner approved revision ' + revision.number);
+  await dispatchTasks(db, p, revision.plan);
+}
+
+export async function enroll(db: PoolClient, registration: Registration, code: string) {
+  const used = await db.query('DELETE FROM enrollment_codes WHERE code_hash=$1 AND expires_at>now() RETURNING code_hash', [hash(code)]);
+  requireCondition(used.rowCount, 'Enrollment code is invalid or expired', 401);
+  const id = randomUUID(), secret = token();
+  await db.query('INSERT INTO runners(id,token_hash,registration) VALUES($1,$2,$3)', [id, hash(secret), registration]);
+  return { id, token: secret };
+}
+export async function identifyRunner(db: PoolClient, secret: string) {
+  const { rows: [runner] } = await db.query<Runner>('SELECT * FROM runners WHERE token_hash=$1 AND NOT revoked', [hash(secret)]);
+  requireCondition(runner, 'Runner credentials are invalid or revoked', 401);
+  return runner;
+}
+async function replacement(db: PoolClient, p: Project, job: Job) {
+  if (!job.adapter || !['implement', 'investigate', 'critique'].includes(job.mode)) return job.runner_id;
+  const roster = await eligible(db, p.setup);
+  return roster.find(r => r.id !== job.runner_id && Date.now() - Date.parse(r.lastSeen) < 60_000 &&
+    supports(r, job.adapter!, job.mode as AgentMode))?.id ?? job.runner_id;
+}
+async function fail(db: PoolClient, p: Project, j: Job, error: string) {
+  await db.query("UPDATE jobs SET status='failed',error=$2,lease_hash=NULL,lease_until=NULL WHERE id=$1", [j.id, error]);
+  await setPhase(db, p, 'blocked');
+  await activity(db, p, j.label + ' blocked · ' + error.slice(0, 300));
+}
+export async function reap(db: PoolClient) {
+  const { rows } = await db.query<Job>(`
+    SELECT j.* FROM jobs j JOIN runners r ON r.id=j.runner_id JOIN projects p ON p.id=j.project_id
+    WHERE p.generation=j.generation AND ((j.status='running' AND j.lease_until<=now())
+      OR (j.status IN ('queued','running') AND r.revoked))
+  `);
+  for (const j of rows) {
+    const p = await project(db, j.project_id);
+    const next = await replacement(db, p, j);
+    if (j.losses >= 1 || (next === j.runner_id && (await runners(db)).find(r => r.id === next)?.revoked)) {
+      await fail(db, p, j, 'Runner disconnected or was revoked. Retry or revise the runner assignment.');
+      continue;
+    }
+    await db.query(`
+      UPDATE jobs SET status='queued',runner_id=$2,lease_hash=NULL,lease_until=NULL,losses=losses+1 WHERE id=$1
+    `, [j.id, next]);
+    await activity(db, p, 'Requeued ' + j.label + ' after runner disconnected');
+  }
+}
+export async function retry(db: PoolClient, projectId: string, jobId: string) {
+  const p = await project(db, projectId);
+  const all = await jobs(db, p);
+  const j = all.find(job => job.id === jobId && job.status === 'failed');
+  requireCondition(p.phase === 'blocked' && j, 'This job cannot be retried');
+  const roster = await eligible(db, p.setup);
+  const next = roster.some(r => r.id === j.runner_id) ? j.runner_id : await replacement(db, p, j);
+  requireCondition(roster.some(r => r.id === next), 'This job needs an eligible runner. Revise the project to change the runner.');
+  await db.query("UPDATE jobs SET status='queued',runner_id=$2,error=NULL,losses=0 WHERE id=$1", [j.id, next]);
+  if (!all.some(other => other.id !== j.id && other.status === 'failed')) {
+    await setPhase(db, p, j.mode === 'implement' ? 'executing' : j.mode === 'deliver' ? 'verifying' : 'planning');
+    const approved = (await revisions(db, p)).find(r => r.generation === p.generation && r.approved);
+    if (approved) await dispatchTasks(db, p, approved.plan);
+  }
+  await activity(db, p, 'Owner retried ' + j.label);
+}
+
+const leaseSeconds = 60;
+export async function claim(db: PoolClient, runner: Runner): Promise<{ job: RunnerJob; lease: string; leaseSeconds: number } | null> {
+  await db.query('UPDATE runners SET last_seen=now() WHERE id=$1', [runner.id]);
+  await reap(db);
+  const { rows: [j] } = await db.query<Job>(`
+    SELECT j.* FROM jobs j JOIN projects p ON p.id=j.project_id
+    WHERE j.runner_id=$1 AND j.status='queued' AND j.generation=p.generation
+      AND p.phase IN ('planning','executing','verifying')
+      AND (SELECT count(*) FROM jobs WHERE runner_id=$1 AND status='running') < $2
+    ORDER BY j.created_at,j.id LIMIT 1
+  `, [runner.id, runner.registration.slots]);
+  if (!j) return null;
+  const p = await project(db, j.project_id);
+  requireCondition(p.setup.runnerIds.includes(runner.id), 'Runner is outside the project scope', 403);
+  const lease = token();
+  await db.query(`
+    UPDATE jobs SET status='running',attempt=attempt+1,lease_hash=$2,lease_until=now()+$3*interval '1 second' WHERE id=$1
+  `, [j.id, hash(lease), leaseSeconds]);
+  await activity(db, p, runner.registration.name + ' started ' + j.label);
+  const { name, repository, branch, objective, constraints } = p.setup;
+  return { lease, leaseSeconds, job: {
+    version: 1, id: j.id, attempt: j.attempt + 1, mode: j.mode, label: j.label, adapter: j.adapter,
+    project: { id: p.id, generation: p.generation, base: p.base, name, repository, branch, objective, constraints },
+    input: jobInput.parse({ ...j.input, decisions: p.decisions }),
+  } };
+}
+export async function leasedJob(db: PoolClient, runner: Runner, jobId: string, lease: string) {
+  const { rows: [j] } = await db.query<Job>(`
+    SELECT j.* FROM jobs j JOIN projects p ON p.id=j.project_id WHERE j.id=$1 AND j.runner_id=$2
+      AND lease_hash=$3 AND lease_until>now() AND j.status='running' AND j.generation=p.generation
+  `, [jobId, runner.id, hash(lease)]);
+  requireCondition(j, 'This attempt no longer owns the job');
+  return { j, p: await project(db, j.project_id) };
+}
+export async function heartbeat(db: PoolClient, runner: Runner, jobId: string, lease: string) {
+  await leasedJob(db, runner, jobId, lease);
+  await db.query("UPDATE jobs SET lease_until=now()+$2*interval '1 second' WHERE id=$1", [jobId, leaseSeconds]);
+  await db.query('UPDATE runners SET last_seen=now() WHERE id=$1', [runner.id]);
+}
+export async function complete(db: PoolClient, runner: Runner, jobId: string, lease: string,
+  completion: { ok: true; result: unknown } | { ok: false; error: string }) {
+  const { j, p } = await leasedJob(db, runner, jobId, lease);
+  if (!completion.ok) return fail(db, p, j, completion.error);
+  const result = completionSchemas[j.mode].parse(completion.result);
+  await db.query("UPDATE jobs SET status='done',result=$2,lease_hash=NULL,lease_until=NULL WHERE id=$1", [j.id, result]);
+  await activity(db, p, 'Completed ' + j.label);
+
+  if (j.mode === 'inspect') {
+    const { sha } = completionSchemas.inspect.parse(result);
+    await db.query('UPDATE projects SET base=$2 WHERE id=$1', [p.id, sha]);
+    const [previous] = await revisions(db, p);
+    await lead(db, p, 'delegate', {
+      plan: previous?.plan,
+      evidence: p.feedback ? [{ mode: 'revise', label: 'Owner revision request', report: p.feedback }] : [],
+    });
+  } else if (j.mode === 'delegate') {
+    const { question, investigations } = completionSchemas.delegate.parse(result);
+    if (question) return reviewQuestion(db, p, j, question);
+    requireCondition(new Set(investigations.map(item => item.focus)).size === 3, 'Delegate all three investigation areas', 422);
+    const roster = await eligible(db, p.setup);
+    const ordered = [...roster.filter(r => r.id !== p.setup.lead.runnerId), ...roster.filter(r => r.id === p.setup.lead.runnerId)];
+    for (const [idx, focus] of investigations.entries()) {
+      const worker = specialist(ordered, 'investigate', ordered[idx % ordered.length]?.id);
+      requireCondition(worker, 'No eligible investigation adapter', 422);
+      await enqueue(db, p, 'investigate', 'Investigate ' + focus.focus, worker.runner.id, worker.adapter.name, { focus });
+    }
+  } else if (j.mode === 'investigate') {
+    if ((await jobs(db, p)).filter(other => other.mode === 'investigate').every(other => other.status === 'done')) {
+      const [previous] = await revisions(db, p);
+      const evidence = await collectEvidence(db, p) ?? [];
+      if (p.feedback) evidence.push({ mode: 'revise', label: 'Owner revision request', report: p.feedback });
+      await lead(db, p, 'draft', { evidence, plan: previous?.plan });
+    }
+  } else if (j.mode === 'draft' || j.mode === 'revise') {
+    const { question, plan } = completionSchemas[j.mode].parse(result);
+    if (question) return reviewQuestion(db, p, j, question);
+    requireCondition(plan, 'The lead must return a plan or an owner question', 422);
+    const roster = await eligible(db, p.setup);
+    validatePlan(plan, roster);
+    if (j.mode === 'draft') {
+      const critic = specialist(roster, 'critique', roster.find(r => r.id !== p.setup.lead.runnerId &&
+        r.adapters.some(a => a.modes.includes('critique')))?.id ?? p.setup.lead.runnerId);
+      requireCondition(critic, 'No eligible critique adapter', 422);
+      await enqueue(db, p, 'critique', 'Critique draft independently', critic.runner.id, critic.adapter.name,
+        { plan, evidence: j.input.evidence });
+    } else {
+      const [last] = await revisions(db, p);
+      const number = (last?.number ?? 0) + 1;
+      await db.query('INSERT INTO revisions(id,project_id,generation,number,plan) VALUES($1,$2,$3,$4,$5)',
+        [randomUUID(), p.id, p.generation, number, plan]);
+      await setPhase(db, p, 'review');
+      await activity(db, p, 'Revision ' + number + ' is ready for your approval');
+    }
+  } else if (j.mode === 'critique') {
+    const evidence = await collectEvidence(db, p) ?? [];
+    if (p.feedback) evidence.push({ mode: 'revise', label: 'Owner revision request', report: p.feedback });
+    await lead(db, p, 'revise', { plan: j.input.plan, evidence });
+  } else if (j.mode === 'implement') {
+    const commit = completionSchemas.implement.parse(result);
+    requireCondition(commit.task === j.task_id &&
+      commit.ref === 'swarm/' + p.id + '/' + p.generation + '/' + j.task_id + '/' + j.attempt,
+      'Task commit is outside this attempt', 422);
+    const approved = (await revisions(db, p)).find(r => r.generation === p.generation && r.approved);
+    requireCondition(approved, 'No approved revision');
+    await dispatchTasks(db, p, approved.plan);
+  } else {
+    const delivery = completionSchemas.deliver.parse(result);
+    const prefix = p.setup.repository.replace(/\.git$/, '') + '/pull/';
+    requireCondition(delivery.url.toLowerCase().startsWith(prefix.toLowerCase()) &&
+      /^\d+$/.test(delivery.url.slice(prefix.length)), 'Pull request is outside the project repository', 422);
+    await db.query('UPDATE projects SET delivery=$2 WHERE id=$1', [p.id, delivery]);
+    await setPhase(db, p, 'delivered');
+    await activity(db, p, 'Verified pull request is ready');
+  }
+}

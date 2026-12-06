@@ -1,0 +1,64 @@
+import pg, { type PoolClient } from 'pg';
+
+export const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 8 });
+
+export async function transaction<T>(db: pg.Pool, work: (client: PoolClient) => Promise<T>): Promise<T> {
+  const client = await db.connect();
+  try {
+    await client.query('BEGIN');
+    // Keep workflow transitions and job claims atomic across all server processes.
+    await client.query('SELECT pg_advisory_xact_lock(731539126)');
+    const result = await work(client);
+    await client.query('COMMIT');
+    return result;
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+export async function migrate(db: pg.Pool) {
+  await transaction(db, async client => {
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS sessions (
+        token_hash text PRIMARY KEY, expires_at timestamptz NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS enrollment_codes (
+        code_hash text PRIMARY KEY, expires_at timestamptz NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS runners (
+        id uuid PRIMARY KEY, token_hash text UNIQUE NOT NULL, registration jsonb NOT NULL,
+        last_seen timestamptz NOT NULL DEFAULT now(), revoked boolean NOT NULL DEFAULT false
+      );
+      CREATE TABLE IF NOT EXISTS projects (
+        id uuid PRIMARY KEY, setup jsonb NOT NULL, phase text NOT NULL,
+        generation integer NOT NULL DEFAULT 1, base text, question jsonb,
+        question_job uuid, feedback text, delivery jsonb,
+        decisions jsonb NOT NULL DEFAULT '[]'::jsonb, updated_at timestamptz NOT NULL DEFAULT now()
+      );
+      CREATE TABLE IF NOT EXISTS jobs (
+        id uuid PRIMARY KEY, project_id uuid NOT NULL REFERENCES projects(id), generation integer NOT NULL,
+        mode text NOT NULL, label text NOT NULL, runner_id uuid NOT NULL REFERENCES runners(id),
+        adapter text, task_id text, input jsonb NOT NULL DEFAULT '{}'::jsonb,
+        status text NOT NULL DEFAULT 'queued', attempt integer NOT NULL DEFAULT 0,
+        lease_hash text, lease_until timestamptz, error text, result jsonb,
+        losses integer NOT NULL DEFAULT 0, created_at timestamptz NOT NULL DEFAULT now()
+      );
+      CREATE TABLE IF NOT EXISTS revisions (
+        id uuid PRIMARY KEY, project_id uuid NOT NULL REFERENCES projects(id), generation integer NOT NULL,
+        number integer NOT NULL, plan jsonb NOT NULL, approved boolean NOT NULL DEFAULT false,
+        created_at timestamptz NOT NULL DEFAULT now(), UNIQUE(project_id, number)
+      );
+      CREATE TABLE IF NOT EXISTS events (
+        id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+        project_id uuid NOT NULL REFERENCES projects(id), generation integer NOT NULL,
+        message text NOT NULL, created_at timestamptz NOT NULL DEFAULT now()
+      );
+      CREATE INDEX IF NOT EXISTS jobs_project_idx ON jobs(project_id, generation, mode);
+      CREATE INDEX IF NOT EXISTS jobs_runner_idx ON jobs(runner_id, status, created_at);
+      CREATE INDEX IF NOT EXISTS events_project_idx ON events(project_id, id DESC);
+    `);
+  });
+}

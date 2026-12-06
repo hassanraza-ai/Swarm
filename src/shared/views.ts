@@ -1,0 +1,49 @@
+import type { Commit, Mode, Plan, ProjectSetup, Question, Registration } from './protocol.js';
+
+export type Phase =
+  | 'planning' | 'owner_input' | 'review' | 'executing' | 'verifying'
+  | 'delivered' | 'blocked' | 'cancelled';
+
+export interface ProjectSummary {
+  id: string;
+  name: string;
+  repository: string;
+  phase: Phase;
+  updatedAt: string;
+}
+
+export interface RunnerView extends Registration {
+  id: string;
+  lastSeen: string;
+  revoked: boolean;
+}
+
+export interface JobView {
+  id: string;
+  generation: number;
+  label: string;
+  mode: Mode;
+  status: 'queued' | 'running' | 'done' | 'failed' | 'cancelled';
+  attempt: number;
+  runnerId: string;
+  adapter: string | null;
+  taskId: string | null;
+  error: string | null;
+  result: unknown;
+}
+
+export interface ProjectView {
+  project: ProjectSummary & {
+    setup: ProjectSetup;
+    base: string | null;
+    generation: number;
+    question: Question | null;
+    questionJob: string | null;
+    delivery: { url: string; sha: string; base: string; checks: string[] } | null;
+  };
+  revisions: { id: string; generation: number; number: number; plan: Plan; approved: boolean; createdAt: string }[];
+  jobs: JobView[];
+  events: { id: string; generation: number; message: string; createdAt: string }[];
+}
+
+export type TaskCommit = Commit;

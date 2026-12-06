@@ -1,0 +1,102 @@
+import { z } from 'zod';
+
+export const protocolVersion = 1;
+export const id = z.uuid();
+export const sha = z.string().regex(/^[a-f0-9]{40}$/);
+export const repository = z.string().regex(/^https:\/\/github\.com\/[A-Za-z0-9][A-Za-z0-9-]*\/[A-Za-z0-9_.-]+$/)
+  .refine(value => !/\/(?:\.|\.\.|\.git)$/.test(value), 'Enter a GitHub repository URL');
+export const branch = z.string().max(200).regex(/^[A-Za-z0-9][A-Za-z0-9._/-]*$/)
+  .refine(value => !value.includes('..') && !value.includes('@{') &&
+    value.split('/').every(part => part && !part.startsWith('.') && !part.endsWith('.') && !part.endsWith('.git')));
+const name = z.string().trim().min(1).max(100);
+export const message = z.string().trim().min(1).max(16_000);
+const key = z.string().regex(/^[a-z][a-z0-9-]{0,39}$/);
+export const agentModes = ['delegate', 'investigate', 'draft', 'critique', 'revise', 'implement'] as const;
+export const agentMode = z.enum(agentModes);
+export const modes = [...agentModes, 'inspect', 'deliver'] as const;
+export type Mode = typeof modes[number];
+export type AgentMode = typeof agentModes[number];
+export const capability = z.object({ name: key, modes: z.array(agentMode).min(1) });
+export const agent = z.object({ runnerId: id, adapter: key });
+export type Agent = z.infer<typeof agent>;
+
+export const projectSetup = z.object({
+  name, repository, branch, objective: message, constraints: z.string().max(16_000),
+  runnerIds: z.array(id).min(1).max(40), lead: agent, publisherId: id,
+});
+export type ProjectSetup = z.infer<typeof projectSetup>;
+
+export const brief = z.object({ name, repository, branch, objective: message, constraints: z.string().max(16_000) });
+export const contextSchema = brief.extend({ id, base: sha.nullable(), generation: z.number().int().positive() });
+export type ProjectContext = z.infer<typeof contextSchema>;
+
+export const question = z.object({ prompt: message, options: z.array(name).max(8) });
+const assignment = z.object({ focus: z.enum(['architecture', 'implementation', 'verification']), brief: message });
+const delegation = z.object({ investigations: z.array(assignment).max(3), question: question.nullable() });
+export const verificationCommand = z.object({
+  executable: z.string().min(1).max(200).regex(/^[A-Za-z0-9][A-Za-z0-9_.-]*$/),
+  args: z.array(z.string().max(1024)).max(64),
+});
+export const taskSchema = z.object({
+  id: key, title: name, instructions: message, role: key,
+  dependsOn: z.array(key).max(32), acceptance: z.array(message).min(1).max(12),
+});
+export const planSchema = z.object({
+  summary: message,
+  teams: z.array(z.object({ id: key, name, mission: message })).min(1).max(12),
+  roles: z.array(z.object({ id: key, team: key, title: name, agent })).min(1).max(24),
+  tasks: z.array(taskSchema).min(1).max(32),
+  checks: z.array(verificationCommand).min(1).max(12),
+});
+export const planResponse = z.object({ plan: planSchema.nullable(), question: question.nullable() });
+
+export const resultSchemas = {
+  delegate: delegation,
+  investigate: z.object({ summary: message, findings: z.array(message).max(30) }),
+  draft: planResponse,
+  critique: z.object({ summary: message, findings: z.array(message).max(30) }),
+  revise: planResponse,
+  implement: z.object({ summary: message, checks: z.array(name).max(30) }),
+};
+const commitSchema = z.object({ task: key, ref: branch, sha, summary: message, checks: z.array(name).max(30) });
+export const completionSchemas = {
+  ...resultSchemas,
+  inspect: z.object({ sha }),
+  implement: commitSchema,
+  deliver: z.object({ url: z.url(), sha, base: sha, checks: z.array(name).min(1).max(12) }),
+};
+export type Plan = z.infer<typeof planSchema>;
+export type Task = z.infer<typeof taskSchema>;
+export type Commit = z.infer<typeof commitSchema>;
+export type Question = z.infer<typeof question>;
+export type Command = z.infer<typeof verificationCommand>;
+export type Finding = z.infer<typeof resultSchemas.investigate>;
+
+export const jobInput = z.object({
+  evidence: z.array(z.object({ mode: agentMode, label: name, report: z.json() })).default([]),
+  decisions: z.array(z.object({ question: message, answer: message })).default([]),
+  roster: z.array(z.object({ id, name, adapters: z.array(capability) })).default([]),
+  focus: assignment.optional(),
+  plan: planSchema.optional(),
+  task: taskSchema.optional(),
+  commits: z.array(commitSchema).default([]),
+});
+export type JobInput = z.input<typeof jobInput>;
+export const runnerJob = z.object({
+  version: z.literal(protocolVersion), id, attempt: z.number().int().positive(),
+  mode: z.enum(modes), label: name, project: contextSchema, input: jobInput,
+  adapter: key.nullable(),
+});
+export type RunnerJob = z.infer<typeof runnerJob>;
+export const adapterJob = runnerJob.extend({ mode: agentMode, workspace: z.string().min(1) });
+export type AdapterJob = z.infer<typeof adapterJob>;
+export const adapterEvent = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('progress'), message: name }),
+  z.object({ type: z.literal('result'), result: z.json() }),
+]);
+export const runnerRegistration = z.object({
+  name, slots: z.number().int().min(1).max(16), publisher: z.boolean(),
+  adapters: z.array(capability).min(1).max(24),
+}).refine(value => new Set(value.adapters.map(item => item.name)).size === value.adapters.length,
+  'Adapter names must be unique');
+export type Registration = z.infer<typeof runnerRegistration>;

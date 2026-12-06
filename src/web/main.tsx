@@ -1,0 +1,414 @@
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { createRoot } from 'react-dom/client';
+import type { ProjectSetup } from '../shared/protocol.js';
+import type { JobView, Phase, ProjectSummary, ProjectView, RunnerView } from '../shared/views.js';
+import './styles.css';
+
+const labels: Record<Phase, string> = {
+  planning: 'Planning', owner_input: 'Decision needed', review: 'Ready for review', executing: 'In progress',
+  verifying: 'Verifying', delivered: 'Delivered', blocked: 'Blocked', cancelled: 'Cancelled',
+};
+class ApiError extends Error {
+  constructor(public status: number, message: string) { super(message); }
+}
+async function api<T>(path: string, body?: object): Promise<T> {
+  const response = await fetch('/api/v1' + path, body === undefined ? undefined : {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  });
+  const data = await response.json();
+  if (!response.ok) throw new ApiError(response.status, data.error ?? 'Request failed');
+  return data as T;
+}
+const online = (runner: RunnerView) => !runner.revoked && Date.now() - Date.parse(runner.lastSeen) < 60_000;
+const time = (value: string) => new Date(value).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+const shortRepo = (value: string) => value.replace('https://github.com/', '').replace(/\.git$/, '');
+const errorText = (error: unknown) => error instanceof Error ? error.message : 'Something went wrong';
+
+function Mark() {
+  return <span className="mark" aria-hidden="true"><i/><i/><i/><i/></span>;
+}
+function Status({ phase }: { phase: Phase }) {
+  return <span className={'status ' + phase}><i aria-hidden="true"/>{labels[phase]}</span>;
+}
+function ErrorNotice({ children }: { children: ReactNode }) {
+  return children ? <div role="alert" className="error">{children}</div> : null;
+}
+function Button({ children, onClick, secondary = false, disabled = false, submit = false }: {
+  children: ReactNode; onClick?: () => void; secondary?: boolean; disabled?: boolean; submit?: boolean;
+}) {
+  return <button type={submit ? 'submit' : 'button'} className={secondary ? 'button secondary' : 'button'}
+    onClick={onClick} disabled={disabled}>{children}</button>;
+}
+function Login({ onLogin }: { onLogin: () => void }) {
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      await api('/login', { password });
+      onLogin();
+    } catch (error) { setError(errorText(error)); }
+    finally { setBusy(false); }
+  }
+  return <main className="login"><section className="login-card">
+    <div className="login-brand"><Mark/><strong>Swarm</strong></div>
+    <h1>Sign in to Swarm</h1>
+    <p>Open your private workspace for coding agents.</p>
+    <form className="form" onSubmit={submit}>
+      <label>Owner password<input type="password" autoComplete="current-password" required value={password}
+        onChange={event => setPassword(event.target.value)}/></label>
+      <ErrorNotice>{error}</ErrorNotice>
+      <Button submit disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</Button>
+    </form>
+  </section></main>;
+}
+
+function SetupFields({ runners, setup, onSubmit, busy }: {
+  runners: RunnerView[]; setup?: ProjectSetup; onSubmit: (setup: ProjectSetup, feedback?: string) => void; busy: boolean;
+}) {
+  const active = runners.filter(runner => !runner.revoked);
+  const [selected, setSelected] = useState(setup?.runnerIds ?? active.map(runner => runner.id));
+  const [lead, setLead] = useState(setup ? setup.lead.runnerId + ':' + setup.lead.adapter : '');
+  const [publisher, setPublisher] = useState(setup?.publisherId ?? '');
+  const eligible = active.filter(runner => selected.includes(runner.id));
+  const leads = eligible.flatMap(runner => runner.adapters
+    .filter(adapter => ['delegate', 'draft', 'revise'].every(mode => (adapter.modes as string[]).includes(mode)))
+    .map(adapter => ({ key: runner.id + ':' + adapter.name, label: runner.name + ' · ' + adapter.name })));
+  const publishers = eligible.filter(runner => runner.publisher);
+  const leadValue = leads.find(item => item.key === lead)?.key ?? leads[0]?.key ?? '';
+  const publisherValue = publishers.find(runner => runner.id === publisher)?.id ?? publishers[0]?.id ?? '';
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const [runnerId, adapter] = leadValue.split(':');
+    onSubmit({
+      name: String(data.get('name')), repository: String(data.get('repository')).trim(),
+      branch: String(data.get('branch')).trim(), objective: String(data.get('objective')),
+      constraints: String(data.get('constraints')), runnerIds: eligible.map(runner => runner.id),
+      lead: { runnerId, adapter }, publisherId: publisherValue,
+    }, setup ? String(data.get('feedback')) : undefined);
+  }
+  return <form className="form" onSubmit={submit}>
+    {setup && <label>Revision request<textarea name="feedback" required placeholder="What should change in the next plan?" rows={3}/></label>}
+    <div className="form-grid"><label>Project name<input name="name" maxLength={100} required autoComplete="off"
+      defaultValue={setup?.name} placeholder="Example app"/></label>
+      <label>Target branch<input name="branch" maxLength={200} required readOnly={!!setup} defaultValue={setup?.branch ?? 'main'}/></label></div>
+    <label>GitHub repository<input name="repository" type="url" readOnly={!!setup} required
+      placeholder="https://github.com/owner/repository" defaultValue={setup?.repository}/></label>
+    <label>Objective<textarea name="objective" required rows={3} defaultValue={setup?.objective}
+      placeholder="What should the agents deliver?"/></label>
+    <label>Constraints<textarea name="constraints" rows={2} defaultValue={setup?.constraints}
+      placeholder="Project rules, dependencies, or scope limits"/></label>
+    <fieldset><legend>Eligible runners</legend>
+      {active.length ? <div className="choices">{active.map(runner => <label key={runner.id} className="choice">
+        <input type="checkbox" checked={selected.includes(runner.id)}
+          onChange={event => setSelected(current => event.target.checked ? [...current, runner.id] : current.filter(id => id !== runner.id))}/>
+        <span>{runner.name}<small>{online(runner) ? 'Online' : 'Offline'}</small></span>
+      </label>)}</div> : <p className="muted">Enroll a runner before creating a project.</p>}
+    </fieldset>
+    <div className="form-grid">
+      <label>Lead agent<select value={leadValue} onChange={event => setLead(event.target.value)} required>
+        <option value="" disabled>Choose a lead adapter</option>
+        {leads.map(option => <option key={option.key} value={option.key}>{option.label}</option>)}
+      </select></label>
+      <label>Publishing runner<select value={publisherValue} onChange={event => setPublisher(event.target.value)} required>
+        <option value="" disabled>Choose a publishing runner</option>
+        {publishers.map(runner => <option key={runner.id} value={runner.id}>{runner.name}</option>)}
+      </select></label>
+    </div>
+    <Button submit disabled={busy || !leadValue || !publisherValue}>{setup ? 'Start revised planning' : 'Start planning'}</Button>
+  </form>;
+}
+
+function RunnerPage({ runners, refresh }: { runners: RunnerView[]; refresh: () => Promise<void> }) {
+  const [code, setCode] = useState('');
+  const [copied, setCopied] = useState(false);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function enroll() {
+    setError('');
+    setBusy(true);
+    try { setCode((await api<{ code: string }>('/enrollment-codes', {})).code); setCopied(false); }
+    catch (error) { setError(errorText(error)); }
+    finally { setBusy(false); }
+  }
+  async function revoke(runner: RunnerView) {
+    if (!window.confirm('Revoke ' + runner.name + '? Its active jobs will stop.')) return;
+    setError('');
+    try { await api('/runners/' + runner.id + '/revoke', {}); await refresh(); }
+    catch (error) { setError(errorText(error)); }
+  }
+  return <>
+    <header className="page-title"><div><h1>Runners</h1><p>Connect the computers that will run your agents.</p></div>
+      <Button onClick={() => void enroll()} disabled={busy}>Generate enrollment code</Button></header>
+    <ErrorNotice>{error}</ErrorNotice>
+    {code && <section className="panel enrollment"><h2>One-time enrollment code</h2>
+      <p>Use this code with the runner’s <code>enroll</code> command within 15 minutes.</p>
+      <div className="inline"><code className="secret">{code}</code><Button secondary onClick={() => {
+        void navigator.clipboard.writeText(code).then(() => setCopied(true), () => setCopied(false));
+      }}>{copied ? 'Copied' : 'Copy'}</Button></div>
+    </section>}
+    <section className="panel"><div className="section-head"><h2>Connected computers</h2><span className="muted">{runners.filter(online).length} online</span></div>
+      {!runners.length && <p className="muted">No runners enrolled. Generate a code to connect your first computer.</p>}
+      {runners.map(runner => <div key={runner.id} className="runner-row">
+        <div><strong>{runner.name}</strong><p>{runner.adapters.map(adapter => adapter.name).join(', ')} · {runner.slots} {runner.slots === 1 ? 'slot' : 'slots'}{runner.publisher ? ' · Can publish' : ''}</p></div>
+        <span className={'status ' + (online(runner) ? 'delivered' : '')}><i aria-hidden="true"/>{runner.revoked ? 'Revoked' : online(runner) ? 'Online' : 'Offline'}</span>
+        {!runner.revoked && <Button secondary onClick={() => void revoke(runner)}>Revoke</Button>}
+      </div>)}
+    </section>
+  </>;
+}
+
+function JobRow({ job, runner, canRetry, onRetry }: { job: JobView; runner?: RunnerView; canRetry: boolean; onRetry: () => void }) {
+  const result = job.result as { summary?: string; findings?: string[] } | null;
+  return <div className="job">
+    <div className="job-info"><span className={'job-dot ' + job.status} aria-label={job.status}/>
+      <div><strong>{job.label}</strong><p>{runner?.name ?? 'Runner'}{job.adapter ? ' · ' + job.adapter : ''}
+        {runner && !online(runner) && ['queued', 'running'].includes(job.status) ? ' · Offline' : ''}</p></div>
+      <span className="job-state">{job.status === 'done' ? 'Complete' : job.status}</span></div>
+    {job.error && <p className="job-error">{job.error}</p>}
+    {(result?.summary && ['investigate', 'critique', 'implement'].includes(job.mode)) && <details>
+      <summary>{job.mode === 'implement' ? 'Task handoff' : 'Read findings'}</summary><p>{result.summary}</p>
+      {!!result.findings?.length && <ul>{result.findings.map((finding, index) => <li key={index}>{finding}</li>)}</ul>}
+    </details>}
+    {canRetry && <Button secondary onClick={onRetry}>Retry job</Button>}
+  </div>;
+}
+
+function ProjectPage({ view, runners, refresh }: { view: ProjectView; runners: RunnerView[]; refresh: () => Promise<void> }) {
+  const { project, revisions } = view;
+  const jobs = view.jobs.filter(job => job.generation === project.generation);
+  const revision = revisions.find(item => item.generation === project.generation);
+  const [section, setSection] = useState<'Overview' | 'Plan' | 'Tasks' | 'Activity'>('Overview');
+  const [revising, setRevising] = useState(false);
+  const [answer, setAnswer] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => setAnswer(''), [project.questionJob]);
+  async function action(method: string, body: object = {}) {
+    setError('');
+    setBusy(true);
+    try {
+      await api('/projects/' + project.id + '/' + method, body);
+      await refresh();
+      if (method === 'revise') setRevising(false);
+    } catch (error) { setError(errorText(error)); }
+    finally { setBusy(false); }
+  }
+  const jobsOf = (list: JobView[]) => list.length ? list.map(job => <JobRow key={job.id} job={job}
+    runner={runners.find(runner => runner.id === job.runnerId)}
+    canRetry={!busy && project.phase === 'blocked' && job.status === 'failed' && job.generation === project.generation}
+    onRetry={() => void action('retry', { jobId: job.id })}/>) : <p className="muted">No jobs here yet.</p>;
+
+  return <>
+    <header className="page-title"><div><div className="crumb">Projects / {shortRepo(project.setup.repository)}</div>
+      <h1>{project.name}</h1><p><code>{project.setup.branch}</code>{project.base && <> · Planning revision <code>{project.base.slice(0, 8)}</code></>}</p></div>
+      <Status phase={project.phase}/>
+    </header>
+    <nav className="section-tabs" aria-label="Project sections">{(['Overview', 'Plan', 'Tasks', 'Activity'] as const).map(tab =>
+      <button key={tab} aria-current={tab === section ? 'page' : undefined} onClick={() => setSection(tab)}>{tab}</button>)}</nav>
+    <ErrorNotice>{error}</ErrorNotice>
+    {project.question && <section className="panel decision"><h2>Decision needed</h2><p>{project.question.prompt}</p>
+      <div className="inline wrap">{project.question.options.map(option => <Button key={option} secondary
+        onClick={() => setAnswer(option)}>{option}</Button>)}</div>
+      <form className="form" onSubmit={event => { event.preventDefault(); void action('answer', { answer, questionJob: project.questionJob }); }}>
+        <label>Your answer<textarea required rows={2} value={answer} onChange={event => setAnswer(event.target.value)}/></label>
+        <Button submit disabled={busy || !answer.trim()}>Send to project lead</Button>
+      </form>
+    </section>}
+    {project.phase === 'review' && revision && <section className="panel decision">
+      <div className="section-head"><h2>Revision {revision.number} is ready for review</h2>
+        <Button secondary onClick={() => setSection('Plan')}>View plan</Button></div>
+      <p>{revision.plan.summary}</p>
+      <div className="inline wrap"><Button onClick={() => {
+        if (window.confirm('Approve revision ' + revision.number + ' and start repository work?')) {
+          void action('approve', { revisionId: revision.id });
+        }
+      }} disabled={busy}>Approve and start</Button>
+        <Button secondary onClick={() => setRevising(prev => !prev)}>Request changes</Button></div>
+    </section>}
+    {project.delivery && <section className="panel decision delivery"><h2>Verified pull request</h2>
+      <p>Commit <code>{project.delivery.sha.slice(0, 8)}</code> was verified against <code>{project.delivery.base.slice(0, 8)}</code>.</p>
+      <ul>{project.delivery.checks.map((check, index) => <li key={index}>{check}</li>)}</ul>
+      <a className="button" href={project.delivery.url} target="_blank" rel="noreferrer">Review pull request ↗</a>
+    </section>}
+    {revising && <section className="panel"><h2>Request a revision</h2>
+      <SetupFields runners={runners} setup={project.setup} busy={busy}
+        onSubmit={(setup, feedback) => void action('revise', { setup, feedback })}/></section>}
+    {section === 'Overview' && <div className="columns"><div className="stack">
+      <section className="panel"><h2>Project brief</h2><p className="preserve">{project.setup.objective}</p>
+        {project.setup.constraints && <><h3>Constraints</h3><p className="preserve">{project.setup.constraints}</p></>}</section>
+      <section className="panel"><div className="section-head"><h2>Planning work</h2><span className="muted">Run {project.generation}</span></div>
+        {jobsOf(jobs.filter(job => job.mode !== 'implement' && job.mode !== 'deliver'))}</section>
+    </div><div className="stack">
+      <section className="panel"><h2>Project runners</h2>
+        {project.setup.runnerIds.map(id => {
+          const runner = runners.find(runner => runner.id === id);
+          return <div className="mini-row" key={id}><span>{runner?.name ?? 'Runner'}</span>
+            <small>{runner && online(runner) ? 'Online' : 'Offline'}</small></div>;
+        })}
+      </section>
+      <section className="panel"><h2>Delivery</h2>
+        {jobs.some(job => job.mode === 'deliver') ? jobsOf(jobs.filter(job => job.mode === 'deliver'))
+          : <p className="muted">Delivery begins after all approved tasks finish.</p>}
+      </section>
+    </div></div>}
+    {section === 'Plan' && <div className="stack">
+      {!revisions.length && <section className="panel"><h2>Execution plan</h2><p className="muted">The lead is preparing a plan for your review.</p></section>}
+      {revisions.map(item => <details className="panel plan" key={item.id} open={item.id === revision?.id}>
+        <summary>Revision {item.number} · {item.approved ? 'Approved' : 'Proposed'}</summary>
+        <p>{item.plan.summary}</p><h3>Teams and roles</h3>
+        {item.plan.teams.map(team => <div className="team" key={team.id}><strong>{team.name}</strong><p>{team.mission}</p>
+          <ul>{item.plan.roles.filter(role => role.team === team.id).map(role => <li key={role.id}>
+            {role.title} · {runners.find(runner => runner.id === role.agent.runnerId)?.name ?? 'Runner'} · {role.agent.adapter}
+          </li>)}</ul></div>)}
+        <h3>Tasks and acceptance criteria</h3>
+        {item.plan.tasks.map(task => <details key={task.id}><summary>{task.title}</summary>
+          <p>{task.instructions}</p><p>Role · {item.plan.roles.find(role => role.id === task.role)?.title}</p>
+          {!!task.dependsOn.length && <p>After · {task.dependsOn.map(id => item.plan.tasks.find(task => task.id === id)?.title).join(', ')}</p>}
+          <ul>{task.acceptance.map((criterion, index) => <li key={index}>{criterion}</li>)}</ul></details>)}
+        <h3>Verification commands</h3><ul className="checks">{item.plan.checks.map((check, index) =>
+          <li key={index}><code>{check.executable} {check.args.map(arg => JSON.stringify(arg)).join(' ')}</code></li>)}</ul>
+      </details>)}
+    </div>}
+    {section === 'Tasks' && <section className="panel"><h2>Execution tasks</h2>
+      {revision ? revision.plan.tasks.map(task => {
+        const job = jobs.find(job => job.taskId === task.id);
+        return job ? <div key={task.id}>{jobsOf([job])}</div> : <div key={task.id} className="job-info">
+          <span className="job-dot"/><div><strong>{task.title}</strong>
+          <p>{revision.approved ? 'Waiting for dependencies' : 'Waiting for approval'}</p></div></div>;
+      }) : <p className="muted">Tasks appear once the lead proposes a plan.</p>}
+      {jobs.some(job => job.mode === 'deliver') && <><h3>Delivery</h3>{jobsOf(jobs.filter(job => job.mode === 'deliver'))}</>}
+    </section>}
+    {section === 'Activity' && <div className="stack">
+      <section className="panel"><h2>Activity timeline</h2>
+        {view.events.map(event => <div key={event.id} className="event"><span>{event.message}</span>
+          <time dateTime={event.createdAt}>Run {event.generation} · {time(event.createdAt)}</time></div>)}
+      </section>
+      {view.jobs.some(job => job.generation !== project.generation) && <section className="panel"><h2>Earlier planning and execution</h2>
+        {jobsOf(view.jobs.filter(job => job.generation !== project.generation))}
+      </section>}
+    </div>}
+    <div className="project-actions">
+      {['blocked', 'cancelled', 'owner_input'].includes(project.phase) && <Button secondary onClick={() => setRevising(prev => !prev)}>Request revision</Button>}
+      {!['cancelled', 'delivered'].includes(project.phase) && <Button secondary disabled={busy}
+        onClick={() => { if (window.confirm('Cancel jobs in this run?')) void action('cancel'); }}>Cancel run</Button>}
+    </div>
+  </>;
+}
+
+function App() {
+  const [auth, setAuth] = useState<'loading' | 'in' | 'out'>('loading');
+  const [path, setPath] = useState(location.pathname);
+  const [projects, setProjects] = useState<ProjectSummary[]>([]);
+  const [runners, setRunners] = useState<RunnerView[]>([]);
+  const [view, setView] = useState<ProjectView | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const selected = /^\/projects\/([\w-]+)$/.exec(path)?.[1];
+  const newProject = path === '/projects/new';
+  function navigate(path: string) {
+    if (location.pathname !== path) history.pushState({}, '', path);
+    setPath(path);
+    setError('');
+  }
+  useEffect(() => {
+    const sync = () => { setPath(location.pathname); setError(''); };
+    addEventListener('popstate', sync);
+    return () => removeEventListener('popstate', sync);
+  }, []);
+  function handle(error: unknown) {
+    if (error instanceof ApiError && error.status === 401) {
+      setAuth('out');
+      setProjects([]);
+      setRunners([]);
+      setView(null);
+    } else setError(errorText(error));
+  }
+  async function refresh() {
+    const [projects, runners] = await Promise.all([api<ProjectSummary[]>('/projects'), api<RunnerView[]>('/runners')]);
+    setProjects(projects); setRunners(runners); setAuth('in');
+  }
+  useEffect(() => {
+    if (auth === 'out') return;
+    const load = () => { void refresh().catch(handle); };
+    load();
+    const timer = setInterval(load, 5000);
+    return () => clearInterval(timer);
+  }, [auth]);
+  async function refreshProject() {
+    await refresh();
+    if (selected && !newProject) setView(await api<ProjectView>('/projects/' + selected));
+  }
+  useEffect(() => {
+    if (!selected || newProject || auth !== 'in') return;
+    let replaced = false;
+    const load = () => { void api<ProjectView>('/projects/' + selected).then(data => {
+      if (!replaced) setView(data);
+    }, error => { if (!replaced) handle(error); }); };
+    load();
+    const timer = setInterval(load, 2500);
+    return () => { replaced = true; clearInterval(timer); };
+  }, [selected, newProject, auth]);
+
+  if (auth === 'loading') return <main className="login"><div className="login-card"><Mark/><p>Connecting to Swarm…</p>
+    <ErrorNotice>{error}</ErrorNotice></div></main>;
+  if (auth === 'out') return <Login onLogin={() => { setError(''); setAuth('loading'); }}/>;
+  return <div className="shell">
+    <aside className="sidebar"><div className="brand"><Mark/><span>Swarm<small>Agent workspace</small></span></div>
+      <button className={'nav-link ' + (path === '/' ? 'current' : '')} onClick={() => navigate('/')}><span aria-hidden="true">▦</span> Projects</button>
+      <button className={'nav-link ' + (path === '/runners' ? 'current' : '')} onClick={() => navigate('/runners')}><span aria-hidden="true">◉</span> Runners
+        <small>{runners.filter(online).length}</small></button>
+      <div className="rail-head"><span>PROJECTS</span><button aria-label="New project" onClick={() => navigate('/projects/new')}>+</button></div>
+      <nav aria-label="Projects" className="project-links">
+        {projects.map(project => <button key={project.id} className={'nav-link ' + (selected === project.id ? 'current' : '')}
+          onClick={() => navigate('/projects/' + project.id)}><span className="rail-dot" aria-hidden="true"/>{project.name}</button>)}
+        {!projects.length && <p>No projects yet</p>}
+      </nav>
+      <div className="sidebar-foot"><span className="avatar">O</span><span>Owner<small>Private workspace</small></span>
+        <button title="Sign out" aria-label="Sign out" onClick={() => void api('/logout', {}).then(
+          () => { setAuth('out'); setView(null); }, handle)}>↗</button></div>
+    </aside>
+    <div className="work-area">
+      <div className="topbar"><span>Workspace</span><span className="topbar-line"/>
+        <span className="topbar-title">{path === '/runners' ? 'Runners' : newProject ? 'New project' : projects.find(project => project.id === selected)?.name ?? 'Projects'}</span>
+        <button className="top-new" onClick={() => navigate('/projects/new')}>+ New project</button>
+      </div>
+      {!!projects.length && <nav className="project-tabs" aria-label="Project tabs">{projects.map(project =>
+        <button key={project.id} aria-current={selected === project.id ? 'page' : undefined}
+          onClick={() => navigate('/projects/' + project.id)}>{project.name}</button>)}</nav>}
+      <main className="content">
+        <ErrorNotice>{error}</ErrorNotice>
+        {path === '/runners' ? <RunnerPage runners={runners} refresh={refresh}/> : newProject ? <>
+          <header className="page-title"><div><h1>New project</h1><p>Pick a repository and decide who will plan and deliver the work.</p></div></header>
+          <section className="panel form-panel"><h2>Project brief and runners</h2>
+            <SetupFields runners={runners} busy={busy} onSubmit={setup => {
+              setBusy(true); setError('');
+              void api<{ id: string }>('/projects', setup).then(async ({ id }) => {
+                navigate('/projects/' + id); await refresh();
+              }).catch(handle).finally(() => setBusy(false));
+            }}/>
+            {!runners.some(runner => runner.publisher && !runner.revoked) && <p>
+              A publishing runner is required. <button className="text-link" onClick={() => navigate('/runners')}>Manage runners</button>
+            </p>}
+          </section></> : selected ? view?.project.id === selected ? <ProjectPage key={selected} view={view} runners={runners} refresh={refreshProject}/>
+          : <p className="muted">Loading project…</p> : <>
+            <header className="page-title"><div><h1>Projects</h1><p>Plan, run, and review work across your connected agents.</p></div>
+              <Button onClick={() => navigate('/projects/new')}>+ New project</Button></header>
+            {projects.length ? <div className="project-grid">{projects.map(project => <button className="panel project-card" key={project.id}
+              onClick={() => navigate('/projects/' + project.id)}><Status phase={project.phase}/><strong>{project.name}</strong>
+              <span>{shortRepo(project.repository)}</span><small>Updated {time(project.updatedAt)}</small></button>)}</div> :
+              <section className="panel empty"><div className="empty-icon"><Mark/></div><h2>Start your first project</h2>
+                <p>Connect a runner, then bring in a GitHub repository for your agents to plan and deliver.</p>
+                <Button onClick={() => navigate(runners.length ? '/projects/new' : '/runners')}>
+                  {runners.length ? 'Create a project' : 'Connect a runner'}</Button></section>}
+          </>}
+      </main>
+    </div>
+  </div>;
+}
+
+createRoot(document.getElementById('root')!).render(<App/>);

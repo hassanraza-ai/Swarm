@@ -1,0 +1,6 @@
+node_modules/
+dist/
+.env
+.runner/
+coverage/
+*.credentials.json
