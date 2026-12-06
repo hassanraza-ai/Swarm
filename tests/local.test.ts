@@ -6,6 +6,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { DatabaseSync } from 'node:sqlite';
 import { createApp } from '../src/server/app.js';
 import { LocalStore, localRunnerId } from '../src/server/local-store.js';
 import { agentModes, type ProjectSetup, type RunnerJob } from '../src/shared/protocol.js';
@@ -50,6 +51,31 @@ async function serve(root: string, runnerRoot: string) {
     },
   };
 }
+
+test('local project views remain readable while another connection reserves the write slot', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'swarm-read-views-'));
+  const store = await LocalStore.open(root);
+  try {
+    await store.setLocalRunner(registration);
+    const id = await store.createProject({
+      name: 'Reserved write fixture', repository: 'local', branch: 'main', objective: 'Exercise concurrent reads.',
+      constraints: '', runnerIds: [localRunnerId], lead: { runnerId: localRunnerId, adapter: 'reference' },
+      publisherId: localRunnerId,
+    });
+    const initial = await store.detail(id);
+    const writer = new DatabaseSync(join(initial.project.packagePath!, 'project.sqlite'));
+    try {
+      writer.exec('BEGIN IMMEDIATE');
+      assert.equal((await store.summaries()).find(item => item.id === id)?.name, initial.project.name);
+      assert.deepEqual(await store.detail(id), initial);
+    } finally {
+      writer.close();
+    }
+  } finally {
+    await store.stop();
+    await rm(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+  }
+});
 
 test('a .swarm package carries source and planning history to a fresh installation and delivers locally', { timeout: 60_000 }, async () => {
   const { perform } = await import(new URL('../dist/runner/git.js', import.meta.url).href) as typeof import('../src/runner/git.js');
