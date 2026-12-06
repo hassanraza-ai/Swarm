@@ -1,0 +1,50 @@
+name: Desktop
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/desktop.yml', 'desktop/**', 'package*.json', 'src/**', 'tsconfig*.json', 'vite.config.ts', 'index.html']
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            desktop/package.json
+      - run: npm ci
+      - run: npm run build
+      - shell: bash
+        run: |
+          if test -f desktop/package-lock.json; then
+            npm --prefix desktop ci
+          else
+            npm --prefix desktop install --no-audit --no-fund
+          fi
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: 1
+      - if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: swarm-desktop-lock
+          path: desktop/package-lock.json
+      - run: npm --prefix desktop run package
+      - if: runner.os == 'Linux'
+        run: node desktop/smoke.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: swarm-desktop-${{ runner.os }}-${{ runner.arch }}
+          path: |
+            artifacts/*.deb
+            artifacts/*.exe
+            artifacts/*.zip
+          if-no-files-found: error

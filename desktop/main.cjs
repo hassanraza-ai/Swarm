@@ -1,0 +1,152 @@
+const { app, BrowserWindow, dialog, Menu, shell } = require('electron');
+const { join, resolve } = require('node:path');
+const { openProject, projectArgument, startBackend } = require('./backend.cjs');
+
+app.setName('Swarm');
+let pendingProject = projectArgument(process.argv.slice(1), process.cwd());
+let window;
+let backend;
+let starting;
+let quitting = false;
+let opening = Promise.resolve();
+const smoke = process.env.SWARM_DESKTOP_SMOKE === '1';
+
+function showError(error) {
+  if (smoke) {
+    console.error(error);
+    app.exit(1);
+  } else {
+    dialog.showErrorBox('Swarm', error instanceof Error ? error.message : String(error));
+  }
+}
+
+function makeWindow() {
+  if (window && !window.isDestroyed()) return window;
+  const created = new BrowserWindow({
+    title: 'Swarm', width: 1280, height: 900, minWidth: 480, minHeight: 540, show: false,
+    backgroundColor: '#f3f5ef', icon: join(__dirname, 'icon.png'),
+    webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true },
+  });
+  window = created;
+  created.once('ready-to-show', () => { if (!smoke) created.show(); });
+  created.on('closed', () => { if (window === created) window = undefined; });
+  created.webContents.on('will-navigate', (event, address) => {
+    if (new URL(address).origin !== backend.origin) event.preventDefault();
+  });
+  created.webContents.on('will-attach-webview', event => event.preventDefault());
+  created.webContents.setWindowOpenHandler(({ url }) => {
+    if (URL.canParse(url) && new URL(url).protocol === 'https:') void shell.openExternal(url);
+    return { action: 'deny' };
+  });
+  return created;
+}
+
+function showProject(path) {
+  if (!backend) {
+    pendingProject = path ?? pendingProject;
+    return opening;
+  }
+  opening = opening.then(async () => {
+    if (quitting) return;
+    const view = makeWindow();
+    if (path || !view.webContents.getURL()) {
+      let route = '/';
+      if (path) {
+        try { route = await openProject(backend.origin, path); }
+        catch (error) {
+          if (smoke) throw error;
+          showError(error);
+          if (view.webContents.getURL()) return;
+        }
+      }
+      await view.loadURL(backend.origin + route);
+    }
+    if (!smoke && !view.isDestroyed()) {
+      if (view.isMinimized()) view.restore();
+      view.show();
+      view.focus();
+    }
+  }).catch(showError);
+  return opening;
+}
+
+function installMenu() {
+  const file = {
+    label: 'File',
+    submenu: [
+      { label: 'New Project', accelerator: 'CmdOrCtrl+N', click: () => {
+        void makeWindow().loadURL(backend.origin + '/projects/new').catch(showError);
+      } },
+      { label: 'Open .swarm Project…', accelerator: 'CmdOrCtrl+O', click: async () => {
+        const options = { title: 'Open a .swarm project', properties: ['openDirectory', 'treatPackageAsDirectory'] };
+        const result = window && !window.isDestroyed() ? await dialog.showOpenDialog(window, options) : await dialog.showOpenDialog(options);
+        const path = result.filePaths[0];
+        if (!result.canceled && path) await showProject(path);
+      } },
+      { label: 'Open in Browser', click: () => {
+        const address = window?.webContents.getURL();
+        void shell.openExternal(address && new URL(address).origin === backend.origin ? address : backend.origin).catch(showError);
+      } },
+      { type: 'separator' }, { role: process.platform === 'darwin' ? 'close' : 'quit' },
+    ],
+  };
+  Menu.setApplicationMenu(Menu.buildFromTemplate([
+    ...(process.platform === 'darwin' ? [{ role: 'appMenu' }] : []),
+    file, { role: 'editMenu' }, { role: 'viewMenu' }, { role: 'windowMenu' },
+  ]));
+}
+
+async function start() {
+  const port = Number(process.env.SWARM_DESKTOP_PORT ?? 8080);
+  if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error('SWARM_DESKTOP_PORT must be between 1024 and 65535.');
+  backend = await startBackend(resolve(__dirname, '..'), port, process.execPath, { ELECTRON_RUN_AS_NODE: '1' });
+  if (quitting) return;
+  backend.exited?.then(() => {
+    if (!quitting) {
+      showError(new Error('The local Swarm server stopped. Restart the desktop app to reconnect.'));
+      app.quit();
+    }
+  });
+  installMenu();
+  const project = pendingProject;
+  pendingProject = null;
+  await showProject(project);
+  if (smoke) {
+    const ready = await window.webContents.executeJavaScript(`
+      new Promise(resolve => {
+        const stopAt = Date.now() + 10000;
+        const check = () => {
+          if (document.querySelector('main h1')?.textContent === 'Desktop smoke project' &&
+              document.body.textContent.includes('Agent handoff')) resolve(true);
+          else if (Date.now() >= stopAt) resolve(false);
+          else setTimeout(check, 100);
+        };
+        check();
+      })
+    `, true);
+    if (!ready) throw new Error('The project and agent handoff did not render in the desktop window.');
+    console.log('Desktop smoke passed');
+    app.quit();
+  }
+}
+
+if (!app.requestSingleInstanceLock({ project: pendingProject })) {
+  app.quit();
+} else {
+  app.on('open-file', (event, path) => { event.preventDefault(); void showProject(path); });
+  app.on('second-instance', (_event, args, cwd, data) => {
+    void showProject(data?.project ?? projectArgument(args, cwd));
+  });
+  app.on('activate', () => { void showProject(null); });
+  app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
+  app.on('before-quit', event => {
+    if (quitting || !starting) return;
+    event.preventDefault();
+    quitting = true;
+    void starting.catch(() => {}).then(() => backend?.stop()).finally(() => app.quit());
+  });
+  app.whenReady().then(() => {
+    starting = start();
+    void starting.catch(error => { showError(error); app.quit(); });
+  });
+}

@@ -431,7 +431,7 @@ function App() {
             void api<{ id: string }>('/projects/open', { path }).then(async ({ id }) => {
               navigate('/projects/' + id); await refresh();
             }).catch(handle).finally(() => setBusy(false));
-          }}><label>Project folder<input name="packagePath" required placeholder="Absolute path to a .swarm folder"/></label>
+          }}><label>Project folder<input name="packagePath" required defaultValue={new URLSearchParams(location.search).get('path') ?? ''} placeholder="Absolute path to a .swarm folder"/></label>
             <Button submit disabled={busy}>Open project</Button></form></section>
         </> : newProject ? <>
           <header className="page-title"><div><h1>New project</h1><p>Choose the source and who will plan and verify the work.</p></div></header>

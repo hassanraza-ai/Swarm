@@ -1,0 +1,13 @@
+{
+  "name": "swarm-desktop-tools",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "start": "electron main.cjs",
+    "package": "node packaging.cjs"
+  },
+  "devDependencies": {
+    "electron": "45.6.1",
+    "electron-builder": "26.18.0"
+  }
+}

@@ -54,10 +54,18 @@ const sweep = setInterval(() => {
   (local ? local.sweep() : transaction(pool, reap)).catch(error => console.error('Lease sweep failed', error));
 }, 10_000);
 sweep.unref();
-for (const signal of ['SIGTERM', 'SIGINT'] as const) {
-  process.once(signal, () => {
-    clearInterval(sweep);
-    shutdown.abort();
-    server.close(() => void Promise.allSettled([runner, local?.stop(), pool.end()]));
+function stop() {
+  if (shutdown.signal.aborted) return;
+  clearInterval(sweep);
+  shutdown.abort();
+  server.close(() => {
+    void Promise.allSettled([runner, local?.stop(), pool.end()]).finally(() => {
+      if (process.connected) process.disconnect?.();
+    });
   });
+}
+for (const signal of ['SIGTERM', 'SIGINT'] as const) process.once(signal, stop);
+if (process.send) {
+  process.on('message', message => { if (message === 'shutdown') stop(); });
+  process.once('disconnect', stop);
 }

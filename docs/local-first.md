@@ -22,6 +22,10 @@ Swarm updates the readable files after project changes and regenerates them when
 3. Keep each task in a separate worktree. For local projects, verify the combined result and record a local integration branch. The owner can apply the verified commit to the checkout and plan another run in the same package.
 4. Open a saved package after a restart or on another PC. The new app reads the package history and uses its own local runner credentials. Open the package only in the app responsible for that live project. Use enrolled runners to contribute from other computers.
 
+## Desktop and browser
+
+Use one project format, one local service, and one dashboard. The desktop distribution provides a window, a native project picker, project-folder launch, and installers. The browser can open the same local workspace. Future hosted access can add remote project management on top of the existing runner protocol.
+
 ## Remote collaboration
 
 A GitHub-backed package can assign agents to enrolled runners. The local app remains responsible for plans, leases, approvals, and the activity history. The runners exchange work and results over HTTPS, and the designated publisher opens one verified pull request. The local app fetches recorded planning and delivery commits into the package checkout as they become available and retries when the package is reopened. The self-hosted PostgreSQL deployment remains available for existing installations.

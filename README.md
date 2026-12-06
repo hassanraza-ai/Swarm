@@ -2,6 +2,21 @@
 
 Swarm is a local-first workspace for coding agents. Each project lives in a portable `.swarm` folder with its own Git checkout, plan, decisions, task history, and results. Open projects in the dashboard, point an incoming agent at `START_HERE.md`, and connect runners on other computers when a GitHub-backed project needs them.
 
+## Swarm desktop
+
+The desktop window uses the same workspace and built-in runner as the browser dashboard. Choose **File → Open .swarm Project** to open an existing package from a native picker. On macOS the app registers `.swarm` project folders for Finder. On Linux and Windows, you can also open a project by passing the folder path to the launcher. **File → Open in Browser** opens the same workspace in your default browser.
+
+Desktop builds are available as workflow artifacts for Ubuntu and Debian (`.deb`), Windows (installer), and macOS (app ZIP). These development builds are unsigned. The app includes its own runtime. Install Git and sign in to the Codex CLI separately for live agent work. [Desktop builds](https://github.com/hassanraza-ai/Swarm/actions/workflows/desktop.yml)
+
+To run the desktop launcher from source after building the app:
+
+```sh
+npm --prefix desktop ci
+npm --prefix desktop start
+```
+
+The desktop downloads are separate from the ordinary browser build. The launcher reuses the local service on port 8080 when it is already running. Otherwise, it starts the service and stops it on exit. Set `SWARM_DESKTOP_PORT` if that port is occupied by another app.
+
 ## Start the local app
 
 Install Node.js 22.13 or later and Git. Sign in to the Codex CLI on the computer that will run the built-in Codex adapter.
