@@ -223,12 +223,7 @@ function ProjectPage({ view, runners, refresh }: { view: ProjectView; runners: R
       <div className="section-head"><h2>Revision {revision.number} is ready for review</h2>
         <Button secondary onClick={() => setSection('Plan')}>View plan</Button></div>
       <p>{revision.plan.summary}</p>
-      <div className="inline wrap"><Button onClick={() => {
-        if (window.confirm('Approve revision ' + revision.number + ' and start repository work?')) {
-          void action('approve', { revisionId: revision.id });
-        }
-      }} disabled={busy}>Approve and start</Button>
-        <Button secondary onClick={() => setRevising(prev => !prev)}>Request changes</Button></div>
+      <Button secondary onClick={() => setRevising(prev => !prev)}>Request changes</Button>
     </section>}
     {project.delivery && <section className="panel decision delivery"><h2>Verified pull request</h2>
       <p>Commit <code>{project.delivery.sha.slice(0, 8)}</code> was verified against <code>{project.delivery.base.slice(0, 8)}</code>.</p>
@@ -297,6 +292,8 @@ function ProjectPage({ view, runners, refresh }: { view: ProjectView; runners: R
       </section>}
     </div>}
     <div className="project-actions">
+      {section === 'Plan' && project.phase === 'review' && revision && <Button disabled={busy}
+        onClick={() => void action('approve', { revisionId: revision.id })}>Approve revision {revision.number} and start</Button>}
       {['blocked', 'cancelled', 'owner_input'].includes(project.phase) && <Button secondary onClick={() => setRevising(prev => !prev)}>Request revision</Button>}
       {!['cancelled', 'delivered'].includes(project.phase) && <Button secondary disabled={busy}
         onClick={() => { if (window.confirm('Cancel jobs in this run?')) void action('cancel'); }}>Cancel run</Button>}

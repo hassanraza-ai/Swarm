@@ -36,6 +36,9 @@ jobs:
           --health-timeout 3s
           --health-retries 12
     env:
+      SWARM_DOMAIN: swarm.example.com
+      SWARM_OWNER_PASSWORD: ci-fixture-owner-password
+      POSTGRES_PASSWORD: ci-fixture-db-password
       SWARM_TEST_DATABASE_URL: postgresql://swarm:swarm@127.0.0.1:5432/swarm
     steps:
       - uses: actions/checkout@v4
@@ -46,3 +49,4 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npm test
+      - run: docker compose config --quiet

@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
+import { once } from 'node:events';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { randomUUID } from 'node:crypto';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -9,6 +12,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { projectSetup, type Plan } from '../src/shared/protocol.js';
 import { orderedTasks } from '../src/server/workflow.js';
 import { execute } from '../src/runner/process.js';
+import { token } from '../src/server/workflow.js';
 
 test('rejects unsafe target references and repositories', () => {
   const runnerId = randomUUID();
@@ -31,16 +35,38 @@ test('orders tasks by dependencies and rejects cycles, unknown dependencies, and
   assert.throws(() => orderedTasks({ ...plan, tasks: [task('first', []), task('first', [])] }), /unique/);
 });
 
-test('runner CLI initializes a reference adapter configuration and invokes its compiled protocol', async () => {
+test('runner CLI initializes, enrolls, and invokes the reference adapter', async () => {
   const tmp = await mkdtemp(join(tmpdir(), 'swarm-cli-'));
+  const enrollCode = token();
+  const registration = { id: randomUUID(), token: token() };
+  let enrollment: unknown;
+  const server = createServer((request, response) => {
+    void (async () => {
+      let input = '';
+      for await (const chunk of request.setEncoding('utf8')) input += chunk;
+      enrollment = JSON.parse(input);
+      response.writeHead(request.url === '/api/v1/runner/enroll' ? 201 : 404, { 'Content-Type': 'application/json' });
+      response.end(JSON.stringify(registration));
+    })();
+  }).listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const origin = 'http://127.0.0.1:' + (server.address() as AddressInfo).port;
   try {
-    const cli = new URL('../dist/runner/index.js', import.meta.url);
+    const cli = fileURLToPath(new URL('../dist/runner/index.js', import.meta.url));
     const configPath = join(tmp, 'runner.json');
-    const initialized = await execute(process.execPath, [fileURLToPath(cli), 'init', configPath, 'http://127.0.0.1:8080', '--reference']);
+    const initialized = await execute(process.execPath, [cli, 'init', configPath, origin, '--reference']);
     assert.equal(initialized.code, 0, initialized.stderr);
     const config = JSON.parse(await readFile(configPath, 'utf8'));
     assert.equal(config.adapters[0].builtin, 'reference');
     assert.equal(config.slots, 1);
+    const enrolled = await execute(process.execPath, [cli, 'enroll', configPath], { input: enrollCode + '\n' });
+    assert.equal(enrolled.code, 0, enrolled.stderr);
+    assert.deepEqual(enrollment, {
+      code: enrollCode,
+      registration: { name: config.name, slots: 1, publisher: false,
+        adapters: [{ name: 'reference', modes: ['delegate', 'investigate', 'draft', 'critique', 'revise', 'implement'] }] },
+    });
+    assert.deepEqual(JSON.parse(await readFile(configPath + '.credentials.json', 'utf8')), { ...registration, server: origin });
     const { runAdapter } = await import(new URL('../dist/runner/adapter.js', import.meta.url).href) as typeof import('../src/runner/adapter.js');
     const result = await runAdapter(config.adapters[0], {
       id: randomUUID(), version: 1, attempt: 1, label: 'Planning', adapter: 'reference', mode: 'delegate', workspace: tmp,
@@ -49,7 +75,11 @@ test('runner CLI initializes a reference adapter configuration and invokes its c
       input: { evidence: [], decisions: [], roster: [], commits: [] },
     }, new AbortController().signal, () => {});
     assert.ok('question' in result && result.question);
-  } finally { await rm(tmp, { recursive: true, force: true }); }
+  } finally {
+    server.closeAllConnections();
+    await new Promise<void>(resolve => server.close(() => resolve()));
+    await rm(tmp, { recursive: true, force: true });
+  }
 });
 
 test('cancellation terminates an adapter and its child process', { timeout: 15_000 }, async () => {
