@@ -38,7 +38,8 @@ try {
   ].join('\n\n');
   console.log(JSON.stringify({ type: 'progress', message: 'Codex started' }));
   await checked(process.env.CODEX_EXECUTABLE || 'codex', [
-    '--ask-for-approval', 'never', 'exec', '--ignore-user-config', '--ephemeral',
+    'exec', '--ignore-user-config', '--ephemeral',
+    '-c', 'approval_policy="never"', '-c', 'sqlite_home=' + JSON.stringify(temp),
     '--sandbox', job.mode === 'implement' ? 'workspace-write' : 'read-only', '--json',
     '--output-schema', schema, '--output-last-message', output, '-',
   ], 'Codex', { cwd: job.workspace, input: instructions, inheritProcessGroup: true });
