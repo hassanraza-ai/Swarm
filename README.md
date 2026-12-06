@@ -7,7 +7,7 @@
 <p align="center"><strong>A local workspace for coding agents that can pick up where you left off.</strong></p>
 
 <p align="center">
-  <a href="https://github.com/hassanraza-ai/Swarm/actions/workflows/desktop.yml">Desktop builds</a>
+  <a href="docs/desktop-downloads.md"><strong>Download desktop preview</strong></a>
   · <a href="#quick-start">Quick start</a>
   · <a href="#try-the-handoff">Try the handoff</a>
   · <a href="docs/setup.md">Setup guide</a>
@@ -33,7 +33,7 @@ and where to resume.
 
 | Where you want to work | What you need |
 | --- | --- |
-| **Desktop** | Open [Desktop builds](https://github.com/hassanraza-ai/Swarm/actions/workflows/desktop.yml), select a successful run, and download the artifact for Linux x64, Windows x64, or macOS ARM64. These unsigned development builds include the app runtime. |
+| **Desktop** | [Get the desktop preview](docs/desktop-downloads.md). GitHub sign-in is required for Actions downloads. Unsigned builds for Linux x64, Windows x64, and macOS ARM64 include the app runtime. |
 | **Browser on your PC** | Install Node.js 22.13+ and Git, then start the local workspace with the commands below. |
 | **Remote runners or self-hosting** | Follow the [remote-runner and deployment setup](docs/setup.md#connect-remote-runners-to-a-local-installation). |
 
@@ -47,8 +47,18 @@ npm start
 
 To use the built-in Codex adapter, install Git and sign in to the Codex CLI on the machine running the agent. Other agent tools can join through the [adapter protocol](docs/adapter.md), with live Town Hall tools available over MCP or HTTP.
 To try the workflow with deterministic fixture tasks instead, set
-`SWARM_LOCAL_ADAPTER=reference` before starting Swarm. For example, in a POSIX
-shell: `SWARM_LOCAL_ADAPTER=reference npm start`.
+`SWARM_LOCAL_ADAPTER=reference` before starting Swarm. This mode does not need a Codex CLI sign-in.
+
+```sh
+# macOS/Linux
+SWARM_LOCAL_ADAPTER=reference npm start
+```
+
+```powershell
+# Windows PowerShell
+$env:SWARM_LOCAL_ADAPTER = 'reference'
+npm start
+```
 
 ## Try the handoff
 
