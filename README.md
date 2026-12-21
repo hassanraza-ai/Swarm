@@ -73,3 +73,7 @@ format and remote collaboration model.
 ## Explore the project
 
 [Setup and development](docs/setup.md) · [Project format](docs/local-first.md) · [Runner adapter protocol](docs/adapter.md) · [Competitor landscape](docs/competitors.md)
+
+## Project status
+
+See the [workflow and Kanban snapshot](docs/project-board.md) for work available on main, in review, and suggested next.
