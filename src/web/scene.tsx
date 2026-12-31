@@ -1,6 +1,6 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { useLayoutEffect, useRef } from 'react';
-import type { Group } from 'three';
+import { Vector3, type Group } from 'three';
 import type { Desk } from './desks.js';
 
 type XYZ = [number, number, number];
@@ -38,14 +38,15 @@ function Arm({ side, skin, shirt, working }: {
   </group>;
 }
 
-function Station({ desk, selected, index, focus }: {
-  desk: Desk; selected: boolean; index: number; focus: () => void;
+function Station({ desk, selected, index, focus, zoom }: {
+  desk: Desk; selected: boolean; index: number; focus: () => void; zoom: () => void;
 }) {
   const shirt = ['#4979a5','#d58155','#627955'][index];
   const skin = ['#b67954','#e2aa78','#915f45'][index];
   const light = desk.state === 'Working' ? '#51dfb2' : desk.state === 'Offline' ? '#708081'
     : ['Needs answer','Blocked'].includes(desk.state) ? '#ff9956' : '#c6e8de';
-  return <group position={[(index-1)*2.9,0,.4]} onClick={event => { event.stopPropagation(); focus(); }}>
+  return <group position={[(index-1)*2.9,0,.4]} onClick={event => { event.stopPropagation(); focus(); }}
+    onDoubleClick={event => { event.stopPropagation(); zoom(); }}>
     <Block at={[0,.025,0]} size={[2.65,.04,2.8]} color={selected ? '#8bb8a3' : '#dbceb3'}/>
     <Block at={[0,.88,.23]} size={[2.35,.15,1.12]} color="#c18755"/>
     {[-1,1].map(side => <Block key={side} at={[side,.47,.23]} size={[.13,.82,.91]} color="#304941"/>)}
@@ -72,14 +73,46 @@ function Station({ desk, selected, index, focus }: {
   </group>;
 }
 
-function Room({ desks, selected, select, tasks }: Props) {
-  const { size, camera } = useThree();
-  useLayoutEffect(() => {
-    camera.zoom = Math.min(size.width/13.3, size.height/9.3);
-    camera.lookAt(0,1.45,0);
+function Camera({ index, angle, zoomed, labels }: {
+  index: number; angle: number; zoomed: boolean; labels: (HTMLSpanElement | null)[];
+}) {
+  const { size, camera, invalidate } = useThree();
+  const destination = new Vector3(zoomed ? (index - 1) * 2.9 : 0, zoomed ? 1.18 : 1.45, zoomed ? .28 : 0);
+  const zoom = Math.min(size.width / (zoomed ? 5.6 : 13.3), size.height / (zoomed ? 3.95 : 9.3));
+  const azimuth = [.02, .38, .78][angle];
+  const target = useRef(destination.clone());
+  const heading = useRef(azimuth);
+  const scale = useRef(zoom);
+  const point = useRef(new Vector3());
+  useLayoutEffect(() => { invalidate(); }, [index, angle, zoomed, zoom, invalidate]);
+  useFrame((_, delta) => {
+    const moving = target.current.distanceToSquared(destination) > .00001 ||
+      Math.abs(heading.current - azimuth) > .001 || Math.abs(scale.current - zoom) > .05;
+    const animate = moving && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const weight = animate ? 1 - Math.exp(-12 * Math.min(delta, .05)) : 1;
+    target.current.lerp(destination, weight);
+    heading.current += (azimuth - heading.current) * weight;
+    scale.current += (zoom - scale.current) * weight;
+    camera.position.set(16 * Math.sin(heading.current), 7.55, 16 * Math.cos(heading.current)).add(target.current);
+    camera.lookAt(target.current);
+    camera.zoom = scale.current;
     camera.updateProjectionMatrix();
-  }, [size, camera]);
+    camera.updateMatrixWorld();
+    labels.forEach((label, i) => {
+      if (!label) return;
+      const pos = point.current.set((i - 1) * 2.9, 0, 2.1).project(camera);
+      const transform = 'translate(-50%, -10%) translate(' + Math.round((pos.x + 1) * size.width / 2) + 'px,' +
+        Math.round((1 - pos.y) * size.height / 2) + 'px)';
+      if (label.style.transform !== transform) label.style.transform = transform;
+    });
+    if (animate) invalidate();
+  });
+  return null;
+}
+
+function Room({ desks, selected, select, tasks, zoomed, angle, labels }: Props & { labels: (HTMLSpanElement | null)[] }) {
   return <>
+    <Camera index={desks.findIndex(desk => desk.id === selected)} angle={angle} zoomed={zoomed} labels={labels}/>
     <hemisphereLight args={['#fffcf4','#fff0db',1.65]}/>
     <directionalLight position={[4,9,6]} intensity={2} castShadow
       shadow-mapSize={[1024,1024]} shadow-camera-left={-8} shadow-camera-right={8}
@@ -105,16 +138,20 @@ function Room({ desks, selected, select, tasks }: Props) {
     <Block at={[3.34,1.13,-2.48]} size={[2.22,.11,.82]} color="#d8a772"/>
     <Plant at={[3.92,1.2,-2.44]}/><Plant at={[-4.32,0,2.24]}/>
     {desks.map((desk,i) => <Station key={desk.id} desk={desk} index={i} selected={selected===desk.id}
-      focus={() => select(desk.id)}/>)}
+      focus={() => select(desk.id)} zoom={() => select(desk.id, true)}/>)}
   </>;
 }
 
-type Props = { desks: Desk[]; selected: string; select: (id: string) => void; tasks: () => void };
+type Props = { desks: Desk[]; angle: number; zoomed: boolean; selected: string; select: (id: string, zoomed?: boolean) => void; tasks: () => void };
 export default function Scene(props: Props) {
+  const labels = useRef<(HTMLSpanElement | null)[]>([]);
   return <div className="scene" aria-hidden="true">
     <Canvas orthographic shadows frameloop="demand" dpr={[1,1.6]} camera={{ position: [6,9,15] }}
       fallback={<p>Use the desk buttons below.</p>}>
-      <Room {...props}/>
+      <Room {...props} labels={labels.current}/>
     </Canvas>
+    {!props.zoomed && props.desks.map((desk, i) => <span key={desk.id} className="nameplate"
+      data-active={desk.id === props.selected} ref={node => { labels.current[i] = node; }}>
+      {desk.title.split(' · ')[0]}</span>)}
   </div>;
 }

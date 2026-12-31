@@ -24,6 +24,10 @@ and where to resume.
 
 ## Manage work across rooms
 
+![Project room showing three named desks and the selected employee’s board](docs/assets/hq-names.png)
+
+In **Office**, select an employee and choose **Focus desk** or double-click their desk. Rotate the camera with the arrow buttons. Press Escape or choose **Show room** to zoom out. Each room remembers its view while you switch projects during a session. The desk list and team board also work without 3D graphics.
+
 Open **Board** to see tasks from current plans across projects. Filter by employee, optionally including their entire reporting chain. A task opens its current revision, acceptance criteria, dependencies, computer, attempt, implementation evidence and linked GitHub issue. Use **Open desk** to find the assigned role in the 3D office. Share the task URL with another signed-in workspace client. An obsolete revision link cannot select a similarly named task in a new plan.
 
 In **People**, hire employees and choose their managers. Assign them to roles during plan review. Pausing an employee holds new claims across projects while their running assignment finishes. Use the project's **Cancel run** action to stop the run. A completed implementation still waits for any required GitHub receipt and final integration checks.

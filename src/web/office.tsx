@@ -1,4 +1,4 @@
-import { Component, lazy, Suspense, type ReactNode } from 'react';
+import { Component, lazy, Suspense, useEffect, type ReactNode } from 'react';
 import type { Desk } from './desks.js';
 
 const Scene = lazy(() => import('./scene.js'));
@@ -10,12 +10,21 @@ class SceneBoundary extends Component<{ children: ReactNode }, { failed: boolean
   render() { return this.state.failed ? fallback : this.props.children; }
 }
 
-export function Office({ desks, selected, select, tasks, discuss }: {
-  desks: Desk[]; selected?: string; select: (id: string) => void; tasks: () => void; discuss: () => void;
+export function Office({ desks, selected, select, tasks, discuss, zoomed, angle, camera }: {
+  zoomed: boolean; angle: number; camera: (change: { zoomed?: boolean; angle?: number }) => void;
+  desks: Desk[]; selected?: string; select: (id: string, zoomed?: boolean) => void; tasks: () => void; discuss: () => void;
 }) {
   const active = desks.find(desk => desk.id === selected) ?? desks[0];
   const zone = Math.floor(desks.indexOf(active) / 3);
   const visible = desks.slice(zone * 3, zone * 3 + 3);
+  useEffect(() => {
+    if (!zoomed) return;
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !document.querySelector('dialog[open]')) camera({ zoomed: false });
+    };
+    window.addEventListener('keydown', escape);
+    return () => window.removeEventListener('keydown', escape);
+  }, [camera, zoomed]);
   return <div className="office-layout">
     <section className="room-stage">
       <header className="section-head">
@@ -24,12 +33,17 @@ export function Office({ desks, selected, select, tasks, discuss }: {
       </header>
       <SceneBoundary>
         <Suspense fallback={<p>Opening the office…</p>}>
-          <Scene desks={visible} selected={active.id} select={select} tasks={tasks}/>
+          <Scene angle={angle} zoomed={zoomed} desks={visible} selected={active.id} select={select} tasks={tasks}/>
         </Suspense>
       </SceneBoundary>
+      <div className="camera-controls" role="group" aria-label="Office camera">
+        <button aria-label="Rotate left" disabled={angle === 0} onClick={() => camera({ angle: angle - 1 })}>↶</button>
+        <button onClick={() => camera({ zoomed: !zoomed })}>{zoomed ? 'Show room' : 'Focus desk'}</button>
+        <button aria-label="Rotate right" disabled={angle === 2} onClick={() => camera({ angle: angle + 1 })}>↷</button>
+      </div>
       <nav className="desk-picker" aria-label="Project desks">
         {desks.map((desk, index) => <button key={desk.id} aria-pressed={desk.id === active.id}
-          onClick={() => select(desk.id)}><small>Desk {index + 1} · {desk.state}</small>{desk.title}</button>)}
+          onClick={() => select(desk.id)} onDoubleClick={() => select(desk.id, true)}><small>Desk {index + 1} · {desk.state}</small>{desk.title}</button>)}
       </nav>
     </section>
     <section className="panel desk-panel" aria-label="Personal board">

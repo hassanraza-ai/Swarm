@@ -6,6 +6,8 @@ export const sections = ['Town Hall', 'Office', 'Overview', 'Plan', 'Tasks', 'Te
 export type RoomState = {
   section: typeof sections[number];
   desk?: string;
+  zoomed?: boolean;
+  angle?: number;
   filter?: string;
   staffing?: { revisionId: string; people: Staffing };
   draft: string;

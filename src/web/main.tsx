@@ -259,7 +259,7 @@ function ProjectPage({ view, runners, workspace, refresh, room, updateRoom, empl
     </header>
     <TaskPanel view={view} employees={employees} runners={runners} busy={busy}
       retry={(jobId, attempt) => void action('retry', { jobId, attempt })}
-      focus={desk => updateRoom({ section: 'Office', desk })} discuss={() => setSection('Town Hall')}/>
+      focus={desk => updateRoom({ section: 'Office', desk, zoomed: true })} discuss={() => setSection('Town Hall')}/>
     <nav className="section-tabs" aria-label="Project sections">{sections.map(tab =>
       <button key={tab} aria-current={tab === section ? 'page' : undefined} onClick={() => setSection(tab)}>{tab}</button>)}</nav>
     <ErrorNotice>{error}</ErrorNotice>
@@ -312,7 +312,8 @@ function ProjectPage({ view, runners, workspace, refresh, room, updateRoom, empl
       </div>)}
     </section>}
     {section === 'Office' && <Office desks={desksFor(view, runners, Date.now(), employees)} selected={room.desk}
-      select={desk => updateRoom({ desk })} tasks={() => setSection('Tasks')} discuss={() => setSection('Town Hall')}/>}
+      zoomed={!!room.zoomed} angle={room.angle ?? 1} camera={updateRoom}
+      select={(desk, zoomed = !!room.zoomed) => updateRoom({ desk, zoomed })} tasks={() => setSection('Tasks')} discuss={() => setSection('Town Hall')}/>}
     {section === 'Team' && <Team project={project} plan={displayPlan} runners={runners}/>}
     {section === 'Tools' && <Tools project={project} runners={runners}/>}
     {section === 'Overview' && <div className="columns"><div className="stack">
@@ -377,7 +378,7 @@ function ProjectPage({ view, runners, workspace, refresh, room, updateRoom, empl
       </details>)}
     </div>}
     {section === 'Tasks' && <TeamBoard desks={desksFor(view, runners, Date.now(), employees)} role={room.filter}
-      filter={filter => updateRoom({ filter })} focus={desk => updateRoom({ desk, section: 'Office' })}/>}
+      filter={filter => updateRoom({ filter })} focus={desk => updateRoom({ desk, section: 'Office', zoomed: true })}/>}
     {section === 'Tasks' && <section className="panel"><h2>Execution tasks</h2>
       {revision ? revision.plan.tasks.map(task => {
         const job = jobs.find(job => job.taskId === task.id);

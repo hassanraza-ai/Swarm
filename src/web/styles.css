@@ -346,3 +346,15 @@ ul { padding-left: 1.2rem; }
 @media (max-width: 359px) { .sidebar .brand { display: none; } }
 .inbox button small { display: block; font-weight: 450; margin-top: 5px; color: var(--muted); }
 .inbox button > span:last-child { flex-shrink: 0; max-width: 38%; }
+.scene { position: relative; overflow: hidden; }
+.nameplate { pointer-events: none; position: absolute; top: 0; left: 0; background: #fffefaed;
+  border-radius: 6px; max-width: 19%; padding: 4px 7px; color: #263c31; font-size: clamp(.65rem, 1vw, .78rem);
+  white-space: nowrap; text-overflow: ellipsis; overflow: hidden; font-weight: 650; box-shadow: 0 2px 6px #25432a21; }
+.nameplate[data-active=true] { color: white; background: var(--accent); }
+.camera-controls { display: flex; justify-content: center; gap: 3px; }
+.camera-controls button { min-height: 44px; min-width: 44px; padding: 0 14px; color: var(--accent);
+  background: var(--paper); border: 1px solid var(--line); font-weight: 600; }
+.camera-controls button:first-child { border-radius: 24px 0 0 24px; }
+.camera-controls button:last-child { border-radius: 0 24px 24px 0; }
+.camera-controls button:hover:enabled { background: #f5faed; }
+@media (max-width: 575px) { .nameplate { padding: 2px 4px; } }
