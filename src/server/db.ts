@@ -1,3 +1,4 @@
+import { replySchema } from './github-replies.js';
 import { mailboxSchema } from './mailbox.js';
 import { pairingSchema } from './pairing.js';
 import { loginSchema } from './github-login.js';
@@ -75,6 +76,7 @@ export async function migrate(db: pg.Pool) {
     await client.query(loginSchema);
     await client.query(pairingSchema);
     await client.query(mailboxSchema);
+    await client.query(replySchema);
     await client.query(staffingSchema);
     await client.query(townHallSchema);
     await backfillDiscussion(client);

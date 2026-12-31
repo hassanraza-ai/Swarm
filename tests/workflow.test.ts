@@ -1,8 +1,9 @@
+import { ingestReply } from '../src/server/github-replies.js';
 import { flushPublication } from '../src/server/mailbox.js';
 import { resumeAfterPublication } from '../src/server/workflow.js';
 import type { Mailbox, Publication } from '../src/server/github-issues.js';
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import type { AddressInfo } from 'node:net';
@@ -84,7 +85,8 @@ test('two runners plan, recover a lease, verify Git work, and retry pull request
       return item.issue ?? published.length;
     } };
     const flush = () => flushPublication(db, mailbox, resumeAfterPublication);
-    server = createApp(db, { origin, ownerPassword: password, mailbox }).listen(0, '127.0.0.1');
+    const webhook = { ...destination, installationId: 33, secret: 'test-secret-used-only-in-postgres-fixtures' };
+    server = createApp(db, { origin, ownerPassword: password, mailbox, webhook }).listen(0, '127.0.0.1');
     await once(server, 'listening');
     const endpoint = 'http://127.0.0.1:' + (server.address() as AddressInfo).port + '/api/v1';
     let cookie = '';
@@ -199,7 +201,44 @@ test('two runners plan, recover a lease, verify Git work, and retry pull request
     assert.equal(await flush(), false);
     assert.equal(published.length, 4);
     assert.ok(published.slice(1).every(row => row.body.includes('Objective #1')));
+    const target = (await view()).threads?.find(item => item.taskId === 'first');
+    assert.ok(target?.issue);
+    const event = {
+      action: 'created', repository: { full_name: destination.repository, id: destination.repositoryId, private: true },
+      installation: { id: 33 }, issue: { number: target.issue, body: '<!-- swarm-' + target.id + ':issue -->' },
+      comment: { id: 123, user: { type: 'User', id: 19 }, body: 'This is not the canonical body' },
+    };
+    async function sendEvent(value: object, delivery = randomUUID(), secret = webhook.secret) {
+      const body = JSON.stringify(value);
+      const response = await fetch(endpoint + '/github/webhook', {
+        method: 'POST', body, headers: { 'Content-Type': 'application/json', 'X-GitHub-Event': 'issue_comment',
+          'X-GitHub-Delivery': delivery, 'X-Hub-Signature-256': 'sha256=' + createHmac('sha256', secret).update(body).digest('hex') },
+      });
+      return response.status;
+    }
+    const deliveryId = randomUUID();
+    assert.equal(await sendEvent(event, deliveryId, 'wrong'), 401);
+    assert.equal(await sendEvent({ ...event, installation: { id: 9 } }), 204);
+    assert.equal(await sendEvent({ ...event, issue: { ...event.issue, pull_request: {} } }), 204);
+    assert.equal(await sendEvent({ ...event, comment: { ...event.comment, user: { type: 'Bot', id: 19 } } }), 204);
+    assert.equal(await sendEvent({ ...event, issue: { ...event.issue, number: 777 } }), 202);
+    assert.equal((await db.query('SELECT count(*) FROM github_replies')).rows[0].count, '0');
+    assert.equal(await sendEvent(event, deliveryId), 202);
+    assert.equal(await sendEvent(event, deliveryId), 202);
+    assert.equal(await sendEvent(event), 202);
+    const source = { ...destination, async readReply(issue: number, comment: string, author: string) {
+      assert.deepEqual([issue, comment, author], [target.issue, '123', '19']);
+      return { text: 'Approved. Please check the title.', login: 'fixture-human' };
+    } };
+    assert.equal(await ingestReply(db, source), true);
+    assert.equal(await ingestReply(db, source), false);
+    const discussion = (await view()).discussion.filter(post => post.kind === 'github');
+    assert.equal(discussion.length, 1);
+    assert.equal(discussion[0].author, '@fixture-human');
+    assert.match(discussion[0].text, /^Approved.*[\s\S]*issuecomment-123/);
+    assert.deepEqual((await view()).project.decisions, review.project.decisions);
     const first = await next(alpha, 'implement');
+    assert.ok(first.job.input.discussion?.some(post => post.kind === 'github'));
     const second = await next(beta, 'implement');
     assert.equal(first.job.input.task?.id, 'first');
     assert.equal(second.job.input.task?.id, 'second');

@@ -81,6 +81,14 @@ This opt-in integration runs on the PostgreSQL coordinator. Existing projects an
 4. Follow **GitHub handoffs** inside the project. Initial tasks run while the coordinator creates issues. Dependent work and final delivery wait for confirmed result comments. If the coordinator cannot confirm a write, it checks for the app's receipt marker before requesting help. A connection loss does not authorize a second POST.
 5. If a row shows **uncertain**, verify the app configuration, private repository, bot ID and issue status. Restore the original destination if configuration changed. Use **Check for receipt** to rescan up to 1,000 entries. Only choose **Resend missing item** after checking GitHub directly for an absent issue or comment. Retrying a successful write can create duplicates. Do not remove the hidden operation markers. Cancelling a run stops new publications but cannot recall a request already in flight.
 
+### Import human issue comments into Town Hall
+
+Update all runners with this version before enabling comment import. Set `SWARM_ISSUES_WEBHOOK_SECRET` to a fresh random secret of at least 32 characters on the coordinator. In the coordination GitHub App, set that same webhook secret, choose JSON delivery, subscribe to **Issue comment**, and set the webhook URL to `https://YOUR-DOMAIN/api/v1/github/webhook`. Keep the endpoint behind HTTPS and preserve the raw body and signature headers. See [GitHub's webhook validation guide](https://docs.github.com/en/webhooks/using-webhooks/validating-webhook-deliveries).
+
+Only new human comments on linked issues for the current run are imported. The server checks the signature, installation, private repository and issue marker, records delivery and comment IDs, and fetches the canonical comment from GitHub. Replayed events do not add a second post. GitHub posts carry attribution and a source link. A comment cannot approve a plan, change permissions or answer an owner decision. Use Swarm for those actions.
+
+Comments become visible to agents assigned to the project and may be included in future job context. Keep secrets out of issue threads. Swarm records a snapshot, so later edits and deletions on GitHub do not update the imported post. To recover an undelivered event, redeliver it in GitHub. The processor retries temporary read failures with increasing delays.
+
 ## Connect a runner
 
 Each computer needs Node.js 22.13 or later, Git, and the agent tools it will run. Build Swarm from the same checkout on each runner, or build once and copy `dist/runner`, `dist/shared`, `package.json`, and `package-lock.json` with the same relative paths. Run `npm ci --omit=dev` in the copied directory and use `node dist/runner/index.js` followed by the same commands and arguments.

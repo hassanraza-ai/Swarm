@@ -51,3 +51,16 @@ test('the GitHub client binds results to the correct bot, thread and operation w
   await assert.rejects(client.publish(result), /Review the coordination issue/);
   assert.equal(sent.length, 2);
 });
+
+test('incoming canonical replies must match the signed author, issue and repository', async () => {
+  const client = issueClient(destination, async () => 'fixture', async url => {
+    if (String(url).endsWith('/issues/comments/123')) return Response.json({
+      id: 123, body: 'Visible columns only', issue_url: 'https://api.github.com/repos/fixture/private/issues/17',
+      user: { type: 'User', id: 99, login: 'fixture-user' },
+    });
+    return Response.json(metadata);
+  });
+  assert.deepEqual(await client.readReply(17, '123', '99'), { text: 'Visible columns only', login: 'fixture-user' });
+  assert.equal(await client.readReply(18, '123', '99'), null);
+  assert.equal(await client.readReply(17, '123', '72'), null);
+});

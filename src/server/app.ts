@@ -1,3 +1,4 @@
+import { mountReplies, type Webhook } from './github-replies.js';
 import { recoverThread } from './mailbox.js';
 import type { Destination } from './github-issues.js';
 import { requestPairing, previewPairing, decidePairing, confirmPairing } from './pairing.js';
@@ -24,6 +25,7 @@ interface Options {
   ownerPassword?: string;
   github?: GitHubLogin;
   mailbox?: Destination;
+  webhook?: Webhook;
   origin: string;
 }
 export function createApp(db: Pool | LocalStore, options: Options) {
@@ -66,6 +68,7 @@ export function createApp(db: Pool | LocalStore, options: Options) {
     });
     next();
   });
+  if (options.webhook && !(db instanceof LocalStore)) mountReplies(api, db, options.webhook);
   api.use(express.json({ limit: '2mb' }), (_req, res, next) => {
     res.set('Cache-Control', 'no-store');
     next();

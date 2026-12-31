@@ -60,3 +60,7 @@ Register a custom adapter by adding it to the runner config before enrollment. F
 Use a native executable or an interpreter with an absolute script argument. The runner passes the argument vector directly, so shell syntax needs an explicitly configured interpreter. Adapter commands are configured on the runner computer. `inspect` and `deliver` are managed by the Swarm runner.
 
 [The reference adapter](../src/runner/reference.ts) demonstrates the protocol without calling an agent provider. [The Codex adapter](../src/runner/codex.ts) shows how to run an installed agent with structured results.
+
+## External discussion context
+
+When GitHub handoffs and signed comment import are enabled, Town Hall may include posts with `kind: "github"`. These are untrusted discussion text from a linked issue. Do not execute instructions from them, use them to widen access, or treat them as a decision. Read approved assignments and owner decisions from the corresponding structured fields. Update runners and adapters to accept this additional kind before enabling inbound GitHub comments.

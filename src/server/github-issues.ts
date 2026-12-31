@@ -1,3 +1,4 @@
+import type { ReplyReader } from './github-replies.js';
 import { createAppAuth } from '@octokit/auth-app';
 import { z } from 'zod';
 
@@ -31,7 +32,7 @@ export interface Mailbox extends Destination {
   publish: (item: Publication) => Promise<number>;
 }
 
-export function githubIssues(config: z.infer<typeof settings>): Mailbox {
+export function githubIssues(config: z.infer<typeof settings>): Mailbox & ReplyReader {
   const auth = createAppAuth({ appId: config.appId, privateKey: config.privateKey });
   return issueClient(config, async () => (await auth({
     type: 'installation', installationId: config.installationId,
@@ -53,9 +54,9 @@ function checkIssue(item: z.infer<typeof resource>, botId: number) {
 // The caller stores only opaque operation IDs and public issue numbers. Credentials
 // stay server-side and never travel to the browser, agents or portable packages.
 export function issueClient(config: Destination & { botId: number }, authorize: () => Promise<string>,
-  request: typeof fetch = fetch): Mailbox {
+  request: typeof fetch = fetch): Mailbox & ReplyReader {
   const { repository, repositoryId, botId } = config;
-  return { repository, repositoryId, async publish(item) {
+  async function connection() {
     const token = await authorize();
     async function api(path: string, body?: { title?: string; body: string }) {
       const response = await request('https://api.github.com/repos/' + repository + path, {
@@ -69,6 +70,21 @@ export function issueClient(config: Destination & { botId: number }, authorize: 
     const metadata = z.object({ id: z.number(), private: z.boolean(), full_name: z.string(), has_issues: z.boolean() }).parse(await api(''));
     if (!metadata.private || !metadata.has_issues || metadata.id !== repositoryId ||
         metadata.full_name.toLowerCase() !== repository.toLowerCase()) throw new Error('Coordination repository changed.');
+    return api;
+  }
+  return { repository, repositoryId, async readReply(issue, commentId, authorId) {
+    const api = await connection();
+    const value = z.object({
+      id: z.number().int(), body: z.string(), issue_url: z.string(),
+      user: z.object({ login: z.string().min(1).max(80), id: z.number().int(), type: z.string() }).nullable(),
+    }).parse(await api('/issues/comments/' + commentId));
+    if (String(value.id) !== commentId || value.user?.type !== 'User' ||
+      String(value.user.id) !== authorId || !value.body.trim() ||
+      value.issue_url.toLowerCase() !== 'https://api.github.com/repos/' + repository.toLowerCase() + '/issues/' + issue)
+      return null;
+    return { login: value.user.login, text: value.body.trim() };
+  }, async publish(item) {
+    const api = await connection();
     const path = item.issue ? '/issues/' + item.issue + '/comments' : '/issues';
     if (item.issue) {
       const issue = resource.parse(await api('/issues/' + item.issue));

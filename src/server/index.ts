@@ -1,3 +1,4 @@
+import { ingestReply } from './github-replies.js';
 import { githubIssues, issueSettings } from './github-issues.js';
 import { flushPublication } from './mailbox.js';
 import { githubSettings } from './github-login.js';
@@ -15,6 +16,13 @@ import { poll } from '../runner/poll.js';
 const ownerPassword = process.env.SWARM_OWNER_PASSWORD || undefined;
 const github = githubSettings(process.env);
 const issueConfig = issueSettings(process.env);
+const webhookKey = process.env.SWARM_ISSUES_WEBHOOK_SECRET;
+delete process.env.SWARM_ISSUES_WEBHOOK_SECRET;
+if (webhookKey && (!issueConfig || webhookKey.length < 32)) {
+  throw new Error('Configure SWARM_ISSUES and a webhook secret of at least 32 characters.');
+}
+const webhook = issueConfig && webhookKey ? { repository: issueConfig.repository, repositoryId: issueConfig.repositoryId,
+  installationId: issueConfig.installationId, secret: webhookKey } : undefined;
 delete process.env.SWARM_ISSUES_PRIVATE_KEY;
 delete process.env.SWARM_GITHUB_CLIENT_SECRET;
 delete process.env.SWARM_OWNER_PASSWORD;
@@ -37,7 +45,7 @@ const mailbox = issueConfig && githubIssues(issueConfig);
 const home = resolve(process.env.SWARM_HOME ?? join(homedir(), 'Swarm'));
 const local = storage === 'local' ? await LocalStore.open(home) : undefined;
 if (!local) await migrate(pool);
-const app = createApp(local ?? pool, { ownerPassword, github, origin, mailbox });
+const app = createApp(local ?? pool, { ownerPassword, github, origin, mailbox, webhook });
 const web = resolve('dist/web');
 app.use(express.static(web, { index: false, dotfiles: 'deny' }));
 app.get(['/', '/projects/:id', '/runners', '/employees'], (_req, res) => res.sendFile('index.html', { root: web }));
@@ -66,7 +74,10 @@ let publishing = false;
 const publisher = mailbox ? setInterval(async () => {
   if (publishing || shutdown.signal.aborted) return;
   publishing = true;
-  try { await flushPublication(pool, mailbox, resumeAfterPublication); }
+  try {
+    await flushPublication(pool, mailbox, resumeAfterPublication);
+    if (webhook) await ingestReply(pool, mailbox);
+  }
   catch { console.error('Could not process a GitHub handoff. Check database connectivity.'); }
   finally { publishing = false; }
 }, 3000) : undefined;
