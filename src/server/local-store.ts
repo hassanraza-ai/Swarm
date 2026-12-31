@@ -1,3 +1,4 @@
+import { mailboxSchema } from './mailbox.js';
 import { pairingSchema } from './pairing.js';
 import { loginSchema } from './github-login.js';
 import { directorySchema, occupied, staffingSchema } from './employees.js';
@@ -231,7 +232,7 @@ export class LocalStore {
         requireCondition(row.length === 1 && row[0].id === meta.id, 'Package database does not match its manifest', 422);
         if (!existing) {
           db.exec('BEGIN IMMEDIATE');
-          db.exec(townHallSchema + staffingSchema);
+          db.exec(townHallSchema + staffingSchema + mailboxSchema);
           await backfillDiscussion(adapt(db));
           await workflow.requeueLocalAttempts(adapt(db), pkg.id, localRunnerId);
           db.exec('COMMIT');
@@ -283,7 +284,7 @@ export class LocalStore {
         const db = this.connectProject(staging);
         try {
           db.exec(projectSchema);
-          db.exec(townHallSchema + staffingSchema);
+          db.exec(townHallSchema + staffingSchema + mailboxSchema);
           db.exec('BEGIN IMMEDIATE');
           await workflow.createProject(adapt(db), setup, id);
           db.exec('COMMIT');

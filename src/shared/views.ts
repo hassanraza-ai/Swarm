@@ -34,7 +34,15 @@ export interface JobView {
   input?: unknown;
 }
 
+export interface ThreadView {
+  id: string;
+  taskId: string;
+  repository: string;
+  issue: number | null;
+  state: 'queued' | 'working' | 'posted' | 'uncertain' | 'reconcile' | 'confirmed';
+}
 export interface ProjectView {
+  threads?: ThreadView[];
   project: ProjectSummary & {
     setup: ProjectSetup;
     base: string | null;

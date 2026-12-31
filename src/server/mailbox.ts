@@ -1,0 +1,97 @@
+import { randomUUID } from 'node:crypto';
+import type { Pool } from 'pg';
+import type { Plan } from '../shared/protocol.js';
+import type { ThreadView } from '../shared/views.js';
+import { transaction, type Database } from './db.js';
+import { requireCondition } from './errors.js';
+import type { Destination, Mailbox, Publication } from './github-issues.js';
+
+export const mailboxSchema = `
+  CREATE TABLE IF NOT EXISTS github_threads (
+    id uuid PRIMARY KEY, project_id uuid NOT NULL REFERENCES projects(id), generation integer NOT NULL,
+    task_id text NOT NULL, repository text NOT NULL, repository_id text NOT NULL,
+    title text NOT NULL, brief text NOT NULL, receipt text, issue integer,
+    state text NOT NULL, started_at timestamptz, attempt uuid,
+    UNIQUE (project_id,generation,task_id)
+  );
+`;
+
+type Scope = { id: string; generation: number };
+export async function queueThreads(db: Database, project: Scope, name: string, plan: Plan, dest: Destination) {
+  const add = (task: string, title: string, brief: string) => db.query(`
+    INSERT INTO github_threads(id,project_id,generation,task_id,repository,repository_id,title,brief,state)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'queued')`,
+  [randomUUID(), project.id, project.generation, task, dest.repository, String(dest.repositoryId), title.slice(0, 240), brief]);
+  await add('$goal', 'Swarm · ' + name, 'Approved run ' + project.generation + ' · ' + plan.tasks.length + ' tasks');
+  for (const task of plan.tasks) {
+    await add(task.id, name + ' · ' + task.title, 'Role ' + task.role + '\n\n' +
+      (task.dependsOn.length ? 'Depends on ' + task.dependsOn.join(', ') : 'No dependencies'));
+  }
+}
+
+export async function recordReceipt(db: Database, project: Scope, task: string, body: string) {
+  await db.query(`UPDATE github_threads SET receipt=$4,
+    state=CASE WHEN state='posted' THEN 'queued' ELSE state END
+    WHERE project_id=$1 AND generation=$2 AND task_id=$3`, [project.id, project.generation, task, body]);
+}
+
+export async function threads(db: Database, project: Scope) {
+  return (await db.query<ThreadView>(`SELECT id,task_id AS "taskId",repository,issue,state FROM github_threads
+    WHERE project_id=$1 AND generation=$2 ORDER BY task_id`, [project.id, project.generation])).rows;
+}
+
+export async function recoverThread(db: Database, projectId: string, id: string, confirmedAbsent: boolean) {
+  const changed = await db.query(`UPDATE github_threads SET state=$3
+    WHERE id=$1 AND project_id=$2 AND state='uncertain'
+    AND generation=(SELECT generation FROM projects WHERE id=$2)`,
+  [id, projectId, confirmedAbsent ? 'queued' : 'reconcile']);
+  requireCondition(changed.rowCount, 'The thread is no longer awaiting recovery.');
+}
+
+interface Pending {
+  id: string; task_id: string; project_id: string; generation: number;
+  title: string; brief: string; receipt: string | null; issue: number | null;
+  parent: number | null; state: string;
+}
+
+async function claimPublication(db: Database, destination: Destination) {
+  await db.query(`UPDATE github_threads SET state='reconcile', attempt=NULL
+    WHERE state='working' AND started_at<$1`, [new Date(Date.now() - 5 * 60_000).toISOString()]);
+  const { rows: [row] } = await db.query<Pending>(`
+    SELECT t.*,root.issue AS parent FROM github_threads t
+    JOIN projects p ON p.id=t.project_id AND p.generation=t.generation
+    JOIN github_threads root ON root.project_id=t.project_id AND root.generation=t.generation AND root.task_id='$goal'
+    WHERE p.phase IN ('executing','blocked') AND t.state IN ('queued','reconcile')
+      AND (t.task_id='$goal' OR root.issue IS NOT NULL)
+      AND t.repository=$1 AND t.repository_id=$2
+    ORDER BY t.started_at NULLS FIRST,t.id LIMIT 1`, [destination.repository, String(destination.repositoryId)]);
+  if (!row) return;
+  const attempt = randomUUID();
+  await db.query("UPDATE github_threads SET state='working',attempt=$2,started_at=now() WHERE id=$1", [row.id, attempt]);
+  const item: Publication = {
+    title: row.title, issue: row.issue, marker: 'swarm-' + row.id, reconcile: row.state === 'reconcile',
+    body: row.issue ? row.receipt! : row.brief + (row.parent ? '\n\nObjective #' + row.parent : ''),
+  };
+  return { row, item, attempt };
+}
+
+// No transaction or project lock is held while waiting for GitHub.
+export async function flushPublication(pool: Pool, mailbox: Mailbox,
+  resume: (db: Database, projectId: string, generation: number) => Promise<void>) {
+  const work = await transaction(pool, db => claimPublication(db, mailbox));
+  if (!work) return false;
+  const { row, item, attempt } = work;
+  const issue = await mailbox.publish(item).catch(() => null);
+  await transaction(pool, async db => {
+    if (!issue) {
+      await db.query("UPDATE github_threads SET state=$3,attempt=NULL WHERE id=$1 AND attempt=$2",
+        [row.id, attempt, item.reconcile ? 'uncertain' : 'reconcile']);
+      return;
+    }
+    const changed = await db.query(`UPDATE github_threads SET issue=$3,attempt=NULL,
+      state=CASE WHEN issue IS NOT NULL THEN 'confirmed' WHEN receipt IS NOT NULL THEN 'queued' ELSE 'posted' END
+      WHERE id=$1 AND attempt=$2`, [row.id, attempt, issue]);
+    if (changed.rowCount && item.issue) await resume(db, row.project_id, row.generation);
+  });
+  return true;
+}

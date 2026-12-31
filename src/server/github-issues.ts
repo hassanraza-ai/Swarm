@@ -1,0 +1,97 @@
+import { createAppAuth } from '@octokit/auth-app';
+import { z } from 'zod';
+
+const positive = z.coerce.number().int().positive();
+const settings = z.object({
+  appId: positive, installationId: positive, repositoryId: positive, botId: positive,
+  repository: z.string().regex(/^[\w-]+\/[\w.-]+$/).refine(name => !['.', '..'].includes(name.split('/')[1])),
+  privateKey: z.string().min(1),
+});
+export function issueSettings(env: NodeJS.ProcessEnv) {
+  const input = {
+    appId: env.SWARM_ISSUES_APP_ID, installationId: env.SWARM_ISSUES_INSTALLATION_ID,
+    repositoryId: env.SWARM_ISSUES_REPOSITORY_ID, botId: env.SWARM_ISSUES_BOT_ID,
+    repository: env.SWARM_ISSUES_REPOSITORY, privateKey: env.SWARM_ISSUES_PRIVATE_KEY?.replaceAll('\\n', '\n'),
+  };
+  if (!Object.values(input).some(Boolean)) return;
+  const parsed = settings.safeParse(input);
+  if (!parsed.success) throw new Error('Incomplete or invalid SWARM_ISSUES configuration. See docs/setup.md.');
+  return parsed.data;
+}
+
+export type Destination = { repository: string; repositoryId: number };
+export type Publication = {
+  issue: number | null;
+  title: string;
+  body: string;
+  marker: string;
+  reconcile: boolean;
+};
+export interface Mailbox extends Destination {
+  publish: (item: Publication) => Promise<number>;
+}
+
+export function githubIssues(config: z.infer<typeof settings>): Mailbox {
+  const auth = createAppAuth({ appId: config.appId, privateKey: config.privateKey });
+  return issueClient(config, async () => (await auth({
+    type: 'installation', installationId: config.installationId,
+    repositoryIds: [config.repositoryId], permissions: { issues: 'write' },
+  })).token);
+}
+
+const resource = z.object({
+  user: z.object({ id: z.number() }).nullable(),
+  number: z.number().int().positive().optional(), body: z.string().nullable(),
+  state: z.string().optional(), pull_request: z.unknown().optional(),
+});
+function checkIssue(item: z.infer<typeof resource>, botId: number) {
+  if (!item.number || item.pull_request || item.state !== 'open' || item.user?.id !== botId)
+    throw new Error('Review the coordination issue before continuing.');
+  return item.number;
+}
+
+// The caller stores only opaque operation IDs and public issue numbers. Credentials
+// stay server-side and never travel to the browser, agents or portable packages.
+export function issueClient(config: Destination & { botId: number }, authorize: () => Promise<string>,
+  request: typeof fetch = fetch): Mailbox {
+  const { repository, repositoryId, botId } = config;
+  return { repository, repositoryId, async publish(item) {
+    const token = await authorize();
+    async function api(path: string, body?: { title?: string; body: string }) {
+      const response = await request('https://api.github.com/repos/' + repository + path, {
+        method: body ? 'POST' : 'GET', redirect: 'error', signal: AbortSignal.timeout(12000),
+        headers: { Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json' },
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      if (!response.ok) throw new Error('GitHub returned status ' + response.status);
+      return response.json();
+    }
+    const metadata = z.object({ id: z.number(), private: z.boolean(), full_name: z.string(), has_issues: z.boolean() }).parse(await api(''));
+    if (!metadata.private || !metadata.has_issues || metadata.id !== repositoryId ||
+        metadata.full_name.toLowerCase() !== repository.toLowerCase()) throw new Error('Coordination repository changed.');
+    const path = item.issue ? '/issues/' + item.issue + '/comments' : '/issues';
+    if (item.issue) {
+      const issue = resource.parse(await api('/issues/' + item.issue));
+      if (checkIssue(issue, botId) !== item.issue || !issue.body?.endsWith('<!-- ' + item.marker + ':issue -->'))
+        throw new Error('Issue identity changed.');
+    }
+    const key = item.marker + (item.issue ? ':result' : ':issue');
+    const matches = (row: z.infer<typeof resource>) => row.user?.id === botId && row.body?.endsWith('<!-- ' + key + ' -->');
+    if (item.reconcile) {
+      // Never blindly repeat a POST after a timeout. Scan for the bot's unique marker.
+      for (let page = 1; page <= 10; page++) {
+        const rows = resource.array().parse(await api(path + '?per_page=100&page=' + page + (item.issue ? '' : '&state=all')));
+        const found = rows.find(matches);
+        if (found) return item.issue ?? checkIssue(found, botId);
+        if (rows.length < 100) break;
+      }
+      throw new Error('No confirmed receipt found.');
+    }
+    const result = resource.parse(await api(path, {
+      ...(item.issue ? {} : { title: item.title }),
+      body: item.body + '\n\n<!-- ' + key + ' -->',
+    }));
+    if (!matches(result)) throw new Error('Unverified receipt.');
+    return item.issue ?? checkIssue(result, botId);
+  } };
+}

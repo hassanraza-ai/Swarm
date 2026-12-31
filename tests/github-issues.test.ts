@@ -1,0 +1,53 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { issueClient, issueSettings, type Publication } from '../src/server/github-issues.js';
+
+const destination = { repository: 'fixture/private', repositoryId: 91, botId: 11 };
+const operation: Publication = { title: 'Task', issue: null, marker: 'swarm-operation', reconcile: false, body: 'Brief' };
+const metadata = { id: 91, full_name: destination.repository, private: true, has_issues: true };
+const issue = { number: 17, user: { id: 11 }, body: 'Brief\n\n<!-- swarm-operation:issue -->', state: 'open' };
+
+test('private GitHub publication refuses public, replaced or renamed repositories before any writes', async () => {
+  assert.equal(issueSettings({}), undefined);
+  assert.throws(() => issueSettings({ SWARM_ISSUES_REPOSITORY: 'fixture/private' }), /configuration/);
+  for (const changes of [{ private: false }, { id: 7 }, { full_name: 'new/owner' }, { has_issues: false }]) {
+    let calls = 0;
+    const client = issueClient(destination, async () => 'fixture', async () => {
+      calls++;
+      return Response.json({ ...metadata, ...changes });
+    });
+    await assert.rejects(client.publish(operation), /repository changed/);
+    assert.equal(calls, 1);
+  }
+});
+
+test('the GitHub client binds results to the correct bot, thread and operation when reconciling writes', async () => {
+  const sent: unknown[] = [];
+  let open = true, forged = false;
+  const client = issueClient(destination, async () => 'fixture', async (url, init) => {
+    assert.equal(new Headers(init?.headers).get('authorization'), 'Bearer fixture');
+    assert.equal(init?.redirect, 'error');
+    const parsed = new URL(String(url));
+    assert.equal(parsed.origin, 'https://api.github.com');
+    if (init?.method === 'POST') {
+      const body = JSON.parse(String(init.body));
+      sent.push(body);
+      return Response.json({ ...issue, ...body });
+    }
+    if (parsed.pathname.endsWith('/issues/17')) return Response.json({ ...issue, state: open ? 'open' : 'closed' });
+    if (parsed.pathname.endsWith('/comments')) return Response.json([
+      { user: { id: forged ? 29 : 11 }, body: 'Result\n\n<!-- swarm-operation:result -->' },
+    ]);
+    return Response.json(metadata);
+  });
+  assert.equal(await client.publish(operation), 17);
+  assert.deepEqual(sent, [{ title: 'Task', body: issue.body }]);
+  const result = { ...operation, issue: 17, body: 'Result' };
+  assert.equal(await client.publish(result), 17);
+  assert.equal(await client.publish({ ...result, reconcile: true }), 17);
+  forged = true;
+  await assert.rejects(client.publish({ ...result, reconcile: true }), /No confirmed receipt/);
+  open = false;
+  await assert.rejects(client.publish(result), /Review the coordination issue/);
+  assert.equal(sent.length, 2);
+});

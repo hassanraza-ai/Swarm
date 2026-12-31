@@ -15,6 +15,7 @@ interface WorkspaceSettings {
   local: boolean;
   signIn: boolean;
   githubLogin?: string;
+  mailbox?: { repository: string; repositoryId: number };
   projectsRoot?: string;
   localRunnerId?: string;
 }
@@ -222,6 +223,10 @@ function ProjectPage({ view, runners, workspace, refresh, room, updateRoom, empl
   const jobs = view.jobs.filter(job => job.generation === project.generation);
   const revision = revisions.find(item => item.generation === project.generation);
   const { section } = room;
+  const [consent, setConsent] = useState<{ revision: string; repository: string; repositoryId: number }>();
+  const confirmedMailbox = consent && consent.revision === revision?.id &&
+    consent.repository === workspace.mailbox?.repository && consent.repositoryId === workspace.mailbox.repositoryId
+    ? workspace.mailbox : undefined;
   const people = room.staffing?.revisionId === revision?.id ? room.staffing?.people ?? [] : [];
   const displayPlan = revision && {
     ...revision.plan, roles: revision.plan.roles.map(role => {
@@ -289,6 +294,24 @@ function ProjectPage({ view, runners, workspace, refresh, room, updateRoom, empl
         await api('/projects/' + project.id + '/town-hall', message);
         await refresh();
       }}/>}
+    {Boolean(view.threads?.length) && <section className="panel">
+      <h2>GitHub handoffs</h2>
+      <p>Dependencies stay on hold until GitHub confirms the result. Only implemented tasks get a result comment.</p>
+      {view.threads?.map(thread => <div key={thread.id} className="tool-row">
+        <strong>{thread.taskId === '$goal' ? 'Objective' : thread.taskId}</strong>
+        <a href={'https://github.com/' + thread.repository + '/issues' + (thread.issue ? '/' + thread.issue : '')}
+          target="_blank" rel="noreferrer">{thread.repository}{thread.issue ? ' #' + thread.issue : ''}</a>
+        <span>{thread.state}</span>
+        {thread.state === 'uncertain' && <div className="inline wrap">
+          <Button secondary disabled={busy} onClick={() => void action('threads/' + thread.id + '/recover',
+            { confirmedAbsent: false })}>Check for receipt</Button>
+          <Button secondary disabled={busy} onClick={() => {
+            if (window.confirm('Only resend after verifying that the issue or comment is missing on GitHub. Resending can duplicate work.'))
+              void action('threads/' + thread.id + '/recover', { confirmedAbsent: true });
+          }}>Resend missing item</Button>
+        </div>}
+      </div>)}
+    </section>}
     {section === 'Office' && <Office desks={desksFor(view, runners)} selected={room.desk}
       select={desk => updateRoom({ desk })} tasks={() => setSection('Tasks')} discuss={() => setSection('Town Hall')}/>}
     {section === 'Team' && <Team project={project} plan={displayPlan} runners={runners}/>}
@@ -376,9 +399,17 @@ function ProjectPage({ view, runners, workspace, refresh, room, updateRoom, empl
         {jobsOf(view.jobs.filter(job => job.generation !== project.generation))}
       </section>}
     </div>}
+    {section === 'Plan' && project.phase === 'review' && revision && workspace.mailbox &&
+      <section className="panel"><label className="choice">
+        <input type="checkbox" checked={!!confirmedMailbox} disabled={busy} onChange={event =>
+          setConsent(event.target.checked ? { ...workspace.mailbox!, revision: revision.id } : undefined)}/>
+        <span>Share task handoffs with everyone who can read {workspace.mailbox.repository}
+          <small>Creates private issues with project and task titles, roles and dependencies. Comments include employee names, attempts and commit IDs. Dependent work waits for GitHub.</small>
+        </span>
+      </label></section>}
     <div className="project-actions">
       {section === 'Plan' && project.phase === 'review' && revision && <Button disabled={busy}
-        onClick={() => void action('approve', { revisionId: revision.id, people })}>Approve revision {revision.number} and start</Button>}
+        onClick={() => void action('approve', { revisionId: revision.id, people, mailbox: confirmedMailbox })}>Approve revision {revision.number} and start</Button>}
       {project.phase === 'delivered' && <Button secondary onClick={() => setRevising(prev => !prev)}>Plan next run</Button>}
       {['blocked', 'cancelled', 'owner_input'].includes(project.phase) && <Button secondary onClick={() => setRevising(prev => !prev)}>Request revision</Button>}
       {!['cancelled', 'delivered'].includes(project.phase) && <Button secondary disabled={busy}

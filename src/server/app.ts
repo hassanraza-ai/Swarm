@@ -1,3 +1,5 @@
+import { recoverThread } from './mailbox.js';
+import type { Destination } from './github-issues.js';
 import { requestPairing, previewPairing, decidePairing, confirmPairing } from './pairing.js';
 import { mountGitHubLogin, type GitHubLogin, type Identity } from './github-login.js';
 import { directory, hire } from './employees.js';
@@ -21,6 +23,7 @@ const completionBody = z.discriminatedUnion('ok', [
 interface Options {
   ownerPassword?: string;
   github?: GitHubLogin;
+  mailbox?: Destination;
   origin: string;
 }
 export function createApp(db: Pool | LocalStore, options: Options) {
@@ -185,6 +188,7 @@ export function createApp(db: Pool | LocalStore, options: Options) {
     res.clearCookie(cookieName, cookie).json({ ok: true });
   });
   owner.get('/workspace', (_req, res) => res.json({ local: Boolean(local),
+    mailbox: options.mailbox && { repository: options.mailbox.repository, repositoryId: options.mailbox.repositoryId },
     signIn, githubLogin: res.locals.githubLogin, projectsRoot: local?.projectsRoot, localRunnerId: local ? localRunnerId : undefined }));
   owner.get('/projects', async (_req, res) => res.json(local ? await local.summaries() : await act(workflow.projects)));
   owner.get('/employees', async (_req, res) => res.json(await act(directory)));
@@ -245,8 +249,19 @@ export function createApp(db: Pool | LocalStore, options: Options) {
     res.status(201).json({ id: postId });
   });
   owner.post('/projects/:id/approve', async (req, res) => {
-    const projectId = id.parse(req.params.id), { revisionId, people } = z.object({ revisionId: id, people: staffing.default([]) }).parse(req.body);
-    await act(db => workflow.approve(db, projectId, revisionId, people), { project: projectId });
+    const projectId = id.parse(req.params.id);
+    const { revisionId, people, mailbox } = z.object({ revisionId: id, people: staffing.default([]),
+      mailbox: z.object({ repository: z.string(), repositoryId: z.number().int() }).optional() }).parse(req.body);
+    if (mailbox) requireCondition(!local && options.mailbox?.repositoryId === mailbox.repositoryId &&
+      options.mailbox.repository === mailbox.repository, 'GitHub destination changed. Review the plan again.');
+    await act(db => workflow.approve(db, projectId, revisionId, people, mailbox), { project: projectId });
+    res.json({ ok: true });
+  });
+  owner.post('/projects/:id/threads/:thread/recover', async (req, res) => {
+    const projectId = id.parse(req.params.id), thread = id.parse(req.params.thread);
+    const { confirmedAbsent } = z.object({ confirmedAbsent: z.boolean() }).parse(req.body);
+    requireCondition(!local && options.mailbox, 'GitHub handoffs are disabled');
+    await act(db => recoverThread(db, projectId, thread, confirmedAbsent));
     res.json({ ok: true });
   });
   owner.post('/projects/:id/answer', async (req, res) => {

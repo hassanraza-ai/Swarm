@@ -1,3 +1,6 @@
+import { flushPublication } from '../src/server/mailbox.js';
+import { resumeAfterPublication } from '../src/server/workflow.js';
+import type { Mailbox, Publication } from '../src/server/github-issues.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
@@ -67,7 +70,21 @@ test('two runners plan, recover a lease, verify Git work, and retry pull request
     process.env.SWARM_TEST_PR_STATE = pr;
 
     const origin = 'http://127.0.0.1:5173', password = 'development-owner-secret';
-    server = createApp(db, { origin, ownerPassword: password }).listen(0, '127.0.0.1');
+    const destination = { repository: 'fixture/private', repositoryId: 91 };
+    const published: Publication[] = [];
+    let missing = '';
+    let offline = true;
+    const mailbox: Mailbox = { ...destination, async publish(item) {
+      published.push(item);
+      if (item.issue && !missing) {
+        missing = item.marker;
+        throw new Error('Simulated lost comment response');
+      }
+      if (item.marker === missing && offline) throw new Error('GitHub unreachable');
+      return item.issue ?? published.length;
+    } };
+    const flush = () => flushPublication(db, mailbox, resumeAfterPublication);
+    server = createApp(db, { origin, ownerPassword: password, mailbox }).listen(0, '127.0.0.1');
     await once(server, 'listening');
     const endpoint = 'http://127.0.0.1:' + (server.address() as AddressInfo).port + '/api/v1';
     let cookie = '';
@@ -173,9 +190,15 @@ test('two runners plan, recover a lease, verify Git work, and retry pull request
     assert.equal(await claim(alpha), null);
     assert.equal((await request(path + '/approve', { revisionId: randomUUID() })).status, 409);
     const hire = await ok<{ id: string }>('/employees', { name: 'Atlas', title: 'Writer' });
-    await ok(path + '/approve', { revisionId: review.revisions[0].id,
+    assert.equal((await request(path + '/approve', { revisionId: review.revisions[0].id,
+      mailbox: { ...destination, repositoryId: 99 } })).status, 409);
+    await ok(path + '/approve', { revisionId: review.revisions[0].id, mailbox: destination,
       people: [{ roleId: 'writer-a', employeeId: hire.id }] });
 
+    for (let i = 0; i < 4; i++) assert.ok(await flush());
+    assert.equal(await flush(), false);
+    assert.equal(published.length, 4);
+    assert.ok(published.slice(1).every(row => row.body.includes('Objective #1')));
     const first = await next(alpha, 'implement');
     const second = await next(beta, 'implement');
     assert.equal(first.job.input.task?.id, 'first');
@@ -190,11 +213,24 @@ test('two runners plan, recover a lease, verify Git work, and retry pull request
     assert.equal((await request(jobPath(first, 'complete'), { lease: first.lease, ok: true, result: {} }, alpha.token)).status, 409);
     const afterRetry = await complete(beta, reassigned);
     assert.ok(afterRetry.ok, afterRetry.ok ? undefined : afterRetry.error);
+    assert.equal(await claim(alpha), null);
+    for (let i = 0; i < 3; i++) assert.ok(await flush());
+    assert.equal(await flush(), false);
+    assert.equal(await claim(alpha), null);
+    const stuck = (await view()).threads?.find(row => row.state === 'uncertain');
+    assert.ok(stuck);
+    offline = false;
+    await ok(path + '/threads/' + stuck.id + '/recover', { confirmedAbsent: false });
+    assert.ok(await flush());
+    assert.equal(published.filter(item => item.marker === missing && item.issue && !item.reconcile).length, 1);
     const handoff = await next(alpha, 'implement');
     assert.deepEqual(handoff.job.input.commits.map(commit => commit.task), ['first', 'second']);
     const handoffResult = await complete(alpha, handoff);
     assert.ok(handoffResult.ok, handoffResult.ok ? undefined : handoffResult.error);
 
+    assert.equal(await claim(alpha), null);
+    assert.ok(await flush());
+    assert.equal((await view()).threads?.filter(row => row.state === 'confirmed').length, 3);
     const delivery = await next(alpha, 'deliver');
     const failedCheck = structuredClone(delivery.job);
     failedCheck.input.plan!.checks = [{ executable: 'node', args: ['-e', 'process.exit(17)'] }];

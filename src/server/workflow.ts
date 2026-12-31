@@ -1,3 +1,5 @@
+import { threads, recordReceipt, queueThreads } from './mailbox.js';
+import type { Destination } from './github-issues.js';
 import { assignments, assignPeople, occupied } from './employees.js';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { QueryResultRow } from 'pg';
@@ -65,6 +67,7 @@ export async function details(db: Reader, id: string, fullHistory = false): Prom
   return {
     project: { ...projectSummary(p), setup: p.setup, base: p.base, generation: p.generation, question: p.question,
       questionJob: p.question_job, decisions: p.decisions, delivery: p.delivery },
+    threads: await threads(db, p),
     assignments: history[0]?.generation === p.generation ? await assignments(db, history[0].id) : [],
     revisions: history.map(r => ({ id: r.id, generation: r.generation, number: r.number, plan: r.plan,
       approved: r.approved, createdAt: r.created_at.toISOString() })),
@@ -259,7 +262,9 @@ async function dispatchTasks(db: Database, p: Project, revision: Revision) {
   const all = await jobs(db, p);
   const people = await assignments(db, revision.id);
   const implementation = all.filter(j => j.mode === 'implement');
-  const completed = new Map(implementation.filter(j => j.status === 'done').map(j => [j.task_id, j.result as Commit]));
+  const pending = new Set((await threads(db, p)).filter(thread => thread.state !== 'confirmed').map(thread => thread.taskId));
+  const completed = new Map(implementation.filter(j => j.status === 'done' && !pending.has(j.task_id!))
+    .map(j => [j.task_id, j.result as Commit]));
   const order = orderedTasks(plan);
   for (const task of order) {
     if (implementation.some(j => j.task_id === task.id) || !task.dependsOn.every(dep => completed.has(dep))) continue;
@@ -279,7 +284,14 @@ async function dispatchTasks(db: Database, p: Project, revision: Revision) {
       { plan, commits: order.map(task => completed.get(task.id)!) });
   }
 }
-export async function approve(db: Database, projectId: string, revisionId: string, staffing: Staffing = []) {
+export async function resumeAfterPublication(db: Database, projectId: string, generation: number) {
+  const p = await project(db, projectId);
+  if (p.generation !== generation || p.phase !== 'executing') return;
+  const revision = (await revisions(db, p)).find(item => item.generation === generation && item.approved);
+  if (revision) await dispatchTasks(db, p, revision);
+}
+
+export async function approve(db: Database, projectId: string, revisionId: string, staffing: Staffing = [], dest?: Destination) {
   const p = await project(db, projectId);
   const [revision] = await revisions(db, p);
   requireCondition(p.phase === 'review' && revision?.id === revisionId && revision.generation === p.generation,
@@ -287,6 +299,11 @@ export async function approve(db: Database, projectId: string, revisionId: strin
   await checkSetup(db, p.setup);
   validatePlan(revision.plan, await eligible(db, p.setup));
   await assignPeople(db, revisionId, revision.plan, staffing);
+  if (dest) {
+    requireCondition(p.setup.repository !== 'local', 'Only GitHub projects can publish handoffs', 422);
+    await queueThreads(db, p, p.setup.name, revision.plan, dest);
+    await activity(db, p, 'Owner enabled GitHub task handoffs in ' + dest.repository);
+  }
   await db.query('UPDATE revisions SET approved=true WHERE id=$1', [revisionId]);
   await setPhase(db, p, 'executing');
   await activity(db, p, 'Owner approved revision ' + revision.number);
@@ -466,6 +483,11 @@ export async function complete(db: Database, runner: Runner, jobId: string, leas
       'Task commit is outside this attempt', 422);
     const approved = (await revisions(db, p)).find(r => r.generation === p.generation && r.approved);
     requireCondition(approved, 'No approved revision');
+    const next = approved.plan.tasks.filter(task => task.dependsOn.includes(commit.task)).map(task => task.role);
+    const author = j.input.employee?.name ?? j.input.task?.role ?? 'Agent';
+    await recordReceipt(db, p, commit.task,
+      [author + ' completed ' + commit.task + ' on attempt ' + j.attempt, 'Commit ' + commit.sha,
+        'Next: ' + (next.join(', ') || 'integrated verification')].join('\n\n'));
     await dispatchTasks(db, p, approved);
   } else {
     const delivery = completionSchemas.deliver.parse(result);

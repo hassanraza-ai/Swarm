@@ -1,3 +1,5 @@
+import { githubIssues, issueSettings } from './github-issues.js';
+import { flushPublication } from './mailbox.js';
 import { githubSettings } from './github-login.js';
 import express from 'express';
 import { readFile } from 'node:fs/promises';
@@ -6,12 +8,14 @@ import { join, resolve } from 'node:path';
 import { createApp } from './app.js';
 import { migrate, pool, transaction } from './db.js';
 import { LocalStore } from './local-store.js';
-import { reap } from './workflow.js';
+import { reap, resumeAfterPublication } from './workflow.js';
 import { configSchema, registration } from '../runner/config.js';
 import { poll } from '../runner/poll.js';
 
 const ownerPassword = process.env.SWARM_OWNER_PASSWORD || undefined;
 const github = githubSettings(process.env);
+const issueConfig = issueSettings(process.env);
+delete process.env.SWARM_ISSUES_PRIVATE_KEY;
 delete process.env.SWARM_GITHUB_CLIENT_SECRET;
 delete process.env.SWARM_OWNER_PASSWORD;
 const port = Number(process.env.PORT ?? 8080);
@@ -28,10 +32,12 @@ const authRequired = storage === 'postgres' || url.protocol === 'https:' || !isL
 if ((authRequired && !ownerPassword && !github) || (ownerPassword && (ownerPassword.length < 16 || ownerPassword.length > 1024))) {
   throw new Error('Configure GitHub sign-in or set SWARM_OWNER_PASSWORD to a password of at least 16 characters');
 }
+if (issueConfig && storage !== 'postgres') throw new Error('GitHub issue handoffs need a PostgreSQL coordinator.');
+const mailbox = issueConfig && githubIssues(issueConfig);
 const home = resolve(process.env.SWARM_HOME ?? join(homedir(), 'Swarm'));
 const local = storage === 'local' ? await LocalStore.open(home) : undefined;
 if (!local) await migrate(pool);
-const app = createApp(local ?? pool, { ownerPassword, github, origin });
+const app = createApp(local ?? pool, { ownerPassword, github, origin, mailbox });
 const web = resolve('dist/web');
 app.use(express.static(web, { index: false, dotfiles: 'deny' }));
 app.get(['/', '/projects/:id', '/runners', '/employees'], (_req, res) => res.sendFile('index.html', { root: web }));
@@ -56,6 +62,14 @@ if (localConfig && credential) {
     runner = poll(localConfig, credential, shutdown.signal).catch(error => console.error('Built-in runner failed', error));
   });
 }
+let publishing = false;
+const publisher = mailbox ? setInterval(async () => {
+  if (publishing || shutdown.signal.aborted) return;
+  publishing = true;
+  try { await flushPublication(pool, mailbox, resumeAfterPublication); }
+  catch { console.error('Could not process a GitHub handoff. Check database connectivity.'); }
+  finally { publishing = false; }
+}, 3000) : undefined;
 const sweep = setInterval(() => {
   (local ? local.sweep() : transaction(pool, reap)).catch(error => console.error('Lease sweep failed', error));
 }, 10_000);
@@ -63,6 +77,7 @@ sweep.unref();
 function stop() {
   if (shutdown.signal.aborted) return;
   clearInterval(sweep);
+  clearInterval(publisher);
   shutdown.abort();
   server.close(() => {
     void Promise.allSettled([runner, local?.stop(), pool.end()]).finally(() => {

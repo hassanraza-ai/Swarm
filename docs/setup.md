@@ -61,6 +61,26 @@ A self-hosted workspace can use a GitHub App to authenticate its owner. Use a se
 
 The coordinator binds a one-time, ten-minute state to the initiating browser with PKCE. It uses the GitHub token to fetch identity and discards it. A separate Swarm session lasts up to twelve hours. Removing GitHub authorization alone does not immediately end that session. Repository access, issue synchronization and runner credentials are separate from owner login. Keep the local-only desktop experience on loopback. Open the shared HTTPS dashboard in the system browser for this sign-in flow.
 
+## Private GitHub task handoffs
+
+This opt-in integration runs on the PostgreSQL coordinator. Existing projects and local packages continue to work without it. Use a dedicated **private** repository with Issues enabled, visible only to the intended team.
+
+1. Create a separate GitHub App for coordination. Grant read/write access to Issues and read access to metadata. Install it only on the coordination repository. Keep the app private key on the coordinator. [GitHub installation access](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-an-installation-access-token-for-a-github-app)
+2. Configure the following together. Set the app ID and installation ID from GitHub. Determine the repository ID with `gh api repos/OWNER/REPO --jq .id` and the numeric bot ID with `gh api 'users/APP-SLUG[bot]' --jq .id`. Store the PEM value as a secret, with real newlines or literal `\n` separators. Never add it to version control.
+
+   | Setting | Value |
+   | --- | --- |
+   | SWARM_ISSUES_APP_ID | Numeric GitHub App ID |
+   | SWARM_ISSUES_INSTALLATION_ID | Numeric installation on the coordination account |
+   | SWARM_ISSUES_REPOSITORY | OWNER/REPO |
+   | SWARM_ISSUES_REPOSITORY_ID | Stable numeric repository ID |
+   | SWARM_ISSUES_BOT_ID | Numeric user ID of the app bot |
+   | SWARM_ISSUES_PRIVATE_KEY | App signing key in PEM format |
+
+3. Restart Swarm. For an approved pilot, review the project name, task titles, roles, employee names and dependencies before sharing. Under **Plan**, check the destination and opt into task handoffs before approving the revision. Each run requires a separate opt-in. Swarm creates one objective issue and one issue per task. Result comments include the employee or role, attempt, task ID, commit SHA and next roles. GitHub access to the source repository still comes from the runner.
+4. Follow **GitHub handoffs** inside the project. Initial tasks run while the coordinator creates issues. Dependent work and final delivery wait for confirmed result comments. If the coordinator cannot confirm a write, it checks for the app's receipt marker before requesting help. A connection loss does not authorize a second POST.
+5. If a row shows **uncertain**, verify the app configuration, private repository, bot ID and issue status. Restore the original destination if configuration changed. Use **Check for receipt** to rescan up to 1,000 entries. Only choose **Resend missing item** after checking GitHub directly for an absent issue or comment. Retrying a successful write can create duplicates. Do not remove the hidden operation markers. Cancelling a run stops new publications but cannot recall a request already in flight.
+
 ## Connect a runner
 
 Each computer needs Node.js 22.13 or later, Git, and the agent tools it will run. Build Swarm from the same checkout on each runner, or build once and copy `dist/runner`, `dist/shared`, `package.json`, and `package-lock.json` with the same relative paths. Run `npm ci --omit=dev` in the copied directory and use `node dist/runner/index.js` followed by the same commands and arguments.
