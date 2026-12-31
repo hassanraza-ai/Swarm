@@ -157,12 +157,19 @@ test('a .swarm package carries source and planning history to a fresh installati
     assert.deepEqual(afterOpen.discussion, first.discussion);
     assert.match(await readFile(join(copied, 'town-hall.jsonl'), 'utf8'), /I will keep the Git evidence/);
     assert.match(await readFile(join(copied, 'START_HERE.md'), 'utf8'), /## Town Hall/);
-    await app.call(path + '/approve', { revisionId: first.revisions[0].id });
+    const atlas = await app.call<{ id: string }>('/employees', { name: 'Atlas', title: 'Writer' });
+    const people = [{ roleId: 'writer-a', employeeId: atlas.id }];
+    const revisionId = first.revisions[0].id;
+    assert.equal((await app.request(path + '/approve', { revisionId, people: [...people, ...people] })).status, 422);
+    assert.deepEqual((await view()).assignments, []);
+    await app.call(path + '/approve', { revisionId, people });
+    assert.equal((await view()).assignments?.[0].name, 'Atlas');
     const interrupted = await app.claim();
     assert.ok(interrupted);
     assert.equal(interrupted.job.mode, 'implement');
     await app.close();
     app = await serve(join(root, 'fresh-install'), join(root, 'runner-three'), 2);
+    assert.equal((await app.call<{ id: string }[]>('/employees'))[0].id, atlas.id);
     const asking = await app.claim();
     const answering = await app.claim();
     assert.ok(asking?.job.liveDiscussion && answering?.job.liveDiscussion);
@@ -224,13 +231,14 @@ test('a .swarm package carries source and planning history to a fresh installati
     }
     assert.equal(firstTwo.find(job => job.id === interrupted.job.id)?.attempt, interrupted.job.attempt + 1);
     const dependent = await run('implement');
+    assert.equal(dependent.input.employee?.id, atlas.id);
     assert.deepEqual(dependent.input.commits.map(commit => commit.task), ['first', 'second']);
     await run('deliver');
     const delivered = await view();
     assert.equal(delivered.project.phase, 'delivered');
     assert.equal(delivered.project.delivery?.url, null);
     assert.ok(delivered.project.delivery?.branch);
-    assert.ok(delivered.discussion.some(post => post.kind === 'agent' && post.role === 'Writer 1' && post.text.includes('handoff.txt')));
+    assert.ok(delivered.discussion.some(post => post.kind === 'agent' && post.role === 'Writer 1' && post.author === 'Atlas' && post.text.includes('handoff.txt')));
     await app.call(path + '/apply', {});
     await app.call(path + '/apply', {});
     assert.equal((await view()).project.delivery?.applied, true);
@@ -305,6 +313,35 @@ test('a GitHub-backed package retains a remote runner’s planning commit in its
     if (app) await app.close();
     if (previousConfig === undefined) delete process.env.GIT_CONFIG_GLOBAL;
     else process.env.GIT_CONFIG_GLOBAL = previousConfig;
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('a shared employee cannot claim a second project until the first job releases its slot', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'swarm-capacity-'));
+  const store = await LocalStore.open(root);
+  try {
+    const token = await store.setLocalRunner({ ...registration, slots: 3 });
+    const employee = { id: crypto.randomUUID(), name: 'Atlas', title: 'Developer' };
+    for (const name of ['Website', 'Research']) {
+      const project = await store.createProject({ name, repository: 'local', branch: 'main', objective: 'Test capacity',
+        constraints: '', runnerIds: [localRunnerId], lead: { runnerId: localRunnerId, adapter: 'reference' },
+        publisherId: localRunnerId });
+      await store.transaction({ project }, async db => {
+        await db.query("UPDATE projects SET phase='executing'");
+        await db.query("UPDATE jobs SET mode='implement',adapter='reference',input=$1", [{ employee }]);
+      });
+    }
+    const first = await store.claim(token);
+    assert.ok(first);
+    assert.equal(first.job.input.employee?.id, employee.id);
+    assert.equal(await store.claim(token), null);
+    await store.transaction({ project: first.job.project.id }, db => db.query("UPDATE jobs SET status='cancelled'"));
+    const next = await store.claim(token);
+    assert.ok(next);
+    assert.notEqual(next.job.project.id, first.job.project.id);
+  } finally {
+    await store.stop();
     await rm(root, { recursive: true, force: true });
   }
 });

@@ -38,7 +38,7 @@ export function assignmentActor(job: Assignment): Actor {
     delegate: 'Project lead', draft: 'Project lead', revise: 'Project lead', critique: 'Reviewer',
     deliver: 'Publisher', inspect: 'Repository scout', investigate: job.label, implement: 'Implementer',
   }[job.mode];
-  return { kind: 'agent', author: job.adapter === 'codex' ? 'Codex' : job.adapter ?? 'Swarm runner', role, jobId: job.id };
+  return { kind: 'agent', author: job.input.employee?.name ?? (job.adapter === 'codex' ? 'Codex' : job.adapter ?? 'Swarm runner'), role, jobId: job.id };
 }
 
 function viewPost(row: StoredPost): TownHallPost {

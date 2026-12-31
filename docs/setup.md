@@ -122,3 +122,11 @@ Open a project and select **Office**. A lead desk appears first. When a plan arr
 Select **Team board** to view all tasks and filter by assigned role. Choose a role on a card to return to that desk. Use the execution list below the board for job details and retries. Implemented tasks still need integrated verification before project delivery.
 
 ![Swarm Office with the lead selected and two writer desks](assets/hq-office.png)
+
+### Assign a specialist to more than one project
+
+Choose **People**, enter an employee's name and position, and select an existing manager or the owner. Open each project’s **Plan** when it is ready for review. Pick that employee under a role before approving. Leaving a role unassigned preserves the original adapter-based workflow.
+
+A named employee can hold several roles but can claim one implementation job at a time across all projects on the same coordinator. Queued jobs for other employees can still run. The approved role selects the computer and adapter. Reporting lines describe the organization and confer no additional tool permissions.
+
+The employee directory stays with the workspace. A portable project includes the ID, name and position of assigned specialists in approved work, along with their Town Hall contributions. Reopening it elsewhere does not import the full directory or change historic authorship. A new plan requires a fresh staffing decision.

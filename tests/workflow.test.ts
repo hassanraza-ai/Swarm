@@ -160,7 +160,9 @@ test('two runners plan, recover a lease, verify Git work, and retry pull request
     assert.equal(review.revisions[0].plan.tasks.length, 3);
     assert.equal(await claim(alpha), null);
     assert.equal((await request(path + '/approve', { revisionId: randomUUID() })).status, 409);
-    await ok(path + '/approve', { revisionId: review.revisions[0].id });
+    const hire = await ok<{ id: string }>('/employees', { name: 'Atlas', title: 'Writer' });
+    await ok(path + '/approve', { revisionId: review.revisions[0].id,
+      people: [{ roleId: 'writer-a', employeeId: hire.id }] });
 
     const first = await next(alpha, 'implement');
     const second = await next(beta, 'implement');
@@ -170,6 +172,7 @@ test('two runners plan, recover a lease, verify Git work, and retry pull request
     assert.ok((await complete(beta, second)).ok);
     await db.query("UPDATE jobs SET lease_until = now() - interval '1 second' WHERE id = $1", [first.job.id]);
     const reassigned = await next(beta, 'implement');
+    assert.equal(reassigned.job.input.employee?.id, hire.id);
     assert.equal(reassigned.job.id, first.job.id);
     assert.equal(reassigned.job.attempt, 2);
     assert.equal((await request(jobPath(first, 'complete'), { lease: first.lease, ok: true, result: {} }, alpha.token)).status, 409);

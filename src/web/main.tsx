@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import type { ProjectSetup } from '../shared/protocol.js';
+import { People } from './people.js';
+import type { Employee, ProjectSetup } from '../shared/protocol.js';
 import type { JobView, Phase, ProjectSummary, ProjectView, RunnerView } from '../shared/views.js';
 import { Team, Tools, TownHall } from './town-hall.js';
 import { emptyRoom, Inbox, RoomPicker, sections, type RoomState } from './rooms.js';
@@ -203,7 +204,8 @@ function JobRow({ job, runner, canRetry, onRetry }: { job: JobView; runner?: Run
   </div>;
 }
 
-function ProjectPage({ view, runners, workspace, refresh, room, updateRoom }: {
+function ProjectPage({ view, runners, workspace, refresh, room, updateRoom, employees }: {
+  employees: Employee[];
   room: RoomState; updateRoom: (patch: Partial<RoomState>) => void;
   view: ProjectView; runners: RunnerView[]; workspace: WorkspaceSettings; refresh: () => Promise<void>;
 }) {
@@ -211,6 +213,13 @@ function ProjectPage({ view, runners, workspace, refresh, room, updateRoom }: {
   const jobs = view.jobs.filter(job => job.generation === project.generation);
   const revision = revisions.find(item => item.generation === project.generation);
   const { section } = room;
+  const people = room.staffing?.revisionId === revision?.id ? room.staffing?.people ?? [] : [];
+  const displayPlan = revision && {
+    ...revision.plan, roles: revision.plan.roles.map(role => {
+      const person = view.assignments?.find(item => item.roleId === role.id);
+      return person ? { ...role, title: person.name + ' · ' + role.title } : role;
+    }),
+  };
   const setSection = (section: RoomState['section']) => updateRoom({ section });
   const [revising, setRevising] = useState(false);
   const [copiedHandoff, setCopiedHandoff] = useState(false);
@@ -266,14 +275,14 @@ function ProjectPage({ view, runners, workspace, refresh, room, updateRoom }: {
     {revising && <section className="panel"><h2>Request a revision</h2>
       <SetupFields runners={runners} workspace={workspace} setup={project.setup} busy={busy}
         onSubmit={(setup, feedback) => void action('revise', { setup, feedback })}/></section>}
-    {section === 'Town Hall' && <TownHall room={room} updateRoom={updateRoom} view={view} plan={revision?.plan} runners={runners}
+    {section === 'Town Hall' && <TownHall room={room} updateRoom={updateRoom} view={view} plan={displayPlan} runners={runners}
       onTeam={() => setSection('Team')} onPost={async message => {
         await api('/projects/' + project.id + '/town-hall', message);
         await refresh();
       }}/>}
     {section === 'Office' && <Office desks={desksFor(view, runners)} selected={room.desk}
       select={desk => updateRoom({ desk })} tasks={() => setSection('Tasks')} discuss={() => setSection('Town Hall')}/>}
-    {section === 'Team' && <Team project={project} plan={revision?.plan} runners={runners}/>}
+    {section === 'Team' && <Team project={project} plan={displayPlan} runners={runners}/>}
     {section === 'Tools' && <Tools project={project} runners={runners}/>}
     {section === 'Overview' && <div className="columns"><div className="stack">
       <section className="panel"><h2>Project brief</h2><p className="preserve">{project.setup.objective}</p>
@@ -310,6 +319,20 @@ function ProjectPage({ view, runners, workspace, refresh, room, updateRoom }: {
         {item.plan.teams.map(team => <div className="team" key={team.id}><strong>{team.name}</strong><p>{team.mission}</p>
           <ul>{item.plan.roles.filter(role => role.team === team.id).map(role => <li key={role.id}>
             {role.title} · {runners.find(runner => runner.id === role.agent.runnerId)?.name ?? 'Runner'} · {role.agent.adapter}
+            {view.assignments?.find(person => person.roleId === role.id && item.id === revision?.id)?.name &&
+              <strong> · {view.assignments.find(person => person.roleId === role.id)?.name}</strong>}
+            {project.phase === 'review' && item.id === revision?.id && <label>Employee for {role.title}
+              <select disabled={busy} value={people.find(person => person.roleId === role.id)?.employeeId ?? ''}
+                onChange={event => {
+                  const employeeId = event.target.value;
+                  const rest = people.filter(person => person.roleId !== role.id);
+                  updateRoom({ staffing: { revisionId: item.id,
+                    people: employeeId ? [...rest, { roleId: role.id, employeeId }] : rest } });
+                }}>
+                <option value="">Use plan role only</option>
+                {employees.map(person => <option key={person.id} value={person.id}>{person.name} · {person.title}</option>)}
+              </select>
+            </label>}
           </li>)}</ul></div>)}
         <h3>Tasks and acceptance criteria</h3>
         {item.plan.tasks.map(task => <details key={task.id}><summary>{task.title}</summary>
@@ -346,7 +369,7 @@ function ProjectPage({ view, runners, workspace, refresh, room, updateRoom }: {
     </div>}
     <div className="project-actions">
       {section === 'Plan' && project.phase === 'review' && revision && <Button disabled={busy}
-        onClick={() => void action('approve', { revisionId: revision.id })}>Approve revision {revision.number} and start</Button>}
+        onClick={() => void action('approve', { revisionId: revision.id, people })}>Approve revision {revision.number} and start</Button>}
       {project.phase === 'delivered' && <Button secondary onClick={() => setRevising(prev => !prev)}>Plan next run</Button>}
       {['blocked', 'cancelled', 'owner_input'].includes(project.phase) && <Button secondary onClick={() => setRevising(prev => !prev)}>Request revision</Button>}
       {!['cancelled', 'delivered'].includes(project.phase) && <Button secondary disabled={busy}
@@ -357,6 +380,7 @@ function ProjectPage({ view, runners, workspace, refresh, room, updateRoom }: {
 
 function App() {
   const [auth, setAuth] = useState<'loading' | 'in' | 'out'>('loading');
+  const [employees, setEmployees] = useState<Employee[]>([]);
   const [rooms, setRooms] = useState<Record<string, RoomState>>({});
   function updateRoom(id: string, patch: Partial<RoomState>) {
     setRooms(current => ({ ...current, [id]: { ...emptyRoom, ...current[id], ...patch } }));
@@ -384,17 +408,17 @@ function App() {
   function handle(error: unknown) {
     if (error instanceof ApiError && error.status === 401) {
       setAuth('out');
-      setRooms({});
+      setRooms({}); setEmployees([]);
       setProjects([]);
       setRunners([]);
       setView(null);
     } else setError(errorText(error));
   }
   async function refresh() {
-    const [projects, runners, workspace] = await Promise.all([
-      api<ProjectSummary[]>('/projects'), api<RunnerView[]>('/runners'), api<WorkspaceSettings>('/workspace'),
+    const [projects, runners, workspace, employees] = await Promise.all([
+      api<ProjectSummary[]>('/projects'), api<RunnerView[]>('/runners'), api<WorkspaceSettings>('/workspace'), api<Employee[]>('/employees'),
     ]);
-    setProjects(projects); setRunners(runners); setWorkspace(workspace); setAuth('in');
+    setEmployees(employees); setProjects(projects); setRunners(runners); setWorkspace(workspace); setAuth('in');
   }
   useEffect(() => {
     if (auth === 'out') return;
@@ -429,6 +453,8 @@ function App() {
       <button className={'nav-link ' + (path === '/' ? 'current' : '')} onClick={() => navigate('/')}><span aria-hidden="true">▦</span> HQ</button>
       <button className={'nav-link ' + (path === '/runners' ? 'current' : '')} onClick={() => navigate('/runners')}><span aria-hidden="true">◉</span> Runners
         <small>{runners.filter(online).length}</small></button>
+      <button className={'nav-link ' + (path === '/employees' ? 'current' : '')} onClick={() => navigate('/employees')}>
+        <span aria-hidden="true">♙</span> People <small>{employees.length}</small></button>
       <div className="rail-head"><span>PROJECTS</span><button aria-label="New project" onClick={() => navigate('/projects/new')}>+</button></div>
       <nav aria-label="Projects" className="project-links">
         {projects.map(project => <button key={project.id} className={'nav-link ' + (selected === project.id ? 'current' : '')}
@@ -437,11 +463,11 @@ function App() {
       </nav>
       <div className="sidebar-foot"><span className="avatar">O</span><span>Owner<small>Private workspace</small></span>
         {workspace.signIn && <button title="Sign out" aria-label="Sign out" onClick={() => void api('/logout', {}).then(
-          () => { setAuth('out'); setRooms({}); setView(null); setProjects([]); setRunners([]); }, handle)}>↗</button>}</div>
+          () => { setAuth('out'); setRooms({}); setEmployees([]); setView(null); setProjects([]); setRunners([]); }, handle)}>↗</button>}</div>
     </aside>
     <div className="work-area">
       <div className="topbar"><RoomPicker projects={projects} navigate={navigate}/><span className="topbar-line"/>
-        <span className="topbar-title">{path === '/runners' ? 'Runners' : newProject ? 'New project' : openProject ? 'Open project' : projects.find(project => project.id === selected)?.name ?? 'Headquarters'}</span>
+        <span className="topbar-title">{path === '/employees' ? 'Employees' : path === '/runners' ? 'Runners' : newProject ? 'New project' : openProject ? 'Open project' : projects.find(project => project.id === selected)?.name ?? 'Headquarters'}</span>
         <button className="top-new" onClick={() => navigate('/projects/new')}>+ New project</button>
       </div>
       {!!projects.length && <nav className="project-tabs" aria-label="Project tabs">{projects.map(project =>
@@ -449,7 +475,10 @@ function App() {
           onClick={() => navigate('/projects/' + project.id)}>{project.name}</button>)}</nav>}
       <main className="content">
         <ErrorNotice>{error}</ErrorNotice>
-        {path === '/runners' ? <RunnerPage runners={runners} workspace={workspace} refresh={refresh}/> : openProject && workspace.local ? <>
+        {path === '/employees' ? <People employees={employees} hire={async profile => {
+          const employee = await api<Employee>('/employees', profile);
+          setEmployees(list => [...list.filter(item => item.id !== employee.id), employee]);
+        }}/> : path === '/runners' ? <RunnerPage runners={runners} workspace={workspace} refresh={refresh}/> : openProject && workspace.local ? <>
           <header className="page-title"><div><h1>Open a Swarm project</h1><p>Open an existing project folder on this computer.</p></div></header>
           <section className="panel form-panel"><form className="form" onSubmit={event => {
             event.preventDefault(); setBusy(true); setError('');
@@ -472,7 +501,7 @@ function App() {
               A publishing runner is required. <button className="text-link" onClick={() => navigate('/runners')}>Manage runners</button>
             </p>}
             {workspace.projectsRoot && <p className="muted">Projects are saved in <code>{workspace.projectsRoot}</code>.</p>}
-          </section></> : selected ? view?.project.id === selected ? <ProjectPage room={rooms[selected] ?? emptyRoom} updateRoom={patch => updateRoom(selected, patch)} key={selected} view={view} runners={runners} workspace={workspace} refresh={refreshProject}/>
+          </section></> : selected ? view?.project.id === selected ? <ProjectPage employees={employees} room={rooms[selected] ?? emptyRoom} updateRoom={patch => updateRoom(selected, patch)} key={selected} view={view} runners={runners} workspace={workspace} refresh={refreshProject}/>
           : <p className="muted">Loading project…</p> : <>
             <header className="page-title"><div><h1>Headquarters</h1><p>Manage teams and decisions across project rooms.</p></div>
               <div className="inline wrap">{workspace.local && <Button secondary onClick={() => navigate('/projects/open')}>Open .swarm project</Button>}

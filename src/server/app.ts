@@ -1,8 +1,9 @@
+import { directory, hire } from './employees.js';
 import express, { type ErrorRequestHandler, type Request } from 'express';
 import { createHash, scryptSync, timingSafeEqual } from 'node:crypto';
 import type { Pool } from 'pg';
 import { z } from 'zod';
-import { id, message, projectSetup, runnerRegistration, townHallCursor, townHallMessage } from '../shared/protocol.js';
+import { hireProfile, staffing, id, message, projectSetup, runnerRegistration, townHallCursor, townHallMessage } from '../shared/protocol.js';
 import { HttpError, requireCondition } from './errors.js';
 import { transaction, type Database } from './db.js';
 import { LocalStore, localRunnerId } from './local-store.js';
@@ -161,6 +162,11 @@ export function createApp(db: Pool | LocalStore, options: Options) {
   owner.get('/workspace', (_req, res) => res.json({ local: Boolean(local),
     signIn: Boolean(ownerPassword), projectsRoot: local?.projectsRoot, localRunnerId: local ? localRunnerId : undefined }));
   owner.get('/projects', async (_req, res) => res.json(local ? await local.summaries() : await act(workflow.projects)));
+  owner.get('/employees', async (_req, res) => res.json(await act(directory)));
+  owner.post('/employees', async (req, res) => {
+    const profile = hireProfile.parse(req.body);
+    res.status(201).json(await act(db => hire(db, profile)));
+  });
   owner.get('/runners', async (_req, res) => res.json(await act(workflow.runners)));
   owner.post('/enrollment-codes', async (_req, res) => {
     const code = workflow.token();
@@ -203,8 +209,8 @@ export function createApp(db: Pool | LocalStore, options: Options) {
     res.status(201).json({ id: postId });
   });
   owner.post('/projects/:id/approve', async (req, res) => {
-    const projectId = id.parse(req.params.id), { revisionId } = z.object({ revisionId: id }).parse(req.body);
-    await act(db => workflow.approve(db, projectId, revisionId), { project: projectId });
+    const projectId = id.parse(req.params.id), { revisionId, people } = z.object({ revisionId: id, people: staffing.default([]) }).parse(req.body);
+    await act(db => workflow.approve(db, projectId, revisionId, people), { project: projectId });
     res.json({ ok: true });
   });
   owner.post('/projects/:id/answer', async (req, res) => {

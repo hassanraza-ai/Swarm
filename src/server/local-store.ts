@@ -1,3 +1,4 @@
+import { directorySchema, occupied, staffingSchema } from './employees.js';
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { isAbsolute, join, resolve } from 'node:path';
@@ -119,7 +120,7 @@ async function projectFiles(db: DatabaseSync, pkg: Package, force: boolean) {
   if (!force && lastEvent === pkg.lastEvent) return;
   const view = await workflow.details(adapt(db), pkg.id, true);
   await atomicWrite(join(pkg.path, 'project.json'), JSON.stringify({
-    version: 1, project: view.project, revisions: view.revisions, jobs: view.jobs,
+    version: 1, project: view.project, assignments: view.assignments, revisions: view.revisions, jobs: view.jobs,
   }, null, 2) + '\n');
   await atomicWrite(join(pkg.path, 'history.jsonl'), [...view.events].reverse().map(event => JSON.stringify(event)).join('\n') + '\n');
   await atomicWrite(join(pkg.path, 'town-hall.jsonl'), view.discussion.map(post => JSON.stringify(post)).join('\n') +
@@ -153,6 +154,7 @@ export class LocalStore {
           registration TEXT NOT NULL, last_seen TEXT NOT NULL DEFAULT (now()), revoked INTEGER NOT NULL DEFAULT 0);
         CREATE TABLE IF NOT EXISTS packages(id TEXT PRIMARY KEY, path TEXT NOT NULL UNIQUE);
       `);
+      db.exec(directorySchema);
       const saved = db.prepare('SELECT path FROM packages').all().map(row => String(row.path));
       const discovered = (await readdir(store.projectsRoot, { withFileTypes: true }))
         .filter(entry => entry.isDirectory() && entry.name.endsWith('.swarm')).map(entry => join(store.projectsRoot, entry.name));
@@ -225,7 +227,7 @@ export class LocalStore {
         requireCondition(row.length === 1 && row[0].id === meta.id, 'Package database does not match its manifest', 422);
         if (!existing) {
           db.exec('BEGIN IMMEDIATE');
-          db.exec(townHallSchema);
+          db.exec(townHallSchema + staffingSchema);
           await backfillDiscussion(adapt(db));
           await workflow.requeueLocalAttempts(adapt(db), pkg.id, localRunnerId);
           db.exec('COMMIT');
@@ -277,7 +279,7 @@ export class LocalStore {
         const db = this.connectProject(staging);
         try {
           db.exec(projectSchema);
-          db.exec(townHallSchema);
+          db.exec(townHallSchema + staffingSchema);
           db.exec('BEGIN IMMEDIATE');
           await workflow.createProject(adapt(db), setup, id);
           db.exec('COMMIT');
@@ -417,11 +419,13 @@ export class LocalStore {
         await db.query('UPDATE runners SET last_seen=now() WHERE id=$1', [r.id]);
         return r;
       });
+      const busy = new Set<string>();
       let active = 0;
       const totalByPackage = new Map<string, number>();
       for (const pkg of this.packages.values()) {
         const total = await this.use(pkg, async db => {
           await workflow.reap(db);
+          for (const id of await occupied(db)) busy.add(id);
           const { rows } = await db.query<{ total: number }>(
             "SELECT count(*) AS total FROM jobs WHERE runner_id=$1 AND status='running'", [runner.id]);
           return rows[0].total;
@@ -432,7 +436,7 @@ export class LocalStore {
       if (active >= runner.registration.slots) return null;
       for (const pkg of this.packages.values()) {
         const claim = await this.use(pkg, db => workflow.claim(db, runner,
-          runner.registration.slots - active + (totalByPackage.get(pkg.id) ?? 0)));
+          runner.registration.slots - active + (totalByPackage.get(pkg.id) ?? 0), busy));
         if (!claim) continue;
         if (claim.job.project.repository === 'local') {
           requireCondition(runner.id === localRunnerId, 'Local project requires the built-in runner', 403);

@@ -1,9 +1,10 @@
+import { assignments, assignPeople, occupied } from './employees.js';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { QueryResultRow } from 'pg';
 import type { Database } from './db.js';
 import { z } from 'zod';
 import { completionSchemas, jobInput, type Agent, type AgentMode, type Commit, type JobInput,
-  type Mode, type Plan, type ProjectSetup, type Question, type Registration, type RunnerJob, type TownHallMessage } from '../shared/protocol.js';
+  type Mode, type Staffing, type Plan, type ProjectSetup, type Question, type Registration, type RunnerJob, type TownHallMessage } from '../shared/protocol.js';
 import type { JobView, Phase, ProjectView, RunnerView } from '../shared/views.js';
 import { requireCondition } from './errors.js';
 import { assignmentActor, ownerActor, posts, postsAfter, publishResult, savePost } from './town-hall.js';
@@ -64,6 +65,7 @@ export async function details(db: Reader, id: string, fullHistory = false): Prom
   return {
     project: { ...projectSummary(p), setup: p.setup, base: p.base, generation: p.generation, question: p.question,
       questionJob: p.question_job, decisions: p.decisions, delivery: p.delivery },
+    assignments: history[0]?.generation === p.generation ? await assignments(db, history[0].id) : [],
     revisions: history.map(r => ({ id: r.id, generation: r.generation, number: r.number, plan: r.plan,
       approved: r.approved, createdAt: r.created_at.toISOString() })),
     jobs: (await jobs(db, p, false)).map(j => ({
@@ -251,9 +253,11 @@ export async function cancel(db: Database, projectId: string) {
   await activity(db, p, 'Owner cancelled this run');
 }
 
-async function dispatchTasks(db: Database, p: Project, plan: Plan) {
+async function dispatchTasks(db: Database, p: Project, revision: Revision) {
+  const { plan } = revision;
   if (p.phase !== 'executing') return;
   const all = await jobs(db, p);
+  const people = await assignments(db, revision.id);
   const implementation = all.filter(j => j.mode === 'implement');
   const completed = new Map(implementation.filter(j => j.status === 'done').map(j => [j.task_id, j.result as Commit]));
   const order = orderedTasks(plan);
@@ -265,7 +269,9 @@ async function dispatchTasks(db: Database, p: Project, plan: Plan) {
     }
     const commits = order.filter(prior => dependencies.has(prior.id)).map(prior => completed.get(prior.id)!);
     const role = plan.roles.find(role => role.id === task.role)!;
-    await enqueue(db, p, 'implement', task.title, role.agent.runnerId, role.agent.adapter, { task, plan, commits }, task.id);
+    const person = people.find(employee => employee.roleId === role.id);
+    const employee = person ? { id: person.id, name: person.name, title: person.title } : undefined;
+    await enqueue(db, p, 'implement', task.title, role.agent.runnerId, role.agent.adapter, { task, plan, commits, employee }, task.id);
   }
   if (completed.size === order.length) {
     await setPhase(db, p, 'verifying');
@@ -273,17 +279,18 @@ async function dispatchTasks(db: Database, p: Project, plan: Plan) {
       { plan, commits: order.map(task => completed.get(task.id)!) });
   }
 }
-export async function approve(db: Database, projectId: string, revisionId: string) {
+export async function approve(db: Database, projectId: string, revisionId: string, staffing: Staffing = []) {
   const p = await project(db, projectId);
   const [revision] = await revisions(db, p);
   requireCondition(p.phase === 'review' && revision?.id === revisionId && revision.generation === p.generation,
     'This revision is no longer awaiting approval');
   await checkSetup(db, p.setup);
   validatePlan(revision.plan, await eligible(db, p.setup));
+  await assignPeople(db, revisionId, revision.plan, staffing);
   await db.query('UPDATE revisions SET approved=true WHERE id=$1', [revisionId]);
   await setPhase(db, p, 'executing');
   await activity(db, p, 'Owner approved revision ' + revision.number);
-  await dispatchTasks(db, p, revision.plan);
+  await dispatchTasks(db, p, revision);
 }
 
 export async function enroll(db: Database, registration: Registration, code: string) {
@@ -340,22 +347,29 @@ export async function retry(db: Database, projectId: string, jobId: string) {
   if (!all.some(other => other.id !== j.id && other.status === 'failed')) {
     await setPhase(db, p, j.mode === 'implement' ? 'executing' : j.mode === 'deliver' ? 'verifying' : 'planning');
     const approved = (await revisions(db, p)).find(r => r.generation === p.generation && r.approved);
-    if (approved) await dispatchTasks(db, p, approved.plan);
+    if (approved) await dispatchTasks(db, p, approved);
   }
   await activity(db, p, 'Owner retried ' + j.label);
 }
 
 const leaseSeconds = 60;
-export async function claim(db: Database, runner: Runner, limit = runner.registration.slots): Promise<{ job: RunnerJob; lease: string; leaseSeconds: number } | null> {
+export async function claim(db: Database, runner: Runner, limit = runner.registration.slots, busy?: Set<string>): Promise<{ job: RunnerJob; lease: string; leaseSeconds: number } | null> {
   await db.query('UPDATE runners SET last_seen=now() WHERE id=$1', [runner.id]);
   await reap(db);
+  const unavailable = busy ?? new Set(await occupied(db));
+  // Skip busy employees in SQL so one blocked role cannot stall independent work.
+  const params = [runner.id, limit, ...unavailable];
+  const available = unavailable.size ? `AND COALESCE(j.input->'employee'->>'id', '') NOT IN (
+    ${Array.from(unavailable, (_, index) => '$' + (index + 3)).join(',')}
+  )` : '';
   const { rows: [j] } = await db.query<Job>(`
     SELECT j.* FROM jobs j JOIN projects p ON p.id=j.project_id
     WHERE j.runner_id=$1 AND j.status='queued' AND j.generation=p.generation
       AND p.phase IN ('planning','executing','verifying')
       AND (SELECT count(*) FROM jobs WHERE runner_id=$1 AND status='running') < $2
+      ${available}
     ORDER BY j.created_at,j.id LIMIT 1
-  `, [runner.id, limit]);
+  `, params);
   if (!j) return null;
   const p = await project(db, j.project_id);
   requireCondition(p.setup.runnerIds.includes(runner.id), 'Runner is outside the project scope', 403);
@@ -452,7 +466,7 @@ export async function complete(db: Database, runner: Runner, jobId: string, leas
       'Task commit is outside this attempt', 422);
     const approved = (await revisions(db, p)).find(r => r.generation === p.generation && r.approved);
     requireCondition(approved, 'No approved revision');
-    await dispatchTasks(db, p, approved.plan);
+    await dispatchTasks(db, p, approved);
   } else {
     const delivery = completionSchemas.deliver.parse(result);
     if (p.setup.repository === 'local') {

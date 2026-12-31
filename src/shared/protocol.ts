@@ -91,7 +91,15 @@ export const townHallPost = townHallMessage.extend({
 });
 export type TownHallPost = z.infer<typeof townHallPost>;
 
+export const hireProfile = z.object({ name, title: name, managerId: id.nullable().default(null) });
+export type Hire = z.infer<typeof hireProfile>;
+export type Employee = Hire & { id: string };
+export const staffing = z.array(z.object({ roleId: key, employeeId: id })).max(24);
+export type Staffing = z.infer<typeof staffing>;
+const employeeSnapshot = z.object({ id, name, title: name });
+export type EmployeeSnapshot = z.infer<typeof employeeSnapshot>;
 export const jobInput = z.object({
+  employee: employeeSnapshot.optional(),
   discussion: z.array(townHallPost).max(24).optional(),
   evidence: z.array(z.object({ mode: agentMode, label: name, report: z.json() })).default([]),
   decisions: z.array(z.object({ question: message, answer: message })).default([]),

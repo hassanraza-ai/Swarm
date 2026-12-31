@@ -1,3 +1,4 @@
+import type { Staffing } from '../shared/protocol.js';
 import { useEffect, useRef, useState } from 'react';
 import type { ProjectSummary } from '../shared/views.js';
 
@@ -6,6 +7,7 @@ export type RoomState = {
   section: typeof sections[number];
   desk?: string;
   filter?: string;
+  staffing?: { revisionId: string; people: Staffing };
   draft: string;
   reply: string | null;
 };

@@ -26,7 +26,8 @@ export function desksFor(view: ProjectView, runners: RunnerView[], now = Date.no
       : current ? 'Queued'
       : cards.some(card => card.state === 'waiting') ? 'Waiting'
       : revision && !revision.approved && project.phase === 'review' ? 'Plan review' : 'Idle';
-    return { id, title, state, cards, current, runner, adapter: current?.adapter ?? agent.adapter };
+    const person = view.assignments?.find(item => item.roleId === id);
+    return { id, title: person ? person.name + ' · ' + title : title, state, cards, current, runner, adapter: current?.adapter ?? agent.adapter };
   });
 }
 export type Desk = ReturnType<typeof desksFor>[number];

@@ -1,4 +1,4 @@
-import type { Commit, Mode, Plan, ProjectSetup, Question, Registration, TownHallPost } from './protocol.js';
+import type { EmployeeSnapshot, Commit, Mode, Plan, ProjectSetup, Question, Registration, TownHallPost } from './protocol.js';
 
 export type Phase =
   | 'planning' | 'owner_input' | 'review' | 'executing' | 'verifying'
@@ -44,6 +44,7 @@ export interface ProjectView {
     decisions: { question: string; answer: string }[];
     delivery: { url: string | null; branch?: string; applied?: boolean; sha: string; base: string; checks: string[] } | null;
   };
+  assignments?: (EmployeeSnapshot & { roleId: string })[];
   discussion: TownHallPost[];
   revisions: { id: string; generation: number; number: number; plan: Plan; approved: boolean; createdAt: string }[];
   jobs: JobView[];
