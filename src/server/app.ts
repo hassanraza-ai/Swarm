@@ -302,8 +302,9 @@ export function createApp(db: Pool | LocalStore, options: Options) {
     res.json({ ok: true });
   });
   owner.post('/projects/:id/retry', async (req, res) => {
-    const projectId = id.parse(req.params.id), { jobId } = z.object({ jobId: id }).parse(req.body);
-    await act(db => workflow.retry(db, projectId, jobId), { project: projectId });
+    const projectId = id.parse(req.params.id);
+    const { jobId, attempt } = z.object({ jobId: id, attempt: z.number().int().nonnegative().optional() }).parse(req.body);
+    await act(db => workflow.retry(db, projectId, jobId, attempt), { project: projectId });
     res.json({ ok: true });
   });
   owner.post('/projects/:id/apply', async (req, res) => {

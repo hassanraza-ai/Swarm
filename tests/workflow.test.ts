@@ -368,7 +368,10 @@ test('two runners plan, recover a lease, verify Git work, and retry pull request
     const fault = await complete(alpha, delivery);
     assert.ok(!fault.ok && fault.error.includes('Simulated lost GitHub response'), JSON.stringify(fault));
     assert.equal((await view()).project.phase, 'blocked');
-    await ok(path + '/retry', { jobId: delivery.job.id });
+    assert.equal((await request(path + '/retry', { jobId: delivery.job.id, attempt: 0 })).status, 409);
+    const blocked = (await ok<{ id: string; blocker?: { label: string } }[]>('/projects')).find(row => row.id === id);
+    assert.equal(blocked?.blocker?.label, delivery.job.label);
+    await ok(path + '/retry', { jobId: delivery.job.id, attempt: delivery.job.attempt });
     await run(alpha, 'deliver');
     const delivered = await view();
     assert.equal(delivered.project.phase, 'delivered');

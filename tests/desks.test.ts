@@ -65,6 +65,8 @@ test('team, desk and company summaries agree about pending publication and staff
   equal(desksFor(view, [runner], 1, staff)[2].state, 'Paused');
   equal(roomCards(view, staff)[1].state, 'paused');
   view.project.phase = 'blocked';
+  equal(roomCards(view)[1].state, 'ready');
+  view.jobs[1] = { ...job, status: 'failed' };
   equal(roomCards(view)[1].state, 'held');
   view.project.generation++;
   equal(roomCards(view).length, 0);

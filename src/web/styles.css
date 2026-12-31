@@ -344,3 +344,5 @@ ul { padding-left: 1.2rem; }
   .task-sheet header { position: static; }
 }
 @media (max-width: 359px) { .sidebar .brand { display: none; } }
+.inbox button small { display: block; font-weight: 450; margin-top: 5px; color: var(--muted); }
+.inbox button > span:last-child { flex-shrink: 0; max-width: 38%; }

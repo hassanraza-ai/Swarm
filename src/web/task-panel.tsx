@@ -5,8 +5,9 @@ import type { ProjectView, RunnerView } from '../shared/views.js';
 
 const taskHash = () => location.hash.startsWith('#task/') ? location.hash.slice(6) : '';
 
-export function TaskPanel({ view, runners, employees, focus, discuss }: {
+export function TaskPanel({ view, runners, employees, focus, discuss, busy, retry }: {
   view: ProjectView; runners: RunnerView[]; employees: Employee[];
+  busy: boolean; retry: (jobId: string, attempt: number) => void;
   focus: (role: string) => void; discuss: () => void;
 }) {
   const [key, setKey] = useState(taskHash);
@@ -49,6 +50,15 @@ export function TaskPanel({ view, runners, employees, focus, discuss }: {
         {cards.filter(dep => card.task.dependsOn.includes(dep.task.id)).map(dep =>
           <p key={dep.key}><a href={'#task/' + dep.key}>{dep.task.title}</a> · {dep.state}</p>)}</section>}
       {card.job?.error && <p className="error">{card.job.error}</p>}
+      {card.job?.status === 'failed' && view.project.phase === 'blocked' && <section>
+        <h3>Blocked assignment</h3>
+        <p>{card.impact} downstream tasks depend on this work. Independent tasks can continue.</p>
+        <button className="button" disabled={busy} onClick={() => {
+          if (!card.job) return;
+          close();
+          retry(card.job.id, card.job.attempt);
+        }}>Retry assignment</button>
+      </section>}
       {output?.sha && <section><h3>Implementation evidence</h3><p>{output.summary}</p><code>{output.sha}</code>
         <ul>{output.checks.map((check, i) => <li key={i}>{check}</li>)}</ul></section>}
       {receipt?.issue && <p><a target="_blank" rel="noreferrer" href={'https://github.com/' + receipt.repository + '/issues/' + receipt.issue}>

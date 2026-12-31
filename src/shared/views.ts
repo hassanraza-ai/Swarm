@@ -10,6 +10,7 @@ export interface ProjectSummary {
   repository: string;
   phase: Phase;
   packagePath?: string;
+  blocker?: { label: string; count: number; affected: number; employeeId?: string; taskKey?: string };
   updatedAt: string;
 }
 

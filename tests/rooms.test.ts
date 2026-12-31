@@ -39,3 +39,12 @@ test('approval recap distinguishes task changes from changes to verification and
     tasks: [task('add'), task('same'), { ...task('edit'), acceptance: ['Readable', 'Tested'] }],
   }), { added: ['add'], removed: ['remove'], edited: ['edit'], checks: true, team: true, summary: false });
 });
+
+test('a shared blocker gets one inbox entry, ranked by impact with a direct task route', () => {
+  const blocked = (id: string, affected: number): ProjectSummary => ({
+    id, name: id, phase: 'blocked', updatedAt: '2026-01-01', repository: 'local',
+    blocker: { label: 'Build', affected, count: 2, taskKey: 'current/build' },
+  });
+  const entries = attention([blocked('small', 1), blocked('big', 4)]);
+  deepStrictEqual(entries.map(entry => [entry.project.id, entry.section]), [['big', 'Tasks'], ['small', 'Tasks']]);
+});

@@ -1,3 +1,4 @@
+import { dependants } from '../shared/cards.js';
 import { threads, recordReceipt, queueThreads } from './mailbox.js';
 import type { Destination } from './github-issues.js';
 import { assignments, assignPeople, occupied } from './employees.js';
@@ -7,7 +8,7 @@ import type { Database } from './db.js';
 import { z } from 'zod';
 import { completionSchemas, jobInput, type Agent, type AgentMode, type Commit, type JobInput,
   type Mode, type Staffing, type Plan, type ProjectSetup, type Question, type Registration, type RunnerJob, type TownHallMessage } from '../shared/protocol.js';
-import type { JobView, Phase, ProjectView, RunnerView } from '../shared/views.js';
+import type { JobView, Phase, ProjectSummary, ProjectView, RunnerView } from '../shared/views.js';
 import { requireCondition } from './errors.js';
 import { assignmentActor, ownerActor, posts, postsAfter, publishResult, savePost } from './town-hall.js';
 
@@ -37,9 +38,28 @@ function projectSummary(p: Project) {
   return { id: p.id, name: p.setup.name, repository: p.setup.repository, phase: p.phase,
     updatedAt: p.updated_at.toISOString() };
 }
-export async function projects(db: Reader) {
+export async function projects(db: Reader): Promise<ProjectSummary[]> {
   const { rows } = await db.query<Project>('SELECT * FROM projects ORDER BY updated_at DESC, id');
-  return rows.map(projectSummary);
+  if (!rows.some(project => project.phase === 'blocked')) return rows.map(projectSummary);
+  const failures = await db.query<{ project_id: string; label: string; task_id: string | null; employee: string | null }>(`
+    SELECT j.project_id,j.label,j.task_id,j.input->'employee'->>'id' AS employee
+    FROM jobs j JOIN projects p ON j.project_id=p.id AND j.generation=p.generation
+    WHERE j.status='failed' AND p.phase='blocked' ORDER BY j.created_at,j.id`);
+  const active = await db.query<{ project_id: string; id: string; plan: Plan }>(`
+    SELECT r.id,r.project_id,r.plan FROM revisions r
+    JOIN projects p ON p.id=r.project_id AND p.generation=r.generation WHERE p.phase='blocked' AND r.approved`);
+  return rows.map(p => {
+    const summary = projectSummary(p);
+    const failed = failures.rows.filter(row => row.project_id === p.id);
+    if (!failed.length) return summary;
+    const revision = active.rows.find(row => row.project_id === p.id);
+    const taskIds = failed.flatMap(row => row.task_id ? [row.task_id] : []);
+    const affected = revision ? dependants(revision.plan, taskIds).size - taskIds.length : 0;
+    const first = failed[0];
+    return { ...summary, blocker: { label: first.label, count: failed.length, affected,
+      employeeId: first.employee ?? undefined,
+      taskKey: revision && first.task_id ? revision.id + '/' + first.task_id : undefined } };
+  });
 }
 export async function runners(db: Reader): Promise<RunnerView[]> {
   const { rows } = await db.query<Runner>('SELECT * FROM runners ORDER BY registration->>\'name\', id');
@@ -258,8 +278,10 @@ export async function cancel(db: Database, projectId: string) {
 
 async function dispatchTasks(db: Database, p: Project, revision: Revision) {
   const { plan } = revision;
-  if (p.phase !== 'executing') return;
+  if (p.phase !== 'executing' && p.phase !== 'blocked') return;
   const all = await jobs(db, p);
+  // A failed integration or review must never enqueue a second delivery.
+  if (all.some(job => job.mode === 'deliver')) return;
   const people = await assignments(db, revision.id);
   const implementation = all.filter(j => j.mode === 'implement');
   const pending = new Set((await threads(db, p)).filter(thread => thread.state !== 'confirmed').map(thread => thread.taskId));
@@ -278,7 +300,7 @@ async function dispatchTasks(db: Database, p: Project, revision: Revision) {
     const employee = person ? { id: person.id, name: person.name, title: person.title } : undefined;
     await enqueue(db, p, 'implement', task.title, role.agent.runnerId, role.agent.adapter, { task, plan, commits, employee }, task.id);
   }
-  if (completed.size === order.length) {
+  if (p.phase === 'executing' && completed.size === order.length) {
     await setPhase(db, p, 'verifying');
     await enqueue(db, p, 'deliver', p.setup.repository === 'local' ? 'Integrate and verify local branch' : 'Integrate, verify, and open pull request', p.setup.publisherId, null,
       { plan, commits: order.map(task => completed.get(task.id)!) });
@@ -286,7 +308,7 @@ async function dispatchTasks(db: Database, p: Project, revision: Revision) {
 }
 export async function resumeAfterPublication(db: Database, projectId: string, generation: number) {
   const p = await project(db, projectId);
-  if (p.generation !== generation || p.phase !== 'executing') return;
+  if (p.generation !== generation || !['executing', 'blocked'].includes(p.phase)) return;
   const revision = (await revisions(db, p)).find(item => item.generation === generation && item.approved);
   if (revision) await dispatchTasks(db, p, revision);
 }
@@ -352,11 +374,12 @@ export async function reap(db: Database) {
     await activity(db, p, 'Requeued ' + j.label + ' after runner disconnected');
   }
 }
-export async function retry(db: Database, projectId: string, jobId: string) {
+export async function retry(db: Database, projectId: string, jobId: string, attempt?: number) {
   const p = await project(db, projectId);
   const all = await jobs(db, p);
   const j = all.find(job => job.id === jobId && job.status === 'failed');
   requireCondition(p.phase === 'blocked' && j, 'This job cannot be retried');
+  requireCondition(attempt === undefined || j.attempt === attempt, 'Attempt changed. Review the latest failure.');
   const roster = await eligible(db, p.setup);
   const next = roster.some(r => r.id === j.runner_id) ? j.runner_id : await replacement(db, p, j);
   requireCondition(roster.some(r => r.id === next), 'This job needs an eligible runner. Revise the project to change the runner.');
@@ -382,7 +405,11 @@ export async function claim(db: Database, runner: Runner, limit = runner.registr
   const { rows: [j] } = await db.query<Job>(`
     SELECT j.* FROM jobs j JOIN projects p ON p.id=j.project_id
     WHERE j.runner_id=$1 AND j.status='queued' AND j.generation=p.generation
-      AND p.phase IN ('planning','executing','verifying')
+      AND (p.phase IN ('planning','executing','verifying') OR
+        (p.phase='blocked' AND j.mode='implement' AND EXISTS (
+          SELECT 1 FROM jobs f WHERE f.project_id=p.id AND f.generation=p.generation
+            AND f.status='failed' AND f.mode='implement'
+        )))
       AND NOT EXISTS (SELECT 1 FROM employee_pauses ep
         WHERE CAST(ep.employee_id AS TEXT)=j.input->'employee'->>'id')
       AND (SELECT count(*) FROM jobs WHERE runner_id=$1 AND status='running') < $2

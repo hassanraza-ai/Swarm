@@ -250,14 +250,15 @@ function ProjectPage({ view, runners, workspace, refresh, room, updateRoom, empl
   const jobsOf = (list: JobView[]) => list.length ? list.map(job => <JobRow key={job.id} job={job}
     runner={runners.find(runner => runner.id === job.runnerId)}
     canRetry={!busy && project.phase === 'blocked' && job.status === 'failed' && job.generation === project.generation}
-    onRetry={() => void action('retry', { jobId: job.id })}/>) : <p className="muted">No jobs here yet.</p>;
+    onRetry={() => void action('retry', { jobId: job.id, attempt: job.attempt })}/>) : <p className="muted">No jobs here yet.</p>;
 
   return <>
     <header className="page-title"><div><div className="crumb">Projects / {shortRepo(project.setup.repository)}</div>
       <h1>{project.name}</h1><p><code>{project.setup.branch}</code>{project.base && <> · Planning revision <code>{project.base.slice(0, 8)}</code></>}</p></div>
       <Status phase={project.phase}/>
     </header>
-    <TaskPanel view={view} employees={employees} runners={runners}
+    <TaskPanel view={view} employees={employees} runners={runners} busy={busy}
+      retry={(jobId, attempt) => void action('retry', { jobId, attempt })}
       focus={desk => updateRoom({ section: 'Office', desk })} discuss={() => setSection('Town Hall')}/>
     <nav className="section-tabs" aria-label="Project sections">{sections.map(tab =>
       <button key={tab} aria-current={tab === section ? 'page' : undefined} onClick={() => setSection(tab)}>{tab}</button>)}</nav>
@@ -562,9 +563,9 @@ function App() {
               <div className="inline wrap">{workspace.local && <Button secondary onClick={() => navigate('/projects/open')}>Open .swarm project</Button>}
                 <Button onClick={() => navigate('/projects/new')}>+ New project</Button></div></header>
             {!!projects.length && <>
-              <Inbox projects={projects} open={(id, section) => {
-                updateRoom(id, { section });
-                navigate('/projects/' + id);
+              <Inbox projects={projects} employees={employees} open={(id, section, key) => {
+                updateRoom(id, { section, filter: '' });
+                navigate('/projects/' + id + (key ? '#task/' + key : ''));
               }}/>
               <h2 className="rooms-title">Project rooms</h2>
             </>}

@@ -1,4 +1,4 @@
-import type { Staffing } from '../shared/protocol.js';
+import type { Employee, Staffing } from '../shared/protocol.js';
 import { useEffect, useRef, useState } from 'react';
 import type { ProjectSummary } from '../shared/views.js';
 
@@ -23,22 +23,33 @@ export function attention(projects: ProjectSummary[]) {
   return projects.flatMap(project => {
     const { phase } = project;
     if (phase !== 'blocked' && phase !== 'owner_input' && phase !== 'review') return [];
-    return [{ project, ...actions[phase] }];
-  }).sort((a, b) => a.rank - b.rank || Date.parse(a.project.updatedAt) - Date.parse(b.project.updatedAt));
+    return [{ project, ...actions[phase], section: project.blocker?.taskKey ? 'Tasks' as const : actions[phase].section }];
+  }).sort((a, b) => a.rank - b.rank ||
+    (b.project.blocker?.affected ?? 0) - (a.project.blocker?.affected ?? 0) ||
+    Date.parse(a.project.updatedAt) - Date.parse(b.project.updatedAt));
 }
 
-export function Inbox({ projects, open }: {
-  projects: ProjectSummary[];
-  open: (id: string, section: RoomState['section']) => void;
+export function Inbox({ projects, employees, open }: {
+  projects: ProjectSummary[]; employees: Employee[];
+  open: (id: string, section: RoomState['section'], key?: string) => void;
 }) {
   const queue = attention(projects);
   return <section className="inbox panel" aria-labelledby="attention">
     <div className="section-head"><h2 id="attention">Needs your attention</h2><span>{queue.length}</span></div>
     {!queue.length && <p>No pending questions, blockers or plans to review.</p>}
-    {queue.map(({ project, title, section }) =>
-      <button type="button" key={project.id} onClick={() => open(project.id, section)}>
-        <span className={'inbox-dot ' + project.phase}/><strong>{project.name}</strong><span>{title} →</span>
-      </button>)}
+    {queue.map(({ project, title, section }) => {
+      const blocker = project.blocker;
+      const employee = employees.find(person => person.id === blocker?.employeeId);
+      const manager = employees.find(person => person.id === employee?.managerId);
+      return <button type="button" key={project.id} onClick={() => open(project.id, section, blocker?.taskKey)}>
+        <span className={'inbox-dot ' + project.phase}/><span><strong>{project.name}</strong>
+          {blocker && <small>{blocker.label}{blocker.count > 1 && ' and ' + (blocker.count - 1) + ' more'}
+            {employee && ' · ' + employee.name + ' → ' + (manager?.name ?? 'Owner')}
+            {blocker.affected > 0 && ' · ' + blocker.affected + ' downstream'}
+          </small>}
+        </span><span>{title} →</span>
+      </button>;
+    })}
   </section>;
 }
 

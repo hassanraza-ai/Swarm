@@ -10,6 +10,7 @@ export function taskCards<J extends Work>(projectId: string, phase: Phase, revis
   const { plan } = revision;
   const work = new Map(jobs.filter(job => job.taskId).map(job => [job.taskId, job]));
   const pending = new Set(threads.filter(thread => thread.state !== 'confirmed').map(thread => thread.taskId));
+  const blocked = dependants(plan, jobs.filter(job => job.status === 'failed' && job.taskId).map(job => job.taskId!));
   return plan.tasks.map(task => {
     const role = plan.roles.find(item => item.id === task.role)!;
     const person = assignments?.find(item => item.roleId === task.role);
@@ -22,21 +23,21 @@ export function taskCards<J extends Work>(projectId: string, phase: Phase, revis
       : !revision.approved ? 'proposed'
       : job?.status === 'running' ? 'running'
       : employee?.paused ? 'paused'
+      : blocked.has(task.id) ? 'held'
       : waiting.length ? 'waiting'
-      : phase === 'blocked' ? 'held'
       : job?.status ?? 'ready';
     return { key: revision.id + '/' + task.id, projectId, revision: revision.number, task, job, waiting, state,
       role: role.title, employeeId: person?.id, employeeName: person?.name, runnerId: job?.runnerId ?? role.agent.runnerId,
-      impact: downstream(plan, task.id) };
+      impact: dependants(plan, [task.id]).size - 1 };
   });
 }
 
-function downstream(plan: Plan, id: string) {
-  const reached = new Set([id]);
+export function dependants(plan: Plan, ids: string[]) {
+  const reached = new Set(ids);
   for (const parent of reached) {
     for (const task of plan.tasks) if (task.dependsOn.includes(parent)) reached.add(task.id);
   }
-  return reached.size - 1;
+  return reached;
 }
 
 export function roomCards(view: ProjectView, employees: Employee[] = []) {
