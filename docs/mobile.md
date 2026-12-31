@@ -15,6 +15,8 @@ Keep notifications and app links out of the release checklist until tested. The 
 
 ## Build development packages
 
+Open the [mobile workflow](https://github.com/hassanraza-ai/Swarm/actions/workflows/mobile.yml) for test artifacts. Each run identifies its source commit. Extract the Android debug APK or the iOS Simulator zip for the platform you want to test.
+
 Use Node 22.13+ and run `npm ci` from the root. The [Capacitor toolchain](https://capacitorjs.com/docs/getting-started/environment-setup) creates ignored platform directories. Use the npm command again after changing web code or plugins. Keep reproducible platform changes in [scripts/mobile.mjs](../scripts/mobile.mjs). A bare Capacitor sync can overwrite the bundled content policy.
 
 ### Android

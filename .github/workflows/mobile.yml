@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main, feat/swarm-hq]
-    paths: ['.github/workflows/mobile.yml', 'scripts/mobile.mjs', 'capacitor.config.json', 'package*.json', 'src/web/**', 'src/shared/**', 'index.html', 'public/**']
+    paths: ['.github/workflows/mobile.yml', 'scripts/mobile.mjs', 'scripts/*-smoke.*', 'capacitor.config.json', 'package*.json', 'src/web/**', 'src/shared/**', 'index.html', 'public/**']
 
 permissions:
   contents: read
@@ -31,6 +31,16 @@ jobs:
           name: swarm-android-debug
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+      - name: Check APK and launch on Android 15
+        timeout-minutes: 12
+        run: |
+          if [ ! -w /dev/kvm ]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
+          bash scripts/android-smoke.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: swarm-android-launch
+          path: android-launch.png
   ios:
     runs-on: macos-latest
     timeout-minutes: 30
@@ -65,6 +75,8 @@ jobs:
           name: swarm-ios-launch
           path: artifacts/launch.png
           if-no-files-found: error
+      - name: Check pairing screen
+        run: swift scripts/ios-smoke.swift artifacts/launch.png
       - name: Check unsigned device compilation
         run: |
           xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release \

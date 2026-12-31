@@ -28,3 +28,14 @@ test('production build includes standalone mobile launch metadata and matching i
   }
   await readFile('dist/web/sw.js');
 });
+
+test('approval recap distinguishes task changes from changes to verification and roles', async () => {
+  const { changes } = await import('../src/web/review.js');
+  const task = (id: string) => ({ id, title: id, role: 'writer', instructions: 'Create file', acceptance: ['Readable'], dependsOn: [] });
+  const plan = { tasks: [task('same'), task('edit'), task('remove')], summary: 'Write docs', teams: [], roles: [], checks: [] };
+  deepStrictEqual(changes(plan, { ...plan,
+    roles: [{ id: 'writer', title: 'Writer', team: 'docs', agent: { runnerId: 'pc', adapter: 'reference' } }],
+    checks: [{ executable: 'npm', args: ['test'] }],
+    tasks: [task('add'), task('same'), { ...task('edit'), acceptance: ['Readable', 'Tested'] }],
+  }), { added: ['add'], removed: ['remove'], edited: ['edit'], checks: true, team: true, summary: false });
+});

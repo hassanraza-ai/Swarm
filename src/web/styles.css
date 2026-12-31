@@ -307,3 +307,13 @@ ul { padding-left: 1.2rem; }
   .login-card { padding: 22px; }
   .login input { font-size: 16px; min-height: 44px; }
 }
+.review-sheet {
+  width: min(600px, 94vw); max-height: 85dvh; padding: 0 22px 22px;
+  border: 1px solid var(--line); border-radius: 16px; background: var(--paper);
+  color: var(--ink); overflow-wrap: anywhere; overscroll-behavior: contain;
+}
+.review-sheet::backdrop { background: #122b2488; }
+.review-sheet header { position: sticky; top: 0; background: var(--paper); padding-block: 16px; }
+.review-sheet section { border-top: 1px solid var(--line); }
+.review-sheet > button { width: 100%; min-height: 44px; }
+.project-actions { flex-wrap: wrap; }

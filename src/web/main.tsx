@@ -1,3 +1,4 @@
+import { Review } from './review.js';
 import { api, ApiError, native, forgetPhone } from './mobile.js';
 import { Phones, PhoneLogin } from './phones.js';
 import { DevicePairing } from './pairing.js';
@@ -401,8 +402,10 @@ function ProjectPage({ view, runners, workspace, refresh, room, updateRoom, empl
         </span>
       </label></section>}
     <div className="project-actions">
-      {section === 'Plan' && project.phase === 'review' && revision && <Button disabled={busy}
-        onClick={() => void action('approve', { revisionId: revision.id, people, mailbox: confirmedMailbox })}>Approve revision {revision.number} and start</Button>}
+      {section === 'Plan' && project.phase === 'review' && revision && <Review
+        key={JSON.stringify([revision.id, people, confirmedMailbox])} view={view} revision={revision} runners={runners}
+        employees={employees} staffing={people} mailbox={confirmedMailbox?.repository} busy={busy}
+        approve={() => void action('approve', { revisionId: revision.id, people, mailbox: confirmedMailbox })}/>}
       {project.phase === 'delivered' && <Button secondary onClick={() => setRevising(prev => !prev)}>Plan next run</Button>}
       {['blocked', 'cancelled', 'owner_input'].includes(project.phase) && <Button secondary onClick={() => setRevising(prev => !prev)}>Request revision</Button>}
       {!['cancelled', 'delivered'].includes(project.phase) && <Button secondary disabled={busy}
