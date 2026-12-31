@@ -64,3 +64,22 @@ test('incoming canonical replies must match the signed author, issue and reposit
   assert.equal(await client.readReply(18, '123', '99'), null);
   assert.equal(await client.readReply(17, '123', '72'), null);
 });
+
+test('recovery checks the linked issue before listing human replies and counts bots when paginating', async () => {
+  let requests = 0;
+  const client = issueClient(destination, async () => 'fixture', async url => {
+    const endpoint = new URL(String(url));
+    if (endpoint.pathname.endsWith('/comments')) {
+      requests++;
+      assert.equal(endpoint.search, '?per_page=100&page=3');
+      return Response.json(Array.from({ length: 100 }, (_, index) =>
+        ({ id: index + 10, user: index === 2 ? null : { id: 7, type: index ? 'Bot' : 'User' } })));
+    }
+    if (endpoint.pathname.endsWith('/issues/17')) return Response.json(issue);
+    return Response.json(metadata);
+  });
+  await assert.rejects(client.listReplies(17, 'swarm-other', 3), /identity changed/);
+  assert.equal(requests, 0);
+  assert.deepEqual(await client.listReplies(17, 'swarm-operation', 3),
+    { more: true, comments: [{ commentId: '10', authorId: '7' }] });
+});

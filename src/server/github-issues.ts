@@ -1,4 +1,4 @@
-import type { ReplyReader } from './github-replies.js';
+import type { ReplyReader, ReplyScanner } from './github-replies.js';
 import { createAppAuth } from '@octokit/auth-app';
 import { z } from 'zod';
 
@@ -32,7 +32,7 @@ export interface Mailbox extends Destination {
   publish: (item: Publication) => Promise<number>;
 }
 
-export function githubIssues(config: z.infer<typeof settings>): Mailbox & ReplyReader {
+export function githubIssues(config: z.infer<typeof settings>): Mailbox & ReplyReader & ReplyScanner {
   const auth = createAppAuth({ appId: config.appId, privateKey: config.privateKey });
   return issueClient(config, async () => (await auth({
     type: 'installation', installationId: config.installationId,
@@ -54,7 +54,7 @@ function checkIssue(item: z.infer<typeof resource>, botId: number) {
 // The caller stores only opaque operation IDs and public issue numbers. Credentials
 // stay server-side and never travel to the browser, agents or portable packages.
 export function issueClient(config: Destination & { botId: number }, authorize: () => Promise<string>,
-  request: typeof fetch = fetch): Mailbox & ReplyReader {
+  request: typeof fetch = fetch): Mailbox & ReplyReader & ReplyScanner {
   const { repository, repositoryId, botId } = config;
   async function connection() {
     const token = await authorize();
@@ -72,7 +72,19 @@ export function issueClient(config: Destination & { botId: number }, authorize: 
         metadata.full_name.toLowerCase() !== repository.toLowerCase()) throw new Error('Coordination repository changed.');
     return api;
   }
-  return { repository, repositoryId, async readReply(issue, commentId, authorId) {
+  return { repository, repositoryId, async listReplies(issue, marker, page) {
+    const api = await connection();
+    const path = '/issues/' + issue;
+    const ticket = resource.parse(await api(path));
+    if (checkIssue(ticket, botId) !== issue || !ticket.body?.endsWith('<!-- ' + marker + ':issue -->'))
+      throw new Error('Issue identity changed.');
+    const rows = z.array(z.object({
+      id: z.number().int().positive(),
+      user: z.object({ type: z.string(), id: z.number().int().positive() }).nullable(),
+    })).max(100).parse(await api(path + '/comments?per_page=100&page=' + page));
+    return { more: rows.length === 100, comments: rows.flatMap(row => row.user?.type === 'User'
+      ? [{ commentId: String(row.id), authorId: String(row.user.id) }] : []) };
+  }, async readReply(issue, commentId, authorId) {
     const api = await connection();
     const value = z.object({
       id: z.number().int(), body: z.string(), issue_url: z.string(),

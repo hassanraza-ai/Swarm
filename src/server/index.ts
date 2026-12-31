@@ -1,4 +1,4 @@
-import { ingestReply } from './github-replies.js';
+import { ingestReply, scanReplies } from './github-replies.js';
 import { githubIssues, issueSettings } from './github-issues.js';
 import { flushPublication } from './mailbox.js';
 import { githubSettings } from './github-login.js';
@@ -81,6 +81,14 @@ const publisher = mailbox ? setInterval(async () => {
   catch { console.error('Could not process a GitHub handoff. Check database connectivity.'); }
   finally { publishing = false; }
 }, 3000) : undefined;
+let scanning = false;
+const scanner = webhook && mailbox ? setInterval(async () => {
+  if (scanning || shutdown.signal.aborted) return;
+  scanning = true;
+  try { await scanReplies(pool, mailbox); }
+  catch { console.error('GitHub comment recovery paused. Check issue access and connectivity.'); }
+  finally { scanning = false; }
+}, 30_000) : undefined;
 const sweep = setInterval(() => {
   (local ? local.sweep() : transaction(pool, reap)).catch(error => console.error('Lease sweep failed', error));
 }, 10_000);
@@ -88,6 +96,7 @@ sweep.unref();
 function stop() {
   if (shutdown.signal.aborted) return;
   clearInterval(sweep);
+  clearInterval(scanner);
   clearInterval(publisher);
   shutdown.abort();
   server.close(() => {

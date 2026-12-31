@@ -1,4 +1,4 @@
-import { ingestReply } from '../src/server/github-replies.js';
+import { ingestReply, scanReplies } from '../src/server/github-replies.js';
 import { flushPublication } from '../src/server/mailbox.js';
 import { resumeAfterPublication } from '../src/server/workflow.js';
 import type { Mailbox, Publication } from '../src/server/github-issues.js';
@@ -277,6 +277,25 @@ test('two runners plan, recover a lease, verify Git work, and retry pull request
     assert.equal(discussion.length, 1);
     assert.equal(discussion[0].author, '@fixture-human');
     assert.match(discussion[0].text, /^Approved.*[\s\S]*issuecomment-123/);
+    // Simulate a lost webhook, a scan interrupted by network failure and two
+    // coordinator processes trying to recover the same page after a restart.
+    await db.query("UPDATE github_threads SET scan_at=now()+interval '1 hour' WHERE id<>$1", [target.id]);
+    await assert.rejects(scanReplies(db, { ...destination, async listReplies() { throw new Error('Disconnected'); } }), /Disconnected/);
+    const scanner = { ...destination, async listReplies(issue: number, marker: string, page: number) {
+      assert.deepEqual([issue, marker], [target.issue, 'swarm-' + target.id]);
+      return { more: page === 1, comments: [{ commentId: page === 1 ? '123' : '124', authorId: '19' }] };
+    } };
+    assert.equal(await scanReplies(db, scanner), false);
+    await db.query('UPDATE github_threads SET scan_at=now() WHERE id=$1', [target.id]);
+    assert.equal(await scanReplies(db, scanner), true);
+    assert.deepEqual((await Promise.all([scanReplies(db, scanner), scanReplies(db, scanner)])).sort(), [false, true]);
+    assert.equal(await sendEvent({ ...event, comment: { ...event.comment, id: 124 } }), 202);
+    assert.equal(await ingestReply(db, { ...destination, async readReply(issue, comment, author) {
+      assert.deepEqual([issue, comment, author], [target.issue, '124', '19']);
+      return { text: 'Recovered after restart', login: 'fixture-human' };
+    } }), true);
+    assert.equal(await ingestReply(db, source), false);
+    assert.equal((await view()).discussion.filter(post => post.kind === 'github').length, 2);
     assert.deepEqual((await view()).project.decisions, review.project.decisions);
     const first = await next(alpha, 'implement');
     assert.ok(first.job.input.discussion?.some(post => post.kind === 'github'));

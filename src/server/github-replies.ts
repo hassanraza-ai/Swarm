@@ -8,6 +8,10 @@ import { requireCondition } from './errors.js';
 import { savePost } from './town-hall.js';
 
 export const replySchema = `
+  ALTER TABLE github_threads ADD COLUMN IF NOT EXISTS scan_at timestamptz NOT NULL DEFAULT now();
+  ALTER TABLE github_threads ADD COLUMN IF NOT EXISTS scan_page integer NOT NULL DEFAULT 1;
+  ALTER TABLE github_threads ADD COLUMN IF NOT EXISTS scan_attempt uuid;
+  CREATE INDEX IF NOT EXISTS github_scan_due ON github_threads(repository_id,scan_at) WHERE issue IS NOT NULL;
   CREATE TABLE IF NOT EXISTS github_replies (
     delivery text PRIMARY KEY, thread_id uuid NOT NULL REFERENCES github_threads(id),
     comment_id text NOT NULL, author_id text NOT NULL, issue integer NOT NULL,
@@ -81,12 +85,12 @@ export async function ingestReply(pool: Pool, source: ReplyReader) {
       SELECT r.delivery,t.project_id,t.generation FROM github_replies r
       JOIN github_threads t ON t.id=r.thread_id AND t.issue=r.issue
       JOIN projects p ON p.id=t.project_id AND p.generation=t.generation
-      WHERE t.repository_id=$1 AND r.state='pending' AND r.retry_at<=now()
+      WHERE t.repository_id=$1 AND t.repository=$2 AND r.state='pending' AND r.retry_at<=now()
       ORDER BY r.created_at,r.delivery LIMIT 1 FOR UPDATE OF r SKIP LOCKED
     )
     UPDATE github_replies r SET attempts=attempts+1,retry_at=now()+interval '1 minute'
     FROM candidate c WHERE r.delivery=c.delivery
-    RETURNING r.*,c.project_id,c.generation`, [String(source.repositoryId)]);
+    RETURNING r.*,c.project_id,c.generation`, [String(source.repositoryId), source.repository]);
   if (!row) return false;
   let comment;
   try { comment = await source.readReply(row.issue, row.comment_id, row.author_id); }
@@ -110,6 +114,44 @@ export async function ingestReply(pool: Pool, source: ReplyReader) {
     await db.query('INSERT INTO events(project_id,generation,message) VALUES($1,$2,$3)',
       [row.project_id, row.generation, 'Imported a discussion reply from GitHub issue #' + row.issue]);
     await db.query('UPDATE projects SET updated_at=now() WHERE id=$1', [row.project_id]);
+  });
+  return true;
+}
+
+export type ReplyScanner = Destination & {
+  listReplies(issue: number, marker: string, page: number): Promise<{
+    comments: { commentId: string; authorId: string }[];
+    more: boolean;
+  }>;
+};
+
+// Scan one page per tick. A coordinator crash releases the scan after five
+// minutes. The same uniqueness constraint covers webhooks and recovered rows.
+export async function scanReplies(pool: Pool, source: ReplyScanner) {
+  const attempt = randomUUID();
+  const { rows: [thread] } = await pool.query<{ id: string; issue: number; scan_page: number }>(`
+    WITH due AS (
+      SELECT t.id FROM github_threads t JOIN projects p ON p.id=t.project_id AND p.generation=t.generation
+      WHERE t.repository_id=$1 AND t.repository=$2 AND t.issue IS NOT NULL AND t.scan_at<=now()
+        AND p.phase IN ('executing','verifying','blocked')
+      ORDER BY t.scan_at,t.id LIMIT 1 FOR UPDATE OF t SKIP LOCKED
+    )
+    UPDATE github_threads t SET scan_at=now()+interval '5 minutes',scan_attempt=$3
+    FROM due WHERE t.id=due.id RETURNING t.id,t.issue,t.scan_page`,
+  [String(source.repositoryId), source.repository, attempt]);
+  if (!thread) return false;
+  const page = await source.listReplies(thread.issue, 'swarm-' + thread.id, thread.scan_page);
+  await transaction(pool, async db => {
+    const changed = await db.query(`UPDATE github_threads SET scan_attempt=NULL,
+      scan_page=CASE WHEN $3 THEN scan_page+1 ELSE 1 END,
+      scan_at=CASE WHEN $3 THEN now() ELSE now()+interval '5 minutes' END
+      WHERE id=$1 AND scan_attempt=$2`, [thread.id, attempt, page.more]);
+    if (!changed.rowCount || !page.comments.length) return;
+    await db.query(`INSERT INTO github_replies(delivery,thread_id,comment_id,author_id,issue)
+      SELECT 'scan:' || $1::text || ':' || c.comment_id, $1::uuid, c.comment_id,c.author_id,$2
+      FROM unnest($3::text[], $4::text[]) AS c(comment_id, author_id)
+      ON CONFLICT DO NOTHING`, [thread.id, thread.issue,
+      page.comments.map(row => row.commentId), page.comments.map(row => row.authorId)]);
   });
   return true;
 }
