@@ -356,7 +356,9 @@ function ProjectPage({ view, runners, workspace, refresh, room, updateRoom, empl
                     people: employeeId ? [...rest, { roleId: role.id, employeeId }] : rest } });
                 }}>
                 <option value="">Use plan role only</option>
-                {employees.map(person => <option key={person.id} value={person.id}>{person.name} · {person.title}</option>)}
+                {employees.map(person => <option key={person.id} value={person.id} disabled={person.paused}>
+                  {person.name} · {person.title}{person.paused ? ' · Paused' : ''}
+                </option>)}
               </select>
             </label>}
           </li>)}</ul></div>)}
@@ -516,7 +518,7 @@ function App() {
           onClick={() => navigate('/projects/' + project.id)}>{project.name}</button>)}</nav>}
       <main className="content">
         <ErrorNotice>{error}</ErrorNotice>
-        {path === '/employees' ? <People employees={employees} hire={async profile => {
+        {path === '/employees' ? <People employees={employees} refresh={refresh} hire={async profile => {
           const employee = await api<Employee>('/employees', profile);
           setEmployees(list => [...list.filter(item => item.id !== employee.id), employee]);
         }}/> : path === '/runners' ? <RunnerPage runners={runners} workspace={workspace} refresh={refresh}/> : openProject && workspace.local ? <>

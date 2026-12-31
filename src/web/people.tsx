@@ -1,7 +1,56 @@
-import { useState } from 'react';
-import type { Employee, Hire } from '../shared/protocol.js';
+import { useEffect, useState } from 'react';
+import { api } from './mobile.js';
+import type { Employee, Hire, StaffAction } from '../shared/protocol.js';
 
-export function People({ employees, hire }: { employees: Employee[]; hire: (profile: Hire) => Promise<void> }) {
+type Entry = { id: string; action: string; recordedAt: string };
+
+function Employment({ person, employees, refresh }: {
+  person: Employee; employees: Employee[]; refresh: () => Promise<void>;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [entries, setEntries] = useState<Entry[]>();
+  const path = '/employees/' + person.id;
+  useEffect(() => {
+    let active = true;
+    void api<Entry[]>(path + '/history').then(events => { if (active) setEntries(events); },
+      () => { if (active) setError('Could not read employee history.'); });
+    return () => { active = false; };
+  }, [path, person.paused, person.managerId]);
+  async function change(action: StaffAction) {
+    setBusy(true);
+    setError('');
+    try {
+      await api(path + '/manage', action);
+      await refresh();
+    } catch (problem) { setError(problem instanceof Error ? problem.message : 'Could not update this employee.'); }
+    finally { setBusy(false); }
+  }
+  return <div className="employment">
+    <label>Manager for {person.name}
+      <select value={person.managerId ?? ''} disabled={busy}
+        onChange={event => void change({ type: 'report', managerId: event.target.value || null })}>
+        <option value="">Owner</option>
+        {employees.filter(other => other.id !== person.id).map(other =>
+          <option key={other.id} value={other.id}>{other.name} · {other.title}</option>)}
+      </select>
+    </label>
+    <p>Pausing lets current work finish. New and queued assignments wait across all rooms.</p>
+    <button className="button secondary" disabled={busy}
+      onClick={() => void change({ type: 'pause', paused: !person.paused })}>
+      {person.paused ? 'Resume assignments' : 'Pause assignments'}
+    </button>
+    {error && <p className="error" role="alert">{error}</p>}
+    {!!entries?.length && <details><summary>Recent changes</summary>
+      {entries.map(entry => <p key={entry.id}>{entry.action} · {new Date(entry.recordedAt).toLocaleString()}</p>)}
+    </details>}
+  </div>;
+}
+
+export function People({ employees, hire, refresh }: {
+  employees: Employee[]; hire: (profile: Hire) => Promise<void>; refresh: () => Promise<void>;
+}) {
+  const [selected, select] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   return <>
@@ -14,9 +63,14 @@ export function People({ employees, hire }: { employees: Employee[]; hire: (prof
         {!employees.length && <p>Start with the specialist you need on your next project.</p>}
         {employees.map(employee => {
           const manager = employees.find(person => person.id === employee.managerId);
-          return <div key={employee.id} className="hall-person">
+          return <div key={employee.id} className="directory-row">
+            <button className="hall-person" aria-expanded={selected === employee.id}
+              onClick={() => select(selected === employee.id ? '' : employee.id)}>
             <span className="hall-avatar" aria-hidden="true">{employee.name.slice(0, 2)}</span>
-            <div><strong>{employee.name}</strong><small>{employee.title} · Reports to {manager?.name ?? 'Owner'}</small></div>
+            <span><strong>{employee.name}</strong><small>{employee.title} · Reports to {manager?.name ?? 'Owner'}</small></span>
+            <small>{employee.paused ? 'Paused' : 'Manage'} {selected === employee.id ? '−' : '+'}</small>
+            </button>
+            {selected === employee.id && <Employment person={employee} employees={employees} refresh={refresh}/>}
           </div>;
         })}
       </section>

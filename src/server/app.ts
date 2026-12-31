@@ -4,12 +4,12 @@ import { recoverThread } from './mailbox.js';
 import type { Destination } from './github-issues.js';
 import { requestPairing, previewPairing, decidePairing, confirmPairing } from './pairing.js';
 import { mountGitHubLogin, type GitHubLogin, type Identity } from './github-login.js';
-import { directory, hire } from './employees.js';
+import { directory, hire, manageEmployee } from './employees.js';
 import express, { type ErrorRequestHandler, type Request, type Response } from 'express';
 import { createHash, scryptSync, timingSafeEqual } from 'node:crypto';
 import type { Pool } from 'pg';
 import { z } from 'zod';
-import { hireProfile, staffing, id, message, projectSetup, runnerRegistration, townHallCursor, townHallMessage } from '../shared/protocol.js';
+import { hireProfile, staffAction, staffing, id, message, projectSetup, runnerRegistration, townHallCursor, townHallMessage } from '../shared/protocol.js';
 import { HttpError, requireCondition } from './errors.js';
 import { transaction, type Database } from './db.js';
 import { LocalStore, localRunnerId } from './local-store.js';
@@ -204,6 +204,17 @@ export function createApp(db: Pool | LocalStore, options: Options) {
   owner.post('/employees', async (req, res) => {
     const profile = hireProfile.parse(req.body);
     res.status(201).json(await act(db => hire(db, profile)));
+  });
+  owner.post('/employees/:id/manage', async (req, res) => {
+    const person = id.parse(req.params.id), change = staffAction.parse(req.body);
+    res.json(await act(db => manageEmployee(db, person, change)));
+  });
+  owner.get('/employees/:id/history', async (req, res) => {
+    const person = id.parse(req.params.id);
+    const events = await act(db => db.query(
+      'SELECT id,action,recorded_at AS "recordedAt" FROM employee_history WHERE employee_id=$1 ORDER BY recorded_at DESC LIMIT 30',
+      [person]));
+    res.json(events.rows);
   });
   owner.get('/runners', async (_req, res) => res.json(await act(workflow.runners)));
   owner.post('/pairings/preview', async (req, res) => {

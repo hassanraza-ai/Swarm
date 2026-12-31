@@ -15,7 +15,15 @@ export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/c
 stage='Android SDK image setup'
 image='system-images;android-35;google_apis;x86_64'
 sdkmanager 'emulator' "$image" </dev/null
-avdmanager create avd -n swarm -k "$image" -d pixel_6 <<< no
+export ANDROID_USER_HOME="$RUNNER_TEMP/swarm-android"
+export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+mkdir -p "$ANDROID_AVD_HOME"
+avdmanager create avd -n swarm -k "$image" -d pixel_6 -p "$ANDROID_AVD_HOME/swarm.avd" <<< no
+test -s "$ANDROID_AVD_HOME/swarm.avd/config.ini"
+if [[ ! -s "$ANDROID_AVD_HOME/swarm.ini" ]]; then
+  printf 'avd.ini.encoding=UTF-8\npath=%s/swarm.avd\ntarget=android-35\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/swarm.ini"
+fi
+emulator -list-avds | grep -Fx swarm
 stage='emulator startup'
 adb start-server
 emulator -avd swarm -no-window -no-snapshot -no-audio -gpu swiftshader -no-boot-anim -no-metrics >emulator.log 2>&1 &

@@ -93,7 +93,12 @@ export type TownHallPost = z.infer<typeof townHallPost>;
 
 export const hireProfile = z.object({ name, title: name, managerId: id.nullable().default(null) });
 export type Hire = z.infer<typeof hireProfile>;
-export type Employee = Hire & { id: string };
+export type Employee = Hire & { id: string; paused: boolean };
+export const staffAction = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('pause'), paused: z.boolean() }),
+  z.object({ type: z.literal('report'), managerId: id.nullable() }),
+]);
+export type StaffAction = z.infer<typeof staffAction>;
 export const staffing = z.array(z.object({ roleId: key, employeeId: id })).max(24);
 export type Staffing = z.infer<typeof staffing>;
 const employeeSnapshot = z.object({ id, name, title: name });

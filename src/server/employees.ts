@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { Employee, Hire, Plan, Staffing } from '../shared/protocol.js';
+import type { Employee, Hire, Plan, StaffAction, Staffing } from '../shared/protocol.js';
 import type { Database } from './db.js';
 import { requireCondition } from './errors.js';
 
@@ -9,6 +9,13 @@ export const directorySchema = `
   CREATE TABLE IF NOT EXISTS employees (
     id uuid PRIMARY KEY, name text NOT NULL, title text NOT NULL,
     manager_id uuid REFERENCES employees(id)
+  );
+  CREATE TABLE IF NOT EXISTS employee_pauses (
+    employee_id uuid PRIMARY KEY REFERENCES employees(id)
+  );
+  CREATE TABLE IF NOT EXISTS employee_history (
+    id uuid PRIMARY KEY, employee_id uuid NOT NULL REFERENCES employees(id),
+    action text NOT NULL, recorded_at timestamptz NOT NULL
   );`;
 export const staffingSchema = `
   CREATE TABLE IF NOT EXISTS staffing (
@@ -19,7 +26,7 @@ export const staffingSchema = `
 
 export async function directory(db: Database): Promise<Employee[]> {
   return (await db.query<Employee>(
-    'SELECT id, name, title, manager_id AS "managerId" FROM employees ORDER BY name,id')).rows;
+    'SELECT e.id, e.name, e.title, e.manager_id AS "managerId", (p.employee_id IS NOT NULL) AS paused FROM employees e LEFT JOIN employee_pauses p ON p.employee_id=e.id ORDER BY e.name,e.id')).rows;
 }
 
 export async function hire(db: Database, profile: Hire): Promise<Employee> {
@@ -28,7 +35,7 @@ export async function hire(db: Database, profile: Hire): Promise<Employee> {
     requireCondition(manager.rowCount, 'Manager not found', 422);
   }
   // Only existing managers are selectable on creation, so a new hire cannot form a cycle.
-  const person = { id: randomUUID(), ...profile };
+  const person = { id: randomUUID(), ...profile, paused: false };
   await db.query('INSERT INTO employees(id,name,title,manager_id) VALUES($1,$2,$3,$4)',
     [person.id, person.name, person.title, person.managerId]);
   return person;
@@ -41,6 +48,7 @@ export async function assignPeople(db: Database, revisionId: string, plan: Plan,
   for (const { roleId, employeeId } of staffing) {
     const person = employees.find(item => item.id === employeeId);
     requireCondition(person, 'Employee not found', 422);
+    requireCondition(!person.paused, 'Resume ' + person.name + ' before assigning new work.', 409);
     requireCondition(plan.roles.some(role => role.id === roleId) && !assigned.has(roleId),
       'Each assignment must reference a distinct role in this plan', 422);
     assigned.add(roleId);
@@ -59,4 +67,35 @@ export async function occupied(db: Database) {
   const result = await db.query<{ id: string | null }>(
     "SELECT input->'employee'->>'id' AS id FROM jobs WHERE status='running' AND mode='implement'");
   return result.rows.flatMap(row => row.id ? [row.id] : []);
+}
+
+export async function manageEmployee(db: Database, id: string, change: StaffAction) {
+  const people = new Map((await directory(db)).map(person => [person.id, person]));
+  const person = people.get(id);
+  requireCondition(person, 'Employee not found', 404);
+  let action: string;
+  if (change.type === 'pause') {
+    if (person.paused === change.paused) return person;
+    if (change.paused) await db.query('INSERT INTO employee_pauses(employee_id) VALUES ($1)', [id]);
+    else await db.query('DELETE FROM employee_pauses WHERE employee_id=$1', [id]);
+    person.paused = change.paused;
+    action = change.paused ? 'Paused new assignments' : 'Resumed assignments';
+  } else {
+    if (person.managerId === change.managerId) return person;
+    const seen = new Set([id]);
+    let next = change.managerId;
+    while (next) {
+      requireCondition(!seen.has(next), 'An employee cannot report to themselves or a member of their own reporting chain.', 422);
+      seen.add(next);
+      const manager = people.get(next);
+      requireCondition(manager, 'Manager not found', 422);
+      next = manager.managerId;
+    }
+    await db.query('UPDATE employees SET manager_id=$2 WHERE id=$1', [id, change.managerId]);
+    person.managerId = change.managerId;
+    action = 'Reports to ' + (change.managerId ? people.get(change.managerId)!.name : 'Owner');
+  }
+  await db.query('INSERT INTO employee_history(id,employee_id,action,recorded_at) VALUES($1,$2,$3,$4)',
+    [randomUUID(), id, action, new Date().toISOString()]);
+  return person;
 }

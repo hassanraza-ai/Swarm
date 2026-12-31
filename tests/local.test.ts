@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
+import { hire, manageEmployee } from '../src/server/employees.js';
 import { createApp } from '../src/server/app.js';
 import { LocalStore, localRunnerId } from '../src/server/local-store.js';
 import { agentModes, type ProjectSetup, type RunnerJob, type TownHallPost } from '../src/shared/protocol.js';
@@ -322,7 +323,8 @@ test('a shared employee cannot claim a second project until the first job releas
   const store = await LocalStore.open(root);
   try {
     const token = await store.setLocalRunner({ ...registration, slots: 3 });
-    const employee = { id: crypto.randomUUID(), name: 'Atlas', title: 'Developer' };
+    const employee = await store.transaction('catalog', db => hire(db, { name: 'Atlas', title: 'Developer', managerId: null }));
+    const pause = (paused: boolean) => store.transaction('catalog', db => manageEmployee(db, employee.id, { type: 'pause', paused }));
     for (const name of ['Website', 'Research']) {
       const project = await store.createProject({ name, repository: 'local', branch: 'main', objective: 'Test capacity',
         constraints: '', runnerIds: [localRunnerId], lead: { runnerId: localRunnerId, adapter: 'reference' },
@@ -332,11 +334,18 @@ test('a shared employee cannot claim a second project until the first job releas
         await db.query("UPDATE jobs SET mode='implement',adapter='reference',input=$1", [{ employee }]);
       });
     }
+    await pause(true);
+    assert.equal(await store.claim(token), null);
+    await pause(false);
     const first = await store.claim(token);
     assert.ok(first);
     assert.equal(first.job.input.employee?.id, employee.id);
     assert.equal(await store.claim(token), null);
+    await pause(true);
+    assert.equal((await store.detail(first.job.project.id)).jobs[0].status, 'running');
     await store.transaction({ project: first.job.project.id }, db => db.query("UPDATE jobs SET status='cancelled'"));
+    assert.equal(await store.claim(token), null);
+    await pause(false);
     const next = await store.claim(token);
     assert.ok(next);
     assert.notEqual(next.job.project.id, first.job.project.id);
@@ -383,6 +392,31 @@ test('pairing requires review and matching proof, tolerates repeated confirmatio
     finally { db.close(); }
     assert.equal((await app.request('/pairings/preview', { code: expired.code })).status, 404);
     assert.equal((await app.request('/runner/pair/confirm', {}, expired.proof)).status, 401);
+  } finally {
+    await app.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('reporting changes reject cycles and preserve a single pause event across restarts', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'swarm-directory-'));
+  let app = await serve(root, join(root, 'runner'));
+  try {
+    const add = (name: string, managerId?: string) => app.call<{ id: string }>('/employees', { name, title: 'Agent', managerId });
+    const a = await add('Director'), b = await add('Lead', a.id), c = await add('Writer', b.id);
+    const path = '/employees/' + a.id;
+    for (const managerId of [a.id, b.id, c.id, crypto.randomUUID()]) {
+      assert.equal((await app.request(path + '/manage', { type: 'report', managerId })).status, 422);
+    }
+    await app.call('/employees/' + b.id + '/manage', { type: 'report', managerId: null });
+    await app.call(path + '/manage', { type: 'report', managerId: c.id });
+    for (let i = 0; i < 2; i++) await app.call(path + '/manage', { type: 'pause', paused: true });
+    await app.close();
+    app = await serve(root, join(root, 'runner'));
+    assert.equal((await app.call<unknown[]>(path + '/history')).length, 2);
+    const person = (await app.call<{ id: string; managerId: string; paused: boolean }[]>('/employees')).find(row => row.id === a.id);
+    assert.equal(person?.managerId, c.id);
+    assert.equal(person?.paused, true);
   } finally {
     await app.close();
     await rm(root, { recursive: true, force: true });

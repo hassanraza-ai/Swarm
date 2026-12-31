@@ -297,9 +297,13 @@ test('two runners plan, recover a lease, verify Git work, and retry pull request
     assert.equal(await ingestReply(db, source), false);
     assert.equal((await view()).discussion.filter(post => post.kind === 'github').length, 2);
     assert.deepEqual((await view()).project.decisions, review.project.decisions);
+    const manage = '/employees/' + hire.id + '/manage';
+    await ok(manage, { type: 'pause', paused: true });
+    assert.equal(await claim(alpha), null);
+    const second = await next(beta, 'implement');
+    await ok(manage, { type: 'pause', paused: false });
     const first = await next(alpha, 'implement');
     assert.ok(first.job.input.discussion?.some(post => post.kind === 'github'));
-    const second = await next(beta, 'implement');
     assert.equal(first.job.input.task?.id, 'first');
     assert.equal(second.job.input.task?.id, 'second');
     assert.equal(await claim(alpha), null);

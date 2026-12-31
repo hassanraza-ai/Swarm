@@ -317,3 +317,10 @@ ul { padding-left: 1.2rem; }
 .review-sheet section { border-top: 1px solid var(--line); }
 .review-sheet > button { width: 100%; min-height: 44px; }
 .project-actions { flex-wrap: wrap; }
+.directory-row { border-top: 1px solid var(--line); min-width: 0; overflow-wrap: anywhere; }
+.directory-row button.hall-person { background: transparent; border: 0; text-align: left; width: 100%; color: inherit; padding: 14px 0; }
+.directory-row button.hall-person:hover { background: #edf4ea; }
+.directory-row .hall-person > small { margin-left: auto; white-space: nowrap; }
+.directory-row .hall-person span small { display: block; }
+.employment { background: #f0f5ed; padding: 14px; border-radius: 10px; margin-bottom: 14px; }
+.employment p { font-size: .86rem; }

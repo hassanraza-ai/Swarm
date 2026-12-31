@@ -47,7 +47,7 @@ const projectSchema = `
 `;
 const jsonFields = new Set(['setup', 'registration', 'question', 'delivery', 'decisions', 'input', 'result', 'plan']);
 const dateFields = new Set(['created_at', 'updated_at', 'completed_at', 'last_seen', 'lease_until', 'expires_at']);
-const boolFields = new Set(['revoked', 'approved']);
+const boolFields = new Set(['revoked', 'approved', 'paused']);
 
 function connect(path: string, readOnly = false) {
   const db = new DatabaseSync(path, { enableForeignKeyConstraints: true, readOnly });

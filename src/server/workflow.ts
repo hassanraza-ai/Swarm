@@ -383,6 +383,8 @@ export async function claim(db: Database, runner: Runner, limit = runner.registr
     SELECT j.* FROM jobs j JOIN projects p ON p.id=j.project_id
     WHERE j.runner_id=$1 AND j.status='queued' AND j.generation=p.generation
       AND p.phase IN ('planning','executing','verifying')
+      AND NOT EXISTS (SELECT 1 FROM employee_pauses ep
+        WHERE CAST(ep.employee_id AS TEXT)=j.input->'employee'->>'id')
       AND (SELECT count(*) FROM jobs WHERE runner_id=$1 AND status='running') < $2
       ${available}
     ORDER BY j.created_at,j.id LIMIT 1
