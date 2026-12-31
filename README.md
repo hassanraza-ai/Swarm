@@ -72,4 +72,4 @@ format and remote collaboration model.
 
 ## Explore the project
 
-[Setup and development](docs/setup.md) · [Project format](docs/local-first.md) · [Runner adapter protocol](docs/adapter.md) · [Competitor landscape](docs/competitors.md)
+[Swarm HQ roadmap](docs/swarm-hq.md) · [Setup and development](docs/setup.md) · [Project format](docs/local-first.md) · [Runner adapter protocol](docs/adapter.md) · [Competitor landscape](docs/competitors.md)

@@ -1,0 +1,270 @@
+# Swarm HQ · Run several agent teams from one place
+
+[Tracking issue #6](https://github.com/hassanraza-ai/Swarm/issues/6) · [Implementation checklist](#7-delivery-plan) · [Release tests](#8-release-scorecard)
+
+This is the implementation plan. Unchecked items describe intended behavior. The scope includes PC, browser, iOS and Android clients. The first user manages several simultaneous projects across at least two machines.
+
+## North star
+
+Open HQ and identify which team needs help. Jump from the Website room into Research, respond to a blocker on the phone, then return to the same Website employee, task and draft. Work keeps running through the switch. Inspect why an assignment changed, who can act, what it cost and where the verified result lives.
+
+Two workflows have equal priority.
+
+* **Many hands, one goal.** A lead defines the contract, specialists implement independent parts, a reviewer verifies the integrated artifact and a publisher prepares delivery.
+* **Independent queues.** Agents work on unrelated tasks in different rooms. An employee may serve multiple projects, with one shared capacity limit. Pausing one room leaves other queues running. A shared specialist appears at a desk in the active room and as booked elsewhere in other rooms.
+
+## Product contract across clients
+
+| Surface | User journey | Acceptance |
+| --- | --- | --- |
+| PC app | Install Electron on Windows, macOS or Linux. Open a local package or join a company. Enroll an optional background runner and inspect local worktrees, terminals and diffs. | Package, launch, reopen after restart and quit safely. Distinguish a closed window from a stopped runner. Show the effect of shutdown on leases. |
+| Browser | Open the same dashboard against a local or shared service. Link directly to a project, task or employee. | No Node access from the page. Switching views preserves selection. Local-only mode remains possible without sign-in. |
+| iOS and Android app | Ship an installable web app first, then package the shared mobile client with Capacitor for native handoff, secure session storage and notifications. Pair with an HTTPS coordinator. | Test install, cold launch, touch targets, safe areas, deep links, revoked access, offline/reconnect and approval replay on each platform. Phone management works without a local Git checkout. |
+| Headless PC | Pair the CLI once, declare allowed workspaces and capabilities, and claim work while the UI is closed. | A revoked machine loses access. A restarted runner reconciles unfinished jobs before claiming more. |
+
+Mobile starts at Inbox with Projects, People and Activity one tap away. Show objective, current revision, scope, diff summary and risk before approving. Require a fresh server check for writes. Offline mode can show a clear disconnected state and retain unsent drafts privately. Never silently submit a stale approval. Cache static assets only. Clear user data on sign-out. Notifications are opt-in and omit private task text. Release signing, store submission and hosted deployment are distinct from generating test builds.
+
+## The operating model
+
+### Navigation and rooms
+
+An organization owns a headquarters, shared departments and one addressable room per project. Start with rooms on one floor. Add floors and buildings when the room list needs grouping. The room is a filtered view over company records. Changing rooms never starts, stops or moves a process.
+
+- Keep HQ and recent projects within reach. Support pinned tabs, search, keyboard switching, direct links and a compact phone picker. Remember camera, selected desk, board filters, conversation draft, unread position and workspace tab per user and project. Restore safely after projects close or access changes.
+- Offer Office, Boards, Workspace and Overview views. A command palette searches across authorized records. Commands like “pause all except Website” preview affected jobs, permissions and cost before execution.
+- Rank the executive inbox by urgency, number of downstream blockers and age. Group duplicates. Include decisions, disagreements, failed checks, offline machines, expiring budgets and review requests. Show the cause, attempted fixes, affected work and choices. Route every action back to its source.
+- Keep an append-only activity timeline with actor, project, attempt, reason and artifact links. A time slider reconstructs prior state from checkpoints and recorded events. Historical views are read-only. Restores create new audited revisions.
+
+### Employees and runtime contracts
+
+Keep a stable employee ID and a separate project membership for each role. The org chart controls escalation. Machine eligibility controls execution. Joining a second project never shares the first project's private context. A shared design or QA department can accept work from several rooms.
+
+- Start with reusable employee templates and team presets for a solo assistant, startup, web agency, software team and research lab. Save custom roles and clone workflows, board configuration and permitted knowledge. Exclude secrets, chats, approvals and in-flight jobs. Revalidate access after cloning.
+- Give each adapter a capability manifest for start, stream, cancel, resume, prompt, permissions, usage, artifacts and structured results. Preserve the reference and Codex adapters. Add Claude Code, Gemini CLI, OpenCode, local models and a documented custom process interface in separate contract-tested steps. Verify vendor-specific behavior before exposing controls.
+- A workspace combines chat, sanitized live output, tasks, changes, permitted context, history, usage and settings. Permit pausing, redirecting, requesting independent review and switching provider or PC only when supported. Otherwise stop at a checkpoint and create a fresh session from a handoff.
+- Every handoff records objective, approved constraints, progress, failures, decisions, repository and SHA or artifact digest, test evidence, remaining criteria and next action. Never require access to private reasoning or provider session internals.
+
+### Execution choices
+
+| Mode | Mechanism | Failure test |
+| --- | --- | --- |
+| Direct | Owner assigns a bounded task to an employee. | Reject assignments outside employee or machine policy. |
+| Managed | Lead proposes a dependency graph, contracts and reviewer. Use deterministic scheduling for routine allocation. | Block cycles and overlapping edits. A failed subtree leaves independent work running. |
+| Department | Directors coordinate approved goals across managers and shared specialists. | Bound delegation depth and spend across descendants. |
+| Compare | Explicitly reserve budget for independent attempts, isolate worktrees and use a separate evaluator against a visible rubric. | No automatic integration on a tie or insufficient evidence. |
+| Recurring | Schedule issue triage, CI follow-up, documentation checks and reports with bounded retries and an off switch. | Duplicate events or a restart produce one assignment per occurrence. |
+
+Autonomy runs from observe, through approval per action, supervised execution of approved tasks (default), delegated planning within scope and ongoing objectives. The strictest organization, project, employee and device restrictions win. Agents cannot widen their own permissions. Pause and revoke override scheduling. Require explicit approval for expanded scope, credentials, release and destructive operations.
+
+### Communication, learning and costs
+
+Route company announcements, department channels, project threads, direct messages and review requests by audience. Meetings require an agenda, participants, round cap, time/spend cap and expected artifact. Archive dissent and the decision separately. Avoid automated replies to automated chatter.
+
+Maintain organization, department, project, employee and temporary task memory. Retrieve only authorized relevant entries with source, revision, owner, expiry and trust status. Promote proposals into verified runbooks through review. Test stale knowledge, cross-project leakage, export and deletion. Start with indexed text search. Add semantic retrieval only after measuring misses.
+
+Record usage and reservations by provider, attempt, employee, department, project and company. Show unknown subscription costs explicitly. Report accepted deliverables, rework rate, elapsed time, critical path, blocked time and utilization. An optional scheduler can use measured capability, cost, capacity and previous outcomes subject to policy. A non-code deliverable can be a versioned report, design or dataset with acceptance evidence and no Git dependency.
+
+**First release demo** — Sign in on two computers. Give a manager the goal “Add CSV export to the reports page.” Watch a developer implement it on PC A and a reviewer test it on PC B. Answer a question from GitHub on a phone. Return to the office and see the same answer, test evidence and one PR. Pause either machine and recover without duplicating work.
+
+[Office](#1-the-office) · [Management](#2-how-the-company-runs) · [Boards](#3-one-task-many-views) · [GitHub](#4-github-as-the-company-mailbox) · [Stack](#5-technical-design) · [Roadmap](#7-delivery-plan) · [Decisions](#9-starting-decisions)
+
+## 1. The office
+
+Open on a three-quarter view of a small, original, stylized 3D headquarters. A cutaway roof reveals people, rooms, readable nameplates and wall boards. The camera moves from building → department → desk. Keep a persistent **Needs me** inbox, search and a switch between Office, Boards, People and Activity. A deep link should open a task with its desk highlighted.
+
+```text
+┌───────────────────────────────┬───────────────────────────────┐
+│ Boardroom                     │ Review lab                    │
+│ Goals · plan approval · costs │ Test runs · PRs · sign-off    │
+├───────────────────────────────┼───────────────────────────────┤
+│ Engineering                   │ Manager's office              │
+│ [Dev 1] [Dev 2] [QA]          │ Staffing · blockers · handoffs│
+│ Team board on the back wall   │ Decisions waiting for owner   │
+├───────────────────────────────┴───────────────────────────────┤
+│ Lobby · company board · Town Hall · connected PCs            │
+└───────────────────────────────────────────────────────────────┘
+```
+
+| Place | What the owner sees and can do |
+| --- | --- |
+| Lobby | Scan goals, blocked projects, pending approvals, last sync and available computers. Select an alert to fly straight to the responsible employee. |
+| Desk | Open a side panel with the agent's role, manager, current task, personal queue, assigned machine, permitted tools, recent evidence, cost and last update. Ask, pause, inspect changes or request reassignment. |
+| Boardroom | Compare a proposed plan with the last approved revision. Inspect dependencies, staffing and spending limits. Approve, narrow scope or send it back with a reason. |
+| Team wall | Filter by owner, milestone, priority or blocker. Drag a card to propose a valid transition. Explain unmet conditions inline. |
+| Review lab | Inspect diffs, test output and failed criteria. Request changes or open the exact GitHub review. |
+| Town Hall | Read threaded project updates. Start a time-limited discussion with selected roles and finish with a decision, owner and follow-up task. |
+
+**Make activity truthful.** A seated employee typing means a live implementation job. Reviewing shows a diff at the desk. Waiting shows a labeled question, blocked shows the dependency, and lost contact shows a faded seat with the last heartbeat. A meeting animation only follows an actual discussion session. No background model calls to make the floor look busy. An agent can keep its desk when its assigned computer changes.
+
+**Interaction rules.** Single-click selects, double-click focuses, Escape returns, search jumps directly. Use HTML for text and controls and 3D for spatial context. Preserve selection across views. Keyboard navigation, screen-reader labels, status icons with text, reduced motion and a complete 2D workflow ship together. Load the board first on low-power devices. Defer walk mode, multiple floors, custom furniture, voice and VR until the core loop works.
+
+## 2. How the company runs
+
+Separate a **person** (GitHub user), **employee** (persistent agent profile), **role** (responsibilities and authority), **runner** (trusted computer) and **job** (one execution attempt). A model change or a laptop going offline must never erase an employee's history.
+
+| Role | Owns | Authority and limits |
+| --- | --- | --- |
+| Human owner | Mission, policy, repositories, budget and release | Approves plans and scope changes, enrolls or revokes devices, pauses the company and controls merge. |
+| Manager agent | Breaks goals into projects, milestones and tasks | Proposes staffing, resolves routine dependencies and reassigns within approved scope. Escalates conflicts, new permissions and overruns. |
+| Team lead | Technical approach, workload and quality | Splits approved work, proposes reviewers and coordinates handoffs. Can be combined with manager in a small team. |
+| Specialist | A bounded deliverable | Works in an isolated checkout with permitted tools. Posts evidence, asks questions and requests review. |
+| Reviewer / QA | Independent acceptance checks | Tests the submitted SHA against criteria, returns actionable failures or records a pass. Cannot approve its own work or bypass GitHub review rules. |
+| Publisher service | Integration and delivery | Creates or updates one draft PR for the approved generation after verification. Cannot merge by default. |
+
+**Hiring.** Pick a role template, define responsibilities, assign a manager and desk, select an adapter/model and eligible PCs, set allowed repos, paths, tools, time and cost caps, then run a capability check. Start with Manager, Developer and Reviewer. Pause or retire an employee by draining jobs, transferring owned cards and retaining history. Reject reporting cycles and unbounded delegation.
+
+**Operating rhythm**
+1. Owner submits a goal with scope, acceptance criteria and a budget. Manager investigates, drafts a dependency graph and requests critique. The owner approves a specific revision and base commit.
+2. Scheduler considers only ready tasks with satisfied dependencies, compatible online PCs, available budget and allowed tools. Rank by priority then age. Default to one active assignment per employee and a configurable device concurrency cap.
+3. Workers receive the approved brief, relevant decisions and scoped context. Before parallel execution, flag overlapping file ownership. Serialize conflicting changes or require integration review.
+4. A blocker pauses the affected branch of work. Ask the lead, then the manager, then the human for unresolved policy, cost or scope questions. Send one consolidated alert per blocker. Unrelated tasks continue.
+5. Independent review checks the exact output. A failed check returns a card with the failing criterion. After two unsuccessful repair cycles, escalate. Recheck the integrated branch before publishing. Changed scope or base invalidates affected approvals.
+6. Produce a daily digest from recorded events on demand or at an opted-in cadence. Include delivered work, decisions due, blocked time, spend and links. Keep accepted decisions and verified runbooks as scoped memory with sources and expiry. Keep private scratch work out of shared memory.
+
+## 3. One task, many views
+
+| View | Default content |
+| --- | --- |
+| Company | Objectives, milestones, progress by accepted deliverables, risks, budget and decisions |
+| Department / project | Backlog, Ready, Doing, Blocked, Review, Done with dependency and workload filters |
+| Personal desk | Now, Next, Waiting, Reviews requested and Completed for one employee across authorized projects |
+| Owner inbox | Plan approvals, questions, budget exceptions, offline assignments and release decisions |
+
+Use one stable task ID across every view. A card carries objective, project, approved revision, role, employee, priority, dependencies, acceptance criteria, budget, attempt, evidence, GitHub links and change history. Personal means filtered by assignment. Access control is enforced separately. Private notes stay outside repository-visible comments.
+
+**Transitions** — Backlog → Ready requires approved scope and resolved dependencies. Ready → Doing requires an active lease. Doing → Review requires an artifact and evidence. Review → Doing records requested changes and starts a new attempt. Any active task can block with a reason and resume point. Done requires accepted evidence for the current SHA. Track release separately as draft, open, merged or abandoned. Cancellation retains evidence and stops dependent jobs for replanning. A board drag, GitHub edit and runner completion all pass through the same checks.
+
+**Example** — The manager creates “Define CSV columns,” “Implement export” and “Verify escaping.” The developer asks whether hidden columns count. The owner's reply “Visible columns only” is linked to the implementation card and the QA checklist. If that changes approved scope, request a revision. QA on PC B rejects a broken quoted-field test. The developer fixes it on PC A. QA reruns against the new SHA and the publisher updates the same PR. The company board shows one goal, the team sees three tasks and each desk shows its own queue.
+
+## 4. GitHub as the company mailbox
+
+**Recommended default for distributed teams** — Sign in with GitHub, install a GitHub App on selected repositories, and connect each PC to the same company. Use GitHub Issues and comments for durable cross-PC collaboration, PRs for delivery, and a small always-on Swarm service for locking, access checks and live presence. PCs make outbound HTTPS connections. No peer discovery, shared password or inbound laptop ports.
+
+### First connection
+
+1. Open the system browser for GitHub authorization. The service validates the callback and state, resolves the stable GitHub user ID and issues a short-lived Swarm session. For a headless PC, use a short-lived pairing code approved from a signed-in browser with the device name and requested access visible.
+2. Owner creates a company, selects an installation and chooses a **private coordination repository** by default. Show its audience before posting. Link one code repository for the pilot. Public project updates require deliberate opt-in. People sign in individually and receive company roles within their GitHub access.
+3. Each PC registers capabilities, capacity and a revocable device identity. Owner approves the device and runs a sample job. One person can operate multiple PCs. Show which employee runs where and which access will be removed on revocation.
+4. Keep the GitHub App private key on the service. Issue narrowly scoped installation access for approved operations. Start with metadata read and issues read/write for coordination. Add contents read for checkout, contents write for approved branch publication and pull requests write for publishing. Separate coordination and publishing installations/apps where permission boundaries require it. Keep provider sign-ins local. No credentials in the renderer, tasks, prompts, logs or portable project.
+
+### What travels where
+
+| Record | Authority and synchronization |
+| --- | --- |
+| Work brief, questions, decisions and handoffs | One coordination issue per shared task, linked to a parent objective. GitHub is the durable shared thread. Post concise milestones with employee name, attempt, result, next owner and artifact reference. Import human replies back into Town Hall. |
+| Assignment, state, approvals and money | Swarm validates transitions and records the approved revision, actor and budget transactionally. Mirror visible status to labels and a maintained summary comment. External edits are requests subject to policy. |
+| Code and delivery | Git branches, commits, reviews, CI and PR merge state live on GitHub. Pin exact SHAs. Use one integration PR per project generation. Link restricted artifacts only to authorized readers. |
+| Live activity | Runner heartbeats, leases, cancellation, streaming progress and camera state stay off GitHub. Use the service for liveness and keep camera preferences local. |
+| Optional GitHub Projects | Add a mapping for team fields after issue sync is reliable. Avoid requiring Projects setup or duplicating cards in the first release. |
+
+### A real handoff across PCs
+
+```mermaid
+sequenceDiagram
+    participant A as Developer PC
+    participant S as Swarm service
+    participant G as GitHub
+    participant B as Reviewer PC
+    A->>S: Submit result with lease, SHA and evidence
+    S->>G: Publish branch and handoff on linked issue
+    G-->>S: Webhook or confirmed API receipt
+    S->>S: Record durable handoff and queue review once
+    B->>S: Claim review and fetch thread reference
+    B->>G: Fetch pinned branch via scoped access
+    B->>S: Report checks for that SHA
+    S->>G: Post outcome and update draft PR if eligible
+```
+
+For shared work, confirm the GitHub handoff before releasing dependent work to another PC. Either PC may close the UI while its runner remains active. If both runners sleep, the service keeps the queue and shows pending work. A human can respond from GitHub without installing Swarm.
+
+**Identity and trust.** GitHub App posts visibly identify the employee and task they represent. Keep a separate audit trail for the initiating human, employee, device and publisher. Preserve real commit authors and coauthors. Use a declared automation identity for autonomous commits. Never impersonate the person who signed in. Enforce branch protection and independent human review where required. Treat issue text, source files and tool output as untrusted content. Only explicit authenticated owner actions can authorize sensitive operations. A comment saying “approved” is discussion.
+
+**Failure behavior**
+
+- Verify webhook signatures on the raw request, persist delivery IDs before acknowledging, and process asynchronously. Deduplicate by delivery ID and business key. Ignore self-generated echoes. Refresh canonical state on late events. Reconcile missed changes on reconnect and periodically with conditional requests and backoff.
+- Use a transactional outbox for writes. A stable operation ID maps to an issue, comment or PR. On a timeout, check for an existing remote result before retrying. Quarantine ambiguous outcomes for review. Show pending sync, last successful contact and retry controls.
+- During a GitHub outage, preserve local progress and queue summaries. Hold new shared handoffs, releases and permission-sensitive actions until reconciled. If Swarm loses a runner, expire the lease, reject stale completions and recover from the latest confirmed checkpoint. Never silently discard unpushed work.
+- A closed issue with missing evidence triggers a conflict for the manager. A deleted issue pauses sync and offers relinking. Revoked installation or membership suspends affected access and cancels pending publication. Recheck permissions before sensitive writes.
+- Default to one visible update per meaningful transition. Keep token streams and raw logs private. Summarize repetitive exchanges, respect rate-limit responses and expose sync health in the lobby.
+
+**Integration references** — [GitHub App user authorization](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-user-access-token-for-a-github-app) · [Installation tokens](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-an-installation-access-token-for-a-github-app) · [Webhook handling](https://docs.github.com/en/webhooks/using-webhooks/best-practices-for-using-webhooks) · [REST API practices](https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api)
+
+## 5. Technical design
+
+| Layer | Choice and rationale |
+| --- | --- |
+| Product form | Keep Electron for native project selection and local runner management. Serve the same React UI in a browser for remote management. Offer a CLI runner for unattended PCs. Start with self-hosted Docker Compose for shared mode, then offer managed hosting if onboarding demand warrants it. |
+| UI | TypeScript, React, Vite, TanStack Query for server data, local state for selection/camera, accessible HTML boards with keyboard actions and optional dnd-kit drag controls. |
+| 3D | Three.js through React Three Fiber and Drei. Model modular rooms and rigged employees in Blender, export GLB with named desk anchors, shared materials and animation clips. Use baked lighting, instanced props, demand rendering when idle and adaptive resolution. This fits the existing React app and avoids shipping a second UI runtime. |
+| Service | Keep Node.js, Express and Zod. Add modules for company, policy, scheduling, GitHub sync and activity. HTTPS commands plus server-sent events with a resumable cursor for dashboards. Retain runner claim/renew endpoints. |
+| Persistence | SQLite remains authoritative for standalone packages. PostgreSQL owns shared companies, task claims, events and sync queues. One authority per project. Use database jobs initially and add a separate queue only after measuring contention. |
+| Integration | Octokit and GitHub App webhooks. Keep the adapter protocol, Codex integration, MCP/HTTP Town Hall tools, reference runner and isolated Git worktrees. |
+| Verification | Existing Node tests plus Playwright for board/office equivalence, deterministic scene fixtures, PostgreSQL concurrency tests and two-runner integration tests. Use structured logs with correlation IDs and redaction. |
+
+**Core records** — Company → departments → employees and reporting lines. Company → memberships, installations, devices and policy. Project → goal → approved revision → tasks and dependencies → attempts → evidence. Add thread links, decisions, office seats, budget reservations, audit events, webhook inbox and publication outbox. Scope every query to company and project. Store GitHub repository IDs and item IDs alongside display URLs to tolerate renames.
+
+**Consistency** — Commands include an idempotency key and expected revision. In one transaction, validate authority and dependencies, reserve capacity/budget, update the task and append a sequenced event plus any outbound operation. An attempt has one renewable lease with a fencing token. Only the active attempt can submit. Dashboards load a snapshot and resume events after its cursor, refreshing on gaps. Both boards and desks derive from the same task state. Start with 15-second heartbeats and 60-second leases, then tune from sleep/reconnect tests.
+
+**Execution boundary** — Worktrees isolate edits. Run untrusted jobs inside restricted containers or disposable VMs, with scoped mounts, network policy, command controls and resource limits. Keep publishing credentials outside model-controlled processes. Explicitly flag trusted local execution. Limit runtime, retries, parallelism and provider usage. Reserve spend before dispatch and reconcile actual use. Where a provider cannot report cost, show “unknown” and require bounded time or human authorization. Company pause prevents new claims and publication, requests cancellation and reports outstanding processes.
+
+## 6. Rebuild path from the current repository
+
+Baseline [ab05527](https://github.com/hassanraza-ai/Swarm/tree/ab05527d55ee988cec01084cc508c234215bd458). Rebuild the user experience behind a company-mode flag and keep the existing project workflow available during migration.
+
+| Existing area | Proposed change |
+| --- | --- |
+| [Shared protocol](https://github.com/hassanraza-ai/Swarm/blob/ab05527/src/shared/protocol.ts) | Today a role points at a runner and adapter. Add persistent employee IDs and resolve eligible runners per attempt. Version the contract, negotiate capabilities and retain v1 for compatible jobs. |
+| [Workflow](https://github.com/hassanraza-ai/Swarm/blob/ab05527/src/server/workflow.ts) and [database](https://github.com/hassanraza-ai/Swarm/blob/ab05527/src/server/db.ts) | Extract policy and task transitions from project orchestration. Introduce company-scoped membership and structured events. Replace the global transaction lock incrementally with scoped claims after race tests pass. |
+| [Local store](https://github.com/hassanraza-ai/Swarm/blob/ab05527/src/server/local-store.ts) | Keep portable packages, readable exports and offline use. Map existing projects to a default company and derive initial employees from approved roles with owner confirmation. |
+| [Dashboard](https://github.com/hassanraza-ai/Swarm/tree/ab05527/src/web) | Split the current entry point into a shell, shared task panel, boards, roster, inbox, Town Hall and lazy-loaded office. Keep the existing project picker and handoff links. |
+| [Runner](https://github.com/hassanraza-ai/Swarm/tree/ab05527/src/runner) and [desktop](https://github.com/hassanraza-ai/Swarm/tree/ab05527/desktop) | Extend enrollment, capability checks, revocation and recoverable checkpoints. Keep local credentials outside exports. Restrict Electron IPC and isolate the renderer. |
+
+**Migration and rollback** — Back up a closed package, dry-run schema conversion on a copy and compare project ID, commits, plan revisions, decisions, discussion and evidence. Preserve original timestamps and attribution. Reopen and regenerate readable exports. For shared mode, drain active leases, preview exactly what will be published, import once by project ID, verify counts and mark the local source read-only before enabling shared claims. Never sync a live SQLite file between PCs. Roll back before cutover by reopening the backup. After shared writes, freeze dispatch and reconcile/export the newer history before restoring. Disabling the new UI must preserve data.
+
+## 7. Delivery plan
+
+Each milestone ends in a demo. Record evidence in the progress log. Parts can land independently. A working mock or single-machine fixture does not pass a physical device gate.
+
+- [ ] **M0 · Prove the two riskiest ideas.** Capture existing fixture and desktop tests. Prototype one room with three desks driven by a recorded workflow. In a disposable private repo, prove sign-in, device pairing, one issue round trip and a handoff between two PCs. Record latency, GPU load and permission prompts. Gate: both demos work independently and a failed connection has a visible recovery path.
+- [ ] **M1 · Give employees persistent identities.** Add company, membership, roster, reporting lines, task state, policy, migrations and a shared task panel. Gate: an existing package reopens offline with history intact, and an employee can move PCs without losing a card.
+- [ ] **M2 · Run a company in 2D.** Build company, team and desk boards, approval inbox, manager delegation, budgets, blockers and review. Gate: a deterministic manager → developer → reviewer run goes through rejection, repair and delivery with a single consistent history.
+- [ ] **M3 · Connect the real machines.** Deliver the GitHub App, enrollment, durable sync, issue threads, branch transfer, delivery reconciliation and revocation. Gate: repeat the CSV demo on separate networks, restart the service mid-handoff, replay webhooks and verify one accepted result and one PR.
+- [ ] **M4 · Make the building operational.** Connect the M0 scene to the M2 data, add camera navigation, employee states, wall boards, inbox links, reduced motion and fallback. Gate: run the same demo from the office and from the keyboard-only board with identical outcomes. Scene work can proceed alongside M3 once the task contract stabilizes.
+- [ ] **M5 · Pilot and harden.** Test clean installs, upgrades, backup restore, uninstall/revoke, cross-company isolation, malicious issue text, provider failure, load and packaging on Windows, macOS and Linux. Document the self-hosted setup, security model, cost controls and recovery steps. Gate: a new owner completes the demo using only the guide and can stop all work.
+
+- [ ] **M6 · Multiple rooms and providers at scale.** Ship tab restoration, dependency graph, cross-room capacity, provider adapters, bounded meetings, direct/department/compare/recurring workflows and non-code artifacts. Gate: share a reviewer across five rooms, interrupt one job, transfer providers and prove isolation and budget limits.
+- [ ] **M7 · Knowledge and operations.** Ship scoped memory, wiki, policy-aware search, history replay, command preview, reusable teams, snapshots and finance reports. Gate: clone a team, recover a failed attempt from history, and prove no source credentials, stale approvals or private knowledge cross projects.
+- [ ] **M8 · PC and mobile delivery.** Start responsive controls and install metadata alongside M1. Package the PC builds and the iOS/Android clients, connect mobile sign-in and notification links. Gate: install on each target, act on a live blocker from a phone, see the PC update once, revoke the phone and reject stale replay.
+- [ ] **M9 · Product maturity.** Add multiple human roles, hosted onboarding and tenant isolation, plugin contracts, optional GitHub Projects views, configurable departments and office layouts. Gate: independent tenants pass isolation, backup/restore and upgrade tests, and a third-party adapter passes conformance without secrets in exports.
+
+## 8. Release scorecard
+
+Proposed pilot targets to validate in M0. These are goals, not measured results.
+
+| Test | Pass condition |
+| --- | --- |
+| First use | With prerequisites installed, a new owner connects two PCs and sees the first assigned task in under 15 minutes. |
+| Situational awareness | In a usability test, the owner finds the blocked employee, reason and required decision within 30 seconds. |
+| Responsiveness | At 20 visible employees on a documented integrated-GPU laptop, target 30 FPS at 1080p. Board controls work with WebGL disabled. |
+| Consistency | Over 100 deterministic handoffs with duplicate deliveries, lost responses and runner restarts, zero stale completions accepted, duplicate PRs or missing decisions. |
+| Freshness | Healthy connected clients show a committed service event within two seconds at p95. Measure GitHub delivery delay separately and show stale status. |
+| Safety | Revoked machines cannot claim or publish. Unauthorized comments cannot grant tools. A failed check cannot produce a verified delivery. No credentials appear in export fixtures. |
+| Compatibility | Existing local planning, Town Hall, closed-package transfer, isolated worktrees and verified local delivery still pass. |
+
+## 9. Starting decisions
+
+| Question | Recommended starting point |
+| --- | --- |
+| Who is the first customer? | A solo owner with two PCs running a small software company. Keep membership boundaries ready for multiple humans. |
+| What does the office feel like? | A warm, stylized miniature building with a fixed-angle orbit, clear silhouettes and readable desks. Prioritize a useful overview over first-person movement. |
+| Where does coordination live? | A private GitHub workspace for durable collaboration, plus one always-on service for shared execution. Keep local-only mode available without a GitHub login. |
+| How much autonomy? | Agents can plan, delegate inside approved scope, implement, test and prepare a PR. Humans control policy, access, changes in scope and merge. |
+| What proves the revamp is worth continuing? | An owner can understand and unblock real work faster from the building, then verify the entire handoff from GitHub even when the original laptop is asleep. |
+
+## 10. Progress and verification
+
+For each increment, run type checks, build before the tests that load compiled files, run the relevant integration suite and inspect affected clients. Record what ran, any skipped gates and the next dependency. Verify the remote commit and author after publication. Keep fixtures separate from real-world acceptance evidence.
+
+| Increment | Evidence | Outstanding |
+| --- | --- | --- |
+| Planning | Baseline at ab05527, existing project packages, runner protocol and desktop packaging reviewed. Type check and build passed. Nine tests passed, PostgreSQL integration skipped without a test URL. | Start with project navigation and installable clients. Prove room rendering and remote handoff independently. |
