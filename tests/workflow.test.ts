@@ -365,6 +365,10 @@ test('two runners plan, recover a lease, verify Git work, and retry pull request
     await git(['push', '--force-with-lease=refs/heads/main:' +
       await git(['--git-dir=' + remote, 'rev-parse', 'refs/heads/main']), remote, 'main']);
 
+    const pinned = structuredClone(delivery.job);
+    pinned.input.reviewedBase = initial;
+    await assert.rejects(perform(pinned, alpha.config, { signal: AbortSignal.timeout(10_000),
+      progress: () => {}, confirmLease: async () => {} }), /Reviewed base changed/);
     const fault = await complete(alpha, delivery);
     assert.ok(!fault.ok && fault.error.includes('Simulated lost GitHub response'), JSON.stringify(fault));
     assert.equal((await view()).project.phase, 'blocked');
@@ -381,6 +385,46 @@ test('two runners plan, recover a lease, verify Git work, and retry pull request
     const integrationRef = 'refs/heads/swarm/' + id + '/1/integration';
     assert.match(await git(['--git-dir=' + remote, 'show', integrationRef + ':swarm-demo/handoff.txt']), /first, second/);
     assert.equal(await git(['--git-dir=' + remote, 'rev-parse', 'refs/heads/main']), advanced);
+    // A new run uses a separate review employee on beta. Repeated defects must stop at the owner.
+    await ok(path + '/revise', { feedback: 'Recheck the deliverable with independent review.' });
+    await run(alpha, 'inspect');
+    await run(alpha, 'delegate');
+    await run(beta, 'investigate');
+    await run(alpha, 'investigate');
+    await run(beta, 'investigate');
+    await run(alpha, 'draft');
+    await run(beta, 'critique');
+    await run(alpha, 'revise');
+    const revisionId = (await view()).revisions[0].id;
+    const mira = await ok<{ id: string }>('/employees', { name: 'Mira', title: 'Reviewer' });
+    const reviewer = { runnerId: beta.id, adapter: 'reference', employeeId: mira.id };
+    assert.equal((await request(path + '/approve', { revisionId, review: { ...reviewer, runnerId: isolated.id } })).status, 422);
+    await ok(path + '/approve', { revisionId, review: reviewer, people: [{ roleId: 'writer-a', employeeId: hire.id }] });
+    const independent = await next(beta, 'implement');
+    assert.ok((await complete(beta, independent)).ok);
+    await run(beta, 'review');
+    for (let round = 1; round <= 3; round++) {
+      const broken = await next(alpha, 'implement');
+      assert.equal(broken.job.input.task?.id, 'first');
+      assert.equal(broken.job.attempt, round);
+      broken.job.input.task!.title = 'Wrong title ' + round;
+      assert.ok((await complete(alpha, broken)).ok);
+      assert.equal(await claim(alpha), null);
+      assert.equal((await board()).find(item => item.key === revisionId + '/first')?.employeeId, mira.id);
+      const inspect = await next(beta, 'review');
+      assert.equal(inspect.job.input.employee?.id, mira.id);
+      assert.ok((await complete(beta, inspect)).ok);
+      if (round === 3) {
+        const escalated = await view();
+        assert.equal(escalated.project.phase, 'blocked');
+        assert.match(escalated.jobs.find(item => item.id === inspect.job.id)?.error ?? '', /Two repairs exhausted/);
+        assert.equal((await request(path + '/retry', { jobId: inspect.job.id })).status, 409);
+        assert.equal((await board()).find(item => item.key === revisionId + '/handoff')?.state, 'held');
+        assert.equal(await claim(alpha), null);
+        assert.equal(await claim(beta), null);
+        assert.equal(escalated.jobs.filter(item => item.mode === 'deliver').length, 1);
+      }
+    }
     await ok('/runners/' + beta.id + '/revoke', {});
     assert.equal((await request('/runner/claim', {}, beta.token)).status, 401);
   } finally {

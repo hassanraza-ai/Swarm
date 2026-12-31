@@ -11,7 +11,8 @@ const operations = {
   draft: 'Act as the project lead. Synthesize evidence and owner decisions into an implementable draft. If scope or requirements need an owner decision, return a question and a null plan.',
   critique: 'Independently challenge the proposed plan against the repository and findings. Check task boundaries, sequencing, verification, and missing acceptance criteria. Report concrete corrections.',
   revise: 'Act as the project lead. Address the independent critique and owner decisions. Return the final plan or a material owner question with a null plan.',
-  implement: 'Implement only the assigned task. Predecessor changes are already present. Run applicable checks and report actual results. Leave the changes in the working tree for Swarm to commit. Keep unrelated changes out.',
+  review: 'Review the exact submitted commit in this clean checkout. Inspect its diff against its parent. Return one verdict per acceptance criterion in the original order, with specific evidence or a repair request. Fail any criterion you cannot verify. Do not modify files or approve based on worker claims.',
+  implement: 'If input.repair is present, the rejected changes are already staged. Address the failed criteria within scope and preserve correct work. Implement only the assigned task. Predecessor changes are already present. Run applicable checks and report actual results. Leave the changes in the working tree for Swarm to commit. Keep unrelated changes out.',
 };
 let input = '';
 for await (const chunk of process.stdin.setEncoding('utf8')) input += chunk;

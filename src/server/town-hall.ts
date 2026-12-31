@@ -33,9 +33,9 @@ export const ownerActor: Actor = { kind: 'owner', author: 'Owner', role: 'Projec
 export function assignmentActor(job: Assignment): Actor {
   const plan = job.input.plan;
   const task = plan?.tasks.find(item => item.id === job.task_id);
-  const implementation = plan?.roles.find(role => role.id === task?.role);
+  const implementation = job.mode === 'review' ? undefined : plan?.roles.find(role => role.id === task?.role);
   const role = implementation?.title ?? {
-    delegate: 'Project lead', draft: 'Project lead', revise: 'Project lead', critique: 'Reviewer',
+    delegate: 'Project lead', draft: 'Project lead', revise: 'Project lead', critique: 'Reviewer', review: 'Task reviewer',
     deliver: 'Publisher', inspect: 'Repository scout', investigate: job.label, implement: 'Implementer',
   }[job.mode];
   return { kind: 'agent', author: job.input.employee?.name ?? (job.adapter === 'codex' ? 'Codex' : job.adapter ?? 'Swarm runner'), role, jobId: job.id };
@@ -88,22 +88,27 @@ export async function savePost(db: Database, projectId: string, generation: numb
   return id;
 }
 
-const publishedModes = ['investigate', 'critique', 'implement', 'revise'] as const;
+const publishedModes = ['investigate', 'critique', 'implement', 'revise', 'review'] as const;
 export async function publishResult(db: Database, job: Assignment, result: unknown, completedAt?: Date) {
   let text: string | undefined;
   if (job.mode === 'investigate' || job.mode === 'critique') {
     const report = completionSchemas[job.mode].safeParse(result);
     if (report.success) text = [report.data.summary, ...report.data.findings.slice(0, 4).map(finding => '• ' + finding)].join('\n');
+  } else if (job.mode === 'review') {
+    const report = completionSchemas.review.safeParse(result);
+    if (report.success) text = job.label + ' · ' + report.data.sha.slice(0, 12) + '\n' +
+      report.data.criteria.map((item, i) => (i + 1) + (item.passed ? ' passed · ' : ' failed · ') + item.evidence).join('\n');
   } else if (job.mode === 'implement') {
     const report = completionSchemas.implement.safeParse(result);
-    if (report.success) text = job.label + '\n' + report.data.summary +
+    if (report.success) text = job.label + ' · ' + report.data.sha.slice(0, 12) + '\n' + report.data.summary +
       (report.data.checks.length ? '\nChecks reported: ' + report.data.checks.join(', ') : '');
   } else if (job.mode === 'revise') {
     const report = completionSchemas.revise.safeParse(result);
     if (report.success) text = report.data.plan?.summary;
   }
   if (!text) return;
-  await savePost(db, job.project_id, job.generation, assignmentActor(job), { text: text.slice(0, 4_000) }, job.id, completedAt);
+  await savePost(db, job.project_id, job.generation, assignmentActor(job), { text: text.slice(0, 4_000) },
+    job.input.repair && !completedAt ? randomUUID() : job.id, completedAt);
 }
 
 export async function backfillDiscussion(db: Database) {

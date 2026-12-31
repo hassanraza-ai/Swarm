@@ -41,8 +41,19 @@ Any stage can emit progress records such as `{"type":"progress","message":"Read 
 | `investigate`, `critique` | A `summary` string and a `findings` string array. |
 | `draft`, `revise` | A `plan` with teams, roles, tasks, dependencies, acceptance criteria, and executable checks plus `question: null`. To ask for an owner decision, return `plan: null` with a `question` containing `prompt` and `options`. |
 | `implement` | A `summary` string and `checks` string array. Leave worktree changes for the runner to commit. |
+| `review` | A `criteria` array in the exact order of `input.task.acceptance`. Each entry requires a boolean `passed` and a nonempty `evidence` string up to 2,000 characters. |
 
 The planning modes are read-only and must enforce that property in the adapter. An owner question ends the current attempt. When the owner responds, the same stage runs again with the recorded answer in `input.decisions`. Implementations should honor cancellation and terminate their children. The runner also terminates the adapter's process tree when a lease is lost or the job is cancelled. A new attempt may run on another eligible computer that advertises the same adapter name and mode.
+
+## Task review and repair
+
+Advertise `review` only if the adapter can examine a clean checkout without changing it. The runner checks out `input.submission.sha`, checks the branch before and after review and binds the result to that commit. Check the diff against its parent. Report concrete evidence, including a repair request for any unmet criterion. An unavailable tool or failed process is an execution error. A genuine defect is a successful review with a negative verdict.
+
+```json
+{"type":"result","result":{"criteria":[{"passed":true,"evidence":"The header matches the approved columns."},{"passed":false,"evidence":"The export drops the final row. Include the last record."}]}}
+```
+
+The review employee is pinned to the approved runner and adapter. A rejection requeues the implementation with `input.repair.submission` and `input.repair.assessment.criteria`. The prior patch is already staged over the accepted prerequisites. Leave a complete replacement change in the worktree. Keep the repair within the approved scope. Two unsuccessful repair cycles require a new owner decision. Review does not replace final integration checks or repository review rules.
 
 ## Configure an adapter
 

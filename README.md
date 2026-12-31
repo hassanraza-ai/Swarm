@@ -32,6 +32,8 @@ Open **Board** to see tasks from current plans across projects. Filter by employ
 
 In **People**, hire employees and choose their managers. Assign them to roles during plan review. Pausing an employee holds new claims across projects while their running assignment finishes. Use the project's **Cancel run** action to stop the run. A completed implementation still waits for any required GitHub receipt and final integration checks.
 
+For independent review, choose **Review and start**, select a separate employee and a review computer, then confirm the revision. The task moves to the reviewer's desk until they accept it or request changes. The task panel keeps each verdict and commit. Swarm sends up to two repairs back to the developer before asking you for a new revision.
+
 ## What the workflow looks like
 
 | Step | What Swarm records | What you control |

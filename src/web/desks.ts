@@ -7,10 +7,11 @@ export function desksFor(view: ProjectView, runners: RunnerView[], now = Date.no
   const revision = view.revisions.find(row => row.generation === project.generation);
   const jobs = view.jobs.filter(row => row.generation === project.generation);
   const all = roomCards(view, employees);
-  const roles = [{ id: '$lead', title: 'Project lead', agent: project.setup.lead }, ...revision?.plan.roles ?? []];
+  const roles = [{ id: '$lead', title: 'Project lead', agent: project.setup.lead }, ...revision?.plan.roles ?? [],
+    ...(view.reviewer ? [{ id: '$reviewer', title: 'Reviewer', agent: view.reviewer }] : [])];
   return roles.map(({ id, title, agent }) => {
     const lead = id === '$lead';
-    const cards = all.filter(card => card.task.role === id);
+    const cards = all.filter(card => card.desk === id);
     const assigned = lead ? jobs.filter(row => ['delegate', 'draft', 'revise'].includes(row.mode))
       : cards.flatMap(card => card.job ? [card.job] : []);
     const current = assigned.find(job => job.status === 'running') ?? assigned.find(job => job.status === 'queued');
@@ -25,7 +26,7 @@ export function desksFor(view: ProjectView, runners: RunnerView[], now = Date.no
       : current ? 'Queued'
       : cards.some(card => card.state === 'waiting') ? 'Waiting'
       : revision && !revision.approved && project.phase === 'review' ? 'Plan review' : 'Idle';
-    const person = view.assignments?.find(item => item.roleId === id);
+    const person = id === '$reviewer' ? view.reviewer : view.assignments?.find(item => item.roleId === id);
     return { id, title: person ? person.name + ' · ' + title : title, state, cards, current, runner, adapter: current?.adapter ?? agent.adapter };
   });
 }

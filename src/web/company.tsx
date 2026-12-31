@@ -75,7 +75,7 @@ export function CompanyBoard({ projects, employees, runners, open, employee, sel
                 <small>{projectName(card.projectId)} · R{card.revision}</small>
                 <button className="card-title" onClick={() => open(card)}>{card.title}</button>
                 <span className={'card-state ' + card.state}>{card.state}</span>
-                <p>{card.employeeName ?? card.role}</p>
+                <p>{card.employeeName ?? card.role}{card.desk === '$reviewer' && ' · Review'}</p>
                 {card.state === 'queued' && other && <p>Waiting for {projectName(other.projectId)} · {other.title}</p>}
                 {offline && ['queued', 'running'].includes(card.state) && <p>Computer offline</p>}
                 {card.impact > 0 && !['done', 'cancelled'].includes(card.state) &&

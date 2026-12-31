@@ -105,8 +105,9 @@ function handoff(view: ProjectView) {
     '', '## Plan and assignments', '',
     ...(revision ? ['Revision ' + revision.number + ' · ' + (revision.approved ? 'approved' : 'awaiting approval'), revision.plan.summary, '',
       ...revision.plan.tasks.map(task => {
-        const job = active.find(item => item.taskId === task.id);
-        return '- ' + task.title + ' [' + (job?.status ?? 'waiting') + '] · ' + task.instructions +
+        const job = active.find(item => item.taskId === task.id && item.mode === 'review' && item.status !== 'done')
+          ?? active.find(item => item.taskId === task.id && item.mode === 'implement');
+        return '- ' + task.title + ' [' + (job?.mode === 'review' ? 'review ' + job.status : job?.status ?? 'waiting') + '] · ' + task.instructions +
           (task.dependsOn.length ? ' · Depends on ' + task.dependsOn.join(', ') : '');
       })] : ['The project lead is preparing a plan.']),
     ...(project.question ? ['', 'Owner input needed: ' + project.question.prompt] : []),
@@ -124,7 +125,7 @@ async function projectFiles(db: DatabaseSync, pkg: Package, force: boolean) {
   if (!force && lastEvent === pkg.lastEvent) return;
   const view = await workflow.details(adapt(db), pkg.id, true);
   await atomicWrite(join(pkg.path, 'project.json'), JSON.stringify({
-    version: 1, project: view.project, assignments: view.assignments, revisions: view.revisions, jobs: view.jobs,
+    version: 1, project: view.project, reviewer: view.reviewer, assignments: view.assignments, revisions: view.revisions, jobs: view.jobs,
   }, null, 2) + '\n');
   await atomicWrite(join(pkg.path, 'history.jsonl'), [...view.events].reverse().map(event => JSON.stringify(event)).join('\n') + '\n');
   await atomicWrite(join(pkg.path, 'town-hall.jsonl'), view.discussion.map(post => JSON.stringify(post)).join('\n') +

@@ -2,20 +2,25 @@ import type { Employee, Plan } from './protocol.js';
 import type { JobView, Phase, ProjectView, ThreadView } from './views.js';
 
 type Revision = Pick<ProjectView['revisions'][number], 'plan' | 'number' | 'id' | 'approved'>;
-type Work = Pick<JobView, 'status' | 'taskId' | 'runnerId' | 'attempt'>;
+type Work = Pick<JobView, 'mode' | 'status' | 'taskId' | 'runnerId' | 'attempt'>;
 type Receipt = Pick<ThreadView, 'taskId' | 'state'>;
 
 export function taskCards<J extends Work>(projectId: string, phase: Phase, revision: Revision,
-  jobs: J[], assignments: ProjectView['assignments'], threads: Receipt[] = [], employees: Employee[] = []) {
+  jobs: J[], assignments: ProjectView['assignments'], threads: Receipt[] = [], employees: Employee[] = [],
+  reviewer?: { id: string; name: string }) {
   const { plan } = revision;
-  const work = new Map(jobs.filter(job => job.taskId).map(job => [job.taskId, job]));
+  const work = new Map(jobs.filter(job => job.mode === 'implement').map(job => [job.taskId, job]));
+  for (const job of jobs) {
+    if (job.mode === 'review' && job.status !== 'done') work.set(job.taskId, job);
+  }
   const pending = new Set(threads.filter(thread => thread.state !== 'confirmed').map(thread => thread.taskId));
   const blocked = dependants(plan, jobs.filter(job => job.status === 'failed' && job.taskId).map(job => job.taskId!));
   return plan.tasks.map(task => {
     const role = plan.roles.find(item => item.id === task.role)!;
-    const person = assignments?.find(item => item.roleId === task.role);
-    const employee = employees.find(item => item.id === person?.id);
     const job = work.get(task.id);
+    const reviewing = job?.mode === 'review';
+    const person = reviewing ? reviewer : assignments?.find(item => item.roleId === task.role);
+    const employee = employees.find(item => item.id === person?.id);
     const waiting = task.dependsOn.filter(id => work.get(id)?.status !== 'done' || pending.has(id));
     const state = job?.status === 'done' ? pending.has(task.id) ? 'publishing' : 'done'
       : job?.status === 'failed' ? 'failed'
@@ -27,7 +32,7 @@ export function taskCards<J extends Work>(projectId: string, phase: Phase, revis
       : waiting.length ? 'waiting'
       : job?.status ?? 'ready';
     return { key: revision.id + '/' + task.id, projectId, revision: revision.number, task, job, waiting, state,
-      role: role.title, employeeId: person?.id, employeeName: person?.name, runnerId: job?.runnerId ?? role.agent.runnerId,
+      desk: reviewing ? '$reviewer' : task.role, role: reviewing ? 'Reviewer' : role.title, employeeId: person?.id, employeeName: person?.name, runnerId: job?.runnerId ?? role.agent.runnerId,
       impact: dependants(plan, [task.id]).size - 1 };
   });
 }
@@ -44,7 +49,7 @@ export function roomCards(view: ProjectView, employees: Employee[] = []) {
   const { id, generation, phase } = view.project;
   const revision = view.revisions.find(item => item.generation === generation);
   return revision ? taskCards(id, phase, revision, view.jobs.filter(job => job.generation === generation),
-    view.assignments, view.threads, employees) : [];
+    view.assignments, view.threads, employees, view.reviewer) : [];
 }
 
 export function summarizeCard({ task, job, ...summary }: ReturnType<typeof taskCards>[number]) {

@@ -80,3 +80,22 @@ test('a manager queue includes nested reports and excludes unrelated employees',
   deepStrictEqual([...reportsTo(staff, 'director')], ['director', 'lead', 'writer']);
   deepStrictEqual([...reportsTo(staff, 'writer')], ['writer']);
 });
+
+test('the same card moves to a reviewer desk and returns to its developer after acceptance', () => {
+  const view = fixture();
+  view.reviewer = { id: 'mira', name: 'Mira', title: 'QA', ...agent };
+  view.jobs[1] = { ...job, status: 'done' };
+  view.jobs.push({ ...job, id: 'review', mode: 'review' });
+  const desks = desksFor(view, [runner], 1);
+  equal(desks[1].cards.length, 0);
+  equal(desks[3].state, 'Working');
+  equal(desks[3].cards[0].key, 'plan/write');
+  equal(desks[3].cards[0].employeeId, 'mira');
+  equal(desks[2].cards[0].state, 'waiting');
+  view.jobs[2].status = 'done';
+  const accepted = desksFor(view, [runner], 1);
+  equal(accepted[3].state, 'Idle');
+  equal(accepted[1].cards[0].key, 'plan/write');
+  equal(accepted[1].cards[0].state, 'done');
+  equal(accepted[2].cards[0].state, 'ready');
+});

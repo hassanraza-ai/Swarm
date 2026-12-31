@@ -1,5 +1,5 @@
-import { useRef } from 'react';
-import type { Employee, Plan, Staffing } from '../shared/protocol.js';
+import { useRef, useState } from 'react';
+import type { Employee, Plan, Reviewer, Staffing } from '../shared/protocol.js';
 import type { ProjectView, RunnerView } from '../shared/views.js';
 
 type Revision = ProjectView['revisions'][number];
@@ -32,12 +32,21 @@ function Difference({ previous, revision }: { previous: Revision; revision: Revi
 
 export function Review({ view, revision, runners, employees, staffing, mailbox, busy, approve }: {
   view: ProjectView; revision: Revision; runners: RunnerView[]; employees: Employee[]; staffing: Staffing;
-  mailbox?: string; busy: boolean; approve: () => void;
+  mailbox?: string; busy: boolean; approve: (review?: Reviewer) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const { setup, base } = view.project;
   const runnerName = (id: string) => runners.find(item => item.id === id)?.name ?? 'Unavailable computer';
   const { plan, number } = revision;
+  const [employeeId, setEmployee] = useState('');
+  const [computer, setComputer] = useState('');
+  const people = employees.filter(item => !item.paused && !staffing.some(person => person.employeeId === item.id));
+  const choices = runners.filter(item => !item.revoked && setup.runnerIds.includes(item.id)).flatMap(runner =>
+    runner.adapters.filter(item => item.modes.includes('review')).map(item => ({
+      runnerId: runner.id, adapter: item.name, key: runner.id + '/' + item.name,
+    })));
+  const selected = choices.find(item => item.key === computer);
+  const valid = !employeeId || (selected && people.some(item => item.id === employeeId));
   const prior = view.revisions.find(other => other.number < number);
   return <>
     <button type="button" disabled={busy} className="button" aria-haspopup="dialog"
@@ -62,17 +71,35 @@ export function Review({ view, revision, runners, employees, staffing, mailbox, 
         })}
         <p>Eligible computers include {setup.runnerIds.map(runnerName).join(', ')}. A compatible computer may take over interrupted work.</p>
       </section>
+      <section><h3>Independent task review</h3>
+        <label>Reviewer<select value={employeeId} onChange={event => setEmployee(event.target.value)}>
+          <option value="">Use final verification only</option>
+          {people.map(item => <option key={item.id} value={item.id}>{item.name} · {item.title}</option>)}
+        </select></label>
+        {!people.length && <p>Hire or resume a separate employee to review this plan.</p>}
+        {employeeId && <>
+          <label>Review computer<select value={computer} onChange={event => setComputer(event.target.value)}>
+            <option value="">Choose a computer and adapter</option>
+            {choices.map(item => <option key={item.key} value={item.key}>{runnerName(item.runnerId)} · {item.adapter}</option>)}
+          </select></label>
+          {!choices.length && <p>No eligible runner advertises review support.</p>}
+          <p>A separate checkout checks each submitted commit. Rejection allows up to two automatic repairs per task.
+            This can add up to {5 * plan.tasks.length} adapter calls before retries. Two failed repairs need a new plan.</p>
+          {selected && plan.roles.some(item => item.agent.runnerId === selected.runnerId) &&
+            <p>The reviewer shares a computer with an implementer.</p>}
+        </>}
+      </section>
       <section><h3>Execution and publication</h3>
-        <p>Agents can change files and run tools. Delivery integrates against the current branch tip. Verification commands run repository code on {runnerName(setup.publisherId)}. Review each command before starting.</p>
+        <p>Agents can change files and run tools. {employeeId ? 'A changed target requires a new plan.' : 'Delivery integrates against the current branch tip.'} Verification commands run repository code on {runnerName(setup.publisherId)}. Review each command before starting.</p>
         <ul>{plan.checks.map(({ executable, args }, index) => <li key={index}>
           <code>{executable} {args.map(arg => JSON.stringify(arg)).join(' ')}</code></li>)}</ul>
         <p>{setup.repository === 'local' ? 'You decide whether to apply the verified local branch.' :
           'Runners can push work branches. After verification, the publisher can open a pull request. You decide whether to merge.'}</p>
         {mailbox && <p><strong>Share with {mailbox}</strong> · Issue readers can see task titles, dependencies, roles, employee names, attempts and commit IDs.</p>}
       </section>
-      <button type="button" className="button" disabled={busy} onClick={() => {
+      <button type="button" className="button" disabled={busy || !valid} onClick={() => {
         dialog.current?.close();
-        approve();
+        approve(employeeId && selected ? { employeeId, runnerId: selected.runnerId, adapter: selected.adapter } : undefined);
       }}>Approve revision {number} and start</button>
     </dialog>
   </>;

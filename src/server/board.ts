@@ -4,7 +4,7 @@ import type { JobView, Phase, ThreadView } from '../shared/views.js';
 import type { Database } from './db.js';
 
 type Revision = { project_id: string; id: string; number: number; plan: Plan; approved: boolean; phase: Phase };
-type Work = { project_id: string } & Pick<JobView, 'status' | 'taskId' | 'runnerId' | 'attempt'>;
+type Work = { project_id: string } & Pick<JobView, 'mode' | 'status' | 'taskId' | 'runnerId' | 'attempt'>;
 type Receipt = { project_id: string } & Pick<ThreadView, 'taskId' | 'state'>;
 type Person = { revision_id: string; id: string; roleId: string; name: string; title: string };
 
@@ -17,12 +17,15 @@ export async function companyBoard(db: Database, employees: Employee[]) {
     ORDER BY p.updated_at DESC,r.id`);
   if (!plans.length) return [];
   const { rows: jobs } = await db.query<Work>(`
-    SELECT j.project_id,j.task_id AS "taskId",j.runner_id AS "runnerId",j.attempt,j.status
+    SELECT j.project_id,j.task_id AS "taskId",j.runner_id AS "runnerId",j.attempt,j.status,j.mode
     FROM jobs j JOIN projects p ON p.id=j.project_id AND p.generation=j.generation
-    WHERE j.mode='implement'`);
+    WHERE j.mode='implement' OR (j.mode='review' AND j.status<>'done')`);
   const { rows: staff } = await db.query<Person>(`
     SELECT s.revision_id,s.role_id AS "roleId",s.employee_id AS id,s.name,s.title
     FROM staffing s JOIN revisions r ON r.id=s.revision_id
+    JOIN projects p ON p.id=r.project_id AND p.generation=r.generation`);
+  const { rows: reviewers } = await db.query<Pick<Person, 'revision_id' | 'id' | 'name'>>(`
+    SELECT s.revision_id,s.employee_id AS id,s.name FROM reviewers s JOIN revisions r ON r.id=s.revision_id
     JOIN projects p ON p.id=r.project_id AND p.generation=r.generation`);
   const { rows: threads } = await db.query<Receipt>(`
     SELECT t.project_id,t.task_id AS "taskId",t.state FROM github_threads t
@@ -30,5 +33,5 @@ export async function companyBoard(db: Database, employees: Employee[]) {
   return plans.flatMap(plan => taskCards(plan.project_id, plan.phase, plan,
     jobs.filter(job => job.project_id === plan.project_id),
     staff.filter(person => person.revision_id === plan.id),
-    threads.filter(row => row.project_id === plan.project_id), employees).map(summarizeCard));
+    threads.filter(row => row.project_id === plan.project_id), employees, reviewers.find(person => person.revision_id === plan.id)).map(summarizeCard));
 }

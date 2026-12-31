@@ -11,7 +11,7 @@ export const branch = z.string().max(200).regex(/^[A-Za-z0-9][A-Za-z0-9._/-]*$/)
 const name = z.string().trim().min(1).max(100);
 export const message = z.string().trim().min(1).max(16_000);
 const key = z.string().regex(/^[a-z][a-z0-9-]{0,39}$/);
-export const agentModes = ['delegate', 'investigate', 'draft', 'critique', 'revise', 'implement'] as const;
+export const agentModes = ['delegate', 'investigate', 'draft', 'critique', 'revise', 'implement', 'review'] as const;
 export const agentMode = z.enum(agentModes);
 export const modes = [...agentModes, 'inspect', 'deliver'] as const;
 export type Mode = typeof modes[number];
@@ -51,7 +51,14 @@ export const planSchema = z.object({
 });
 export const planResponse = z.object({ plan: planSchema.nullable(), question: question.nullable() });
 
+export const reviewer = agent.extend({ employeeId: id });
+export type Reviewer = z.infer<typeof reviewer>;
+export const assessment = z.object({
+  criteria: z.array(z.object({ passed: z.boolean(), evidence: z.string().trim().min(1).max(2000) })).min(1).max(12),
+});
+export type Assessment = z.infer<typeof assessment>;
 export const resultSchemas = {
+  review: assessment,
   delegate: delegation,
   investigate: z.object({ summary: message, findings: z.array(message).max(30) }),
   draft: planResponse,
@@ -62,6 +69,7 @@ export const resultSchemas = {
 const commitSchema = z.object({ task: key, ref: branch, sha, summary: message, checks: z.array(name).max(30) });
 export const completionSchemas = {
   ...resultSchemas,
+  review: assessment.extend({ sha }),
   inspect: z.object({ sha }),
   implement: commitSchema,
   deliver: z.object({ url: z.url().nullable(), branch: branch.optional(), sha, base: sha, checks: z.array(name).min(1).max(12) }),
@@ -112,6 +120,9 @@ export const jobInput = z.object({
   focus: assignment.optional(),
   plan: planSchema.optional(),
   task: taskSchema.optional(),
+  submission: commitSchema.optional(),
+  repair: z.object({ submission: commitSchema, assessment }).optional(),
+  reviewedBase: sha.optional(),
   commits: z.array(commitSchema).default([]),
 });
 export type JobInput = z.input<typeof jobInput>;

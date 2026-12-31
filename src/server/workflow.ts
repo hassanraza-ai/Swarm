@@ -1,13 +1,13 @@
 import { dependants } from '../shared/cards.js';
 import { threads, recordReceipt, queueThreads } from './mailbox.js';
 import type { Destination } from './github-issues.js';
-import { assignments, assignPeople, occupied } from './employees.js';
+import { assignments, assignPeople, occupied, directory, reviewerFor } from './employees.js';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { QueryResultRow } from 'pg';
 import type { Database } from './db.js';
 import { z } from 'zod';
 import { completionSchemas, jobInput, type Agent, type AgentMode, type Commit, type JobInput,
-  type Mode, type Staffing, type Plan, type ProjectSetup, type Question, type Registration, type RunnerJob, type TownHallMessage } from '../shared/protocol.js';
+  type Mode, type Staffing, type Reviewer, type Plan, type ProjectSetup, type Question, type Registration, type RunnerJob, type TownHallMessage } from '../shared/protocol.js';
 import type { JobView, Phase, ProjectSummary, ProjectView, RunnerView } from '../shared/views.js';
 import { requireCondition } from './errors.js';
 import { assignmentActor, ownerActor, posts, postsAfter, publishResult, savePost } from './town-hall.js';
@@ -88,6 +88,7 @@ export async function details(db: Reader, id: string, fullHistory = false): Prom
     project: { ...projectSummary(p), setup: p.setup, base: p.base, generation: p.generation, question: p.question,
       questionJob: p.question_job, decisions: p.decisions, delivery: p.delivery },
     threads: await threads(db, p),
+    reviewer: history[0]?.generation === p.generation ? await reviewerFor(db, history[0].id) : undefined,
     assignments: history[0]?.generation === p.generation ? await assignments(db, history[0].id) : [],
     revisions: history.map(r => ({ id: r.id, generation: r.generation, number: r.number, plan: r.plan,
       approved: r.approved, createdAt: r.created_at.toISOString() })),
@@ -285,7 +286,14 @@ async function dispatchTasks(db: Database, p: Project, revision: Revision) {
   const people = await assignments(db, revision.id);
   const implementation = all.filter(j => j.mode === 'implement');
   const pending = new Set((await threads(db, p)).filter(thread => thread.state !== 'confirmed').map(thread => thread.taskId));
-  const completed = new Map(implementation.filter(j => j.status === 'done' && !pending.has(j.task_id!))
+  const reviewer = await reviewerFor(db, revision.id);
+  const accepted = new Set(all.filter(job => job.mode === 'review' && job.status === 'done')
+    .flatMap(job => {
+      const verdict = completionSchemas.review.parse(job.result);
+      return verdict.criteria.every(item => item.passed) ? [job.task_id + '/' + verdict.sha] : [];
+    }));
+  const completed = new Map(implementation.filter(j => j.status === 'done' && !pending.has(j.task_id!) &&
+    (!reviewer || accepted.has(j.task_id + '/' + (j.result as Commit).sha)))
     .map(j => [j.task_id, j.result as Commit]));
   const order = orderedTasks(plan);
   for (const task of order) {
@@ -303,7 +311,7 @@ async function dispatchTasks(db: Database, p: Project, revision: Revision) {
   if (p.phase === 'executing' && completed.size === order.length) {
     await setPhase(db, p, 'verifying');
     await enqueue(db, p, 'deliver', p.setup.repository === 'local' ? 'Integrate and verify local branch' : 'Integrate, verify, and open pull request', p.setup.publisherId, null,
-      { plan, commits: order.map(task => completed.get(task.id)!) });
+      { plan, ...(reviewer && p.base ? { reviewedBase: p.base } : {}), commits: order.map(task => completed.get(task.id)!) });
   }
 }
 export async function resumeAfterPublication(db: Database, projectId: string, generation: number) {
@@ -313,13 +321,22 @@ export async function resumeAfterPublication(db: Database, projectId: string, ge
   if (revision) await dispatchTasks(db, p, revision);
 }
 
-export async function approve(db: Database, projectId: string, revisionId: string, staffing: Staffing = [], dest?: Destination) {
+export async function approve(db: Database, projectId: string, revisionId: string, staffing: Staffing = [], dest?: Destination, review?: Reviewer) {
   const p = await project(db, projectId);
   const [revision] = await revisions(db, p);
   requireCondition(p.phase === 'review' && revision?.id === revisionId && revision.generation === p.generation,
     'This revision is no longer awaiting approval');
   await checkSetup(db, p.setup);
   validatePlan(revision.plan, await eligible(db, p.setup));
+  if (review) {
+    requireCondition(canRun(await eligible(db, p.setup), review, 'review'), 'Select a review-capable computer in this project', 422);
+    const person = (await directory(db)).find(item => item.id === review.employeeId);
+    requireCondition(person && !person.paused, 'Choose an available reviewer', 422);
+    requireCondition(!staffing.some(item => item.employeeId === person.id), 'The reviewer cannot implement this plan', 422);
+    await db.query('INSERT INTO reviewers(revision_id,employee_id,name,title,runner_id,adapter) VALUES($1,$2,$3,$4,$5,$6)',
+      [revisionId, person.id, person.name, person.title, review.runnerId, review.adapter]);
+    await activity(db, p, 'Owner requested independent review by ' + person.name + ' with up to two repairs per task');
+  }
   await assignPeople(db, revisionId, revision.plan, staffing);
   if (dest) {
     requireCondition(p.setup.repository !== 'local', 'Only GitHub projects can publish handoffs', 422);
@@ -379,13 +396,14 @@ export async function retry(db: Database, projectId: string, jobId: string, atte
   const all = await jobs(db, p);
   const j = all.find(job => job.id === jobId && job.status === 'failed');
   requireCondition(p.phase === 'blocked' && j, 'This job cannot be retried');
+  requireCondition(j.mode !== 'review' || !j.result, 'Repair limit reached. Request a new plan revision.');
   requireCondition(attempt === undefined || j.attempt === attempt, 'Attempt changed. Review the latest failure.');
   const roster = await eligible(db, p.setup);
   const next = roster.some(r => r.id === j.runner_id) ? j.runner_id : await replacement(db, p, j);
   requireCondition(roster.some(r => r.id === next), 'This job needs an eligible runner. Revise the project to change the runner.');
   await db.query("UPDATE jobs SET status='queued',runner_id=$2,error=NULL,losses=0 WHERE id=$1", [j.id, next]);
   if (!all.some(other => other.id !== j.id && other.status === 'failed')) {
-    await setPhase(db, p, j.mode === 'implement' ? 'executing' : j.mode === 'deliver' ? 'verifying' : 'planning');
+    await setPhase(db, p, ['implement', 'review'].includes(j.mode) ? 'executing' : j.mode === 'deliver' ? 'verifying' : 'planning');
     const approved = (await revisions(db, p)).find(r => r.generation === p.generation && r.approved);
     if (approved) await dispatchTasks(db, p, approved);
   }
@@ -406,9 +424,9 @@ export async function claim(db: Database, runner: Runner, limit = runner.registr
     SELECT j.* FROM jobs j JOIN projects p ON p.id=j.project_id
     WHERE j.runner_id=$1 AND j.status='queued' AND j.generation=p.generation
       AND (p.phase IN ('planning','executing','verifying') OR
-        (p.phase='blocked' AND j.mode='implement' AND EXISTS (
+        (p.phase='blocked' AND j.mode IN ('implement','review') AND EXISTS (
           SELECT 1 FROM jobs f WHERE f.project_id=p.id AND f.generation=p.generation
-            AND f.status='failed' AND f.mode='implement'
+            AND f.status='failed' AND f.mode IN ('implement','review')
         )))
       AND NOT EXISTS (SELECT 1 FROM employee_pauses ep
         WHERE CAST(ep.employee_id AS TEXT)=j.input->'employee'->>'id')
@@ -505,21 +523,55 @@ export async function complete(db: Database, runner: Runner, jobId: string, leas
     const evidence = await collectEvidence(db, p) ?? [];
     if (p.feedback) evidence.push({ mode: 'revise', label: 'Owner revision request', report: p.feedback });
     await lead(db, p, 'revise', { plan: j.input.plan, evidence });
-  } else if (j.mode === 'implement') {
-    const commit = completionSchemas.implement.parse(result);
-    requireCondition(commit.task === j.task_id &&
-      commit.ref === 'swarm/' + p.id + '/' + p.generation + '/' + j.task_id + '/' + j.attempt,
-      'Task commit is outside this attempt', 422);
+  } else if (j.mode === 'implement' || j.mode === 'review') {
     const approved = (await revisions(db, p)).find(r => r.generation === p.generation && r.approved);
     requireCondition(approved, 'No approved revision');
+    const reviewer = await reviewerFor(db, approved.id);
+    const worker = j.mode === 'implement' ? j : (await jobs(db, p)).find(other =>
+      other.mode === 'implement' && other.task_id === j.task_id && other.status === 'done');
+    requireCondition(worker && worker.input.task, 'No matching implementation');
+    const commit = completionSchemas.implement.parse(j.mode === 'implement' ? result : worker.result);
+    requireCondition(commit.task === j.task_id &&
+      commit.ref === 'swarm/' + p.id + '/' + p.generation + '/' + j.task_id + '/' + worker.attempt,
+      'Task commit is outside this attempt', 422);
+    if (j.mode === 'implement' && reviewer) {
+      const { runnerId, adapter, ...employee } = reviewer;
+      await enqueue(db, p, 'review', ('Review · ' + j.label).slice(0, 100), runnerId, adapter, {
+        employee, task: worker.input.task, plan: approved.plan, submission: commit,
+      }, j.task_id);
+      return;
+    }
+    if (j.mode === 'review') {
+      const verdict = completionSchemas.review.parse(result);
+      requireCondition(reviewer && reviewer.id === j.input.employee?.id && reviewer.id !== worker.input.employee?.id &&
+        reviewer.runnerId === j.runner_id && reviewer.adapter === j.adapter, 'Reviewer does not match the approval', 422);
+      requireCondition(verdict.sha === commit.sha && j.input.submission?.ref === commit.ref &&
+        j.input.submission.sha === verdict.sha, 'Review does not match the submitted commit', 422);
+      requireCondition(verdict.criteria.length === worker.input.task.acceptance.length, 'Review every acceptance criterion', 422);
+      const failed = verdict.criteria.flatMap((item, i) => item.passed ? [] : [i + 1]);
+      if (failed.length) {
+        const count = (await jobs(db, p)).filter(other => other.task_id === j.task_id &&
+          other.mode === 'review' && other.status === 'done').length;
+        const reason = reviewer.name + ' rejected ' + commit.task + ' at ' + commit.sha.slice(0, 12) +
+          ' · failed criteria ' + failed.join(', ');
+        if (count >= 3) return fail(db, p, j, reason + '. Two repairs exhausted. Request a new revision.');
+        const repair = { submission: commit, assessment: { criteria: verdict.criteria } };
+        await db.query(`UPDATE jobs SET status='queued',result=NULL,input=$2,losses=0 WHERE id=$1`,
+          [worker.id, { ...worker.input, repair }]);
+        await activity(db, p, reason + ' · queued repair ' + count + ' of 2');
+        return;
+      }
+      await activity(db, p, reviewer.name + ' accepted ' + commit.task + ' at ' + commit.sha);
+    }
     const next = approved.plan.tasks.filter(task => task.dependsOn.includes(commit.task)).map(task => task.role);
-    const author = j.input.employee?.name ?? j.input.task?.role ?? 'Agent';
+    const author = worker.input.employee?.name ?? worker.input.task?.role ?? 'Agent';
     await recordReceipt(db, p, commit.task,
-      [author + ' completed ' + commit.task + ' on attempt ' + j.attempt, 'Commit ' + commit.sha,
+      [author + ' completed ' + commit.task + ' on attempt ' + worker.attempt, 'Commit ' + commit.sha,
         'Next: ' + (next.join(', ') || 'integrated verification')].join('\n\n'));
     await dispatchTasks(db, p, approved);
   } else {
     const delivery = completionSchemas.deliver.parse(result);
+    requireCondition(!j.input.reviewedBase || delivery.base === j.input.reviewedBase, 'Reviewed base changed. Request a new revision.');
     if (p.setup.repository === 'local') {
       requireCondition(delivery.url === null && delivery.branch === 'swarm/' + p.id + '/' + p.generation + '/integration',
         'Local delivery needs the project integration branch', 422);

@@ -10,7 +10,7 @@ import express, { type ErrorRequestHandler, type Request, type Response } from '
 import { createHash, scryptSync, timingSafeEqual } from 'node:crypto';
 import type { Pool } from 'pg';
 import { z } from 'zod';
-import { hireProfile, staffAction, staffing, id, message, projectSetup, runnerRegistration, townHallCursor, townHallMessage } from '../shared/protocol.js';
+import { hireProfile, staffAction, staffing, reviewer, id, message, projectSetup, runnerRegistration, townHallCursor, townHallMessage } from '../shared/protocol.js';
 import { HttpError, requireCondition } from './errors.js';
 import { transaction, type Database } from './db.js';
 import { LocalStore, localRunnerId } from './local-store.js';
@@ -273,11 +273,11 @@ export function createApp(db: Pool | LocalStore, options: Options) {
   });
   owner.post('/projects/:id/approve', async (req, res) => {
     const projectId = id.parse(req.params.id);
-    const { revisionId, people, mailbox } = z.object({ revisionId: id, people: staffing.default([]),
+    const { revisionId, people, mailbox, review } = z.object({ revisionId: id, review: reviewer.optional(), people: staffing.default([]),
       mailbox: z.object({ repository: z.string(), repositoryId: z.number().int() }).optional() }).parse(req.body);
     if (mailbox) requireCondition(!local && options.mailbox?.repositoryId === mailbox.repositoryId &&
       options.mailbox.repository === mailbox.repository, 'GitHub destination changed. Review the plan again.');
-    await act(db => workflow.approve(db, projectId, revisionId, people, mailbox), { project: projectId });
+    await act(db => workflow.approve(db, projectId, revisionId, people, mailbox, review), { project: projectId });
     res.json({ ok: true });
   });
   owner.post('/projects/:id/threads/:thread/recover', async (req, res) => {

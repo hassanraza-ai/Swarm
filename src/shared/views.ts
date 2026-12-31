@@ -43,6 +43,7 @@ export interface ThreadView {
   state: 'queued' | 'working' | 'posted' | 'uncertain' | 'reconcile' | 'confirmed';
 }
 export interface ProjectView {
+  reviewer?: EmployeeSnapshot & { runnerId: string; adapter: string };
   threads?: ThreadView[];
   project: ProjectSummary & {
     setup: ProjectSetup;

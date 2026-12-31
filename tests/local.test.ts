@@ -164,7 +164,11 @@ test('a .swarm package carries source and planning history to a fresh installati
     const revisionId = first.revisions[0].id;
     assert.equal((await app.request(path + '/approve', { revisionId, people: [...people, ...people] })).status, 422);
     assert.deepEqual((await view()).assignments, []);
-    await app.call(path + '/approve', { revisionId, people });
+    const mira = await app.call<{ id: string }>('/employees', { name: 'Mira', title: 'Reviewer' });
+    const review = { employeeId: mira.id, runnerId: localRunnerId, adapter: 'reference' };
+    assert.equal((await app.request(path + '/approve', { revisionId, people, review: { ...review, employeeId: atlas.id } })).status, 422);
+    assert.equal((await app.request(path + '/approve', { revisionId, people, review: { ...review, adapter: 'absent' } })).status, 422);
+    await app.call(path + '/approve', { revisionId, people, review });
     assert.equal((await view()).assignments?.[0].name, 'Atlas');
     const board = await app.call<CardSummary[]>('/board');
     assert.equal(board.length, 3);
@@ -230,6 +234,8 @@ test('a .swarm package carries source and planning history to a fresh installati
       assert.ok(replies.some(entry => entry.id === replyId && entry.replyTo === questionId && entry.jobId === answering.job.id));
       const liveView = await view();
       for (const job of [asking, answering]) assert.equal(liveView.jobs.find(row => row.id === job.job.id)?.status, 'running');
+      // Introduce a real defect in one worktree while keeping the approved contract unchanged.
+      asking.job.input.task!.title = 'Outdated brief';
       firstTwo = [await run('implement', asking), await run('implement', answering)];
       assert.equal((await reviewer('/messages', {})).status, 409);
     } finally {
@@ -237,11 +243,45 @@ test('a .swarm package carries source and planning history to a fresh installati
       await Promise.all(relays.map(relay => relay.close()));
     }
     assert.equal(firstTwo.find(job => job.id === interrupted.job.id)?.attempt, interrupted.job.attempt + 1);
+    const pendingReview = await app.call<CardSummary[]>('/board');
+    assert.equal(pendingReview.filter(card => card.employeeId === mira.id && card.desk === '$reviewer').length, 2);
+    assert.equal(pendingReview.find(card => card.key.endsWith('/handoff'))?.state, 'waiting');
+    const check = await app.claim();
+    assert.ok(check && check.job.mode === 'review');
+    assert.equal(check.job.input.employee?.id, mira.id);
+    assert.equal(await app.claim(), null, 'a reviewer cannot inspect two tasks at once');
+    const complete = '/runner/jobs/' + check.job.id + '/complete';
+    const criterion = { passed: true, evidence: 'Fixture' };
+    for (const invalid of [
+      { sha: '0'.repeat(40), criteria: [criterion] },
+      { sha: check.job.input.submission!.sha, criteria: [criterion, criterion] },
+    ]) assert.equal((await app.request(complete, { lease: check.lease, ok: true, result: invalid }, app.token)).status, 422);
+    await run('review', check);
+    assert.equal((await app.request(complete, { lease: check.lease, ok: true, result: {} }, app.token)).status, 409);
+    const nextClaim = await app.claim();
+    assert.ok(nextClaim);
+    // The repair may already be eligible while the independent task awaits review.
+    if (nextClaim.job.mode === 'review') await run('review', nextClaim);
+    const repair = await run('implement', nextClaim.job.mode === 'implement' ? nextClaim : undefined);
+    if (nextClaim.job.mode === 'implement') await run('review');
+    assert.equal(repair.id, asking.job.id);
+    assert.equal(repair.attempt, asking.job.attempt + 1);
+    assert.match(repair.input.repair!.assessment.criteria[0].evidence, /Restore the approved title/);
+    const repaired = await run('review');
+    assert.notEqual(repaired.input.submission!.sha, repair.input.repair!.submission.sha);
     const dependent = await run('implement');
+    assert.equal(dependent.input.commits.find(item => item.task === repair.input.task!.id)?.sha, repaired.input.submission!.sha);
     assert.equal(dependent.input.employee?.id, atlas.id);
     assert.deepEqual(dependent.input.commits.map(commit => commit.task), ['first', 'second']);
-    await run('deliver');
+    await run('review');
+    const delivery = await run('deliver');
+    assert.equal(delivery.input.reviewedBase, first.project.base);
     const delivered = await view();
+    assert.equal(delivered.jobs.filter(job => job.mode === 'review').length, 4);
+    for (const commit of [repair.input.repair!.submission, repaired.input.submission!]) {
+      assert.ok(delivered.discussion.some(post => post.jobId === asking.job.id && post.text.includes(commit.sha.slice(0, 12))));
+    }
+    assert.equal(delivered.discussion.filter(post => post.author === 'Mira' && post.role === 'Task reviewer').length, 4);
     assert.equal(delivered.project.phase, 'delivered');
     assert.equal(delivered.project.delivery?.url, null);
     assert.ok(delivered.project.delivery?.branch);

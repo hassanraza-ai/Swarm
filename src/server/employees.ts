@@ -22,6 +22,10 @@ export const staffingSchema = `
     revision_id uuid NOT NULL REFERENCES revisions(id), role_id text NOT NULL,
     employee_id uuid NOT NULL, name text NOT NULL, title text NOT NULL,
     PRIMARY KEY (revision_id, role_id)
+  );
+  CREATE TABLE IF NOT EXISTS reviewers (
+    revision_id uuid PRIMARY KEY REFERENCES revisions(id), employee_id uuid NOT NULL,
+    name text NOT NULL, title text NOT NULL, runner_id uuid NOT NULL, adapter text NOT NULL
   );`;
 
 export async function directory(db: Database): Promise<Employee[]> {
@@ -63,9 +67,15 @@ export async function assignments(db: Database, revisionId: string) {
     [revisionId])).rows;
 }
 
+export async function reviewerFor(db: Database, revision: string) {
+  const { rows } = await db.query<{ id: string; name: string; title: string; runnerId: string; adapter: string }>(
+    'SELECT employee_id AS id,name,title,runner_id AS "runnerId",adapter FROM reviewers WHERE revision_id=$1', [revision]);
+  return rows[0];
+}
+
 export async function occupied(db: Database) {
   const result = await db.query<{ id: string | null }>(
-    "SELECT input->'employee'->>'id' AS id FROM jobs WHERE status='running' AND mode='implement'");
+    "SELECT input->'employee'->>'id' AS id FROM jobs WHERE status='running' AND mode IN ('implement','review')");
   return result.rows.flatMap(row => row.id ? [row.id] : []);
 }
 

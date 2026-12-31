@@ -249,7 +249,7 @@ function ProjectPage({ view, runners, workspace, refresh, room, updateRoom, empl
   }
   const jobsOf = (list: JobView[]) => list.length ? list.map(job => <JobRow key={job.id} job={job}
     runner={runners.find(runner => runner.id === job.runnerId)}
-    canRetry={!busy && project.phase === 'blocked' && job.status === 'failed' && job.generation === project.generation}
+    canRetry={!busy && project.phase === 'blocked' && job.status === 'failed' && !(job.mode === 'review' && job.result) && job.generation === project.generation}
     onRetry={() => void action('retry', { jobId: job.id, attempt: job.attempt })}/>) : <p className="muted">No jobs here yet.</p>;
 
   return <>
@@ -320,7 +320,7 @@ function ProjectPage({ view, runners, workspace, refresh, room, updateRoom, empl
       <section className="panel"><h2>Project brief</h2><p className="preserve">{project.setup.objective}</p>
         {project.setup.constraints && <><h3>Constraints</h3><p className="preserve">{project.setup.constraints}</p></>}</section>
       <section className="panel"><div className="section-head"><h2>Planning work</h2><span className="muted">Run {project.generation}</span></div>
-        {jobsOf(jobs.filter(job => job.mode !== 'implement' && job.mode !== 'deliver'))}</section>
+        {jobsOf(jobs.filter(job => !['implement', 'deliver', 'review'].includes(job.mode)))}</section>
     </div><div className="stack">
       {project.packagePath && <section className="panel"><h2>Agent handoff</h2>
         <p className="muted">Point an agent at START_HERE.md to give it the project history and next steps.</p>
@@ -381,8 +381,8 @@ function ProjectPage({ view, runners, workspace, refresh, room, updateRoom, empl
       filter={filter => updateRoom({ filter })} focus={desk => updateRoom({ desk, section: 'Office', zoomed: true })}/>}
     {section === 'Tasks' && <section className="panel"><h2>Execution tasks</h2>
       {revision ? revision.plan.tasks.map(task => {
-        const job = jobs.find(job => job.taskId === task.id);
-        return job ? <div key={task.id}>{jobsOf([job])}</div> : <div key={task.id} className="job-info">
+        const history = jobs.filter(job => job.taskId === task.id);
+        return history.length ? <div key={task.id}>{jobsOf(history)}</div> : <div key={task.id} className="job-info">
           <span className="job-dot"/><div><strong>{task.title}</strong>
           <p>{revision.approved ? 'Waiting for dependencies' : 'Waiting for approval'}</p></div></div>;
       }) : <p className="muted">Tasks appear once the lead proposes a plan.</p>}
@@ -413,7 +413,7 @@ function ProjectPage({ view, runners, workspace, refresh, room, updateRoom, empl
       {section === 'Plan' && project.phase === 'review' && revision && <Review
         key={JSON.stringify([revision.id, people, confirmedMailbox])} view={view} revision={revision} runners={runners}
         employees={employees} staffing={people} mailbox={confirmedMailbox?.repository} busy={busy}
-        approve={() => void action('approve', { revisionId: revision.id, people, mailbox: confirmedMailbox })}/>}
+        approve={review => void action('approve', { revisionId: revision.id, people, mailbox: confirmedMailbox, review })}/>}
       {project.phase === 'delivered' && <Button secondary onClick={() => setRevising(prev => !prev)}>Plan next run</Button>}
       {['blocked', 'cancelled', 'owner_input'].includes(project.phase) && <Button secondary onClick={() => setRevising(prev => !prev)}>Request revision</Button>}
       {!['cancelled', 'delivered'].includes(project.phase) && <Button secondary disabled={busy}

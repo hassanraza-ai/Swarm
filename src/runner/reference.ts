@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, writeFile, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { adapterJob, type Plan } from '../shared/protocol.js';
 
@@ -54,6 +54,22 @@ switch (job.mode) {
   case 'revise':
     result = { plan: job.input.plan, question: null };
     break;
+  case 'review': {
+    const task = job.input.task;
+    if (!task) throw new Error('Missing task');
+    const expected = task.id === 'handoff' ? ['first', 'second', 'handoff'] : [task.id];
+    const incorrect: string[] = [];
+    for (const id of expected) {
+      const content = await readFile(join(job.workspace, 'swarm-demo', id + '.txt'), 'utf8');
+      const specification = job.input.plan?.tasks.find(item => item.id === id);
+      if (!specification || content.split('\n')[0] !== 'Swarm demonstration · ' + specification.title) incorrect.push(id);
+    }
+    result = { criteria: task.acceptance.map(() => ({
+      passed: !incorrect.length, evidence: incorrect.length ? 'Restore the approved title in ' + incorrect.join(', ')
+        : 'Read demonstration files for ' + expected.join(', '),
+    })) };
+    break;
+  }
   case 'implement': {
     const task = job.input.task;
     if (!task) throw new Error('Missing task');

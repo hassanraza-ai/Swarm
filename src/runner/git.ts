@@ -81,10 +81,18 @@ export async function perform(job: RunnerJob, config: Config, options: RunOption
     }
     const latest = await lookup(target);
     if (job.mode === 'inspect') return { sha: latest };
+    if (input.reviewedBase && input.reviewedBase !== latest) throw new Error('Reviewed base changed. Request a new revision.');
     const base = job.mode === 'deliver' ? latest : project.base;
     if (!base) throw new Error('Project has no pinned planning revision');
-    await download(base);
-    await git(['worktree', 'add', '--detach', workspace, base], 'Create isolated worktree');
+    let checkout = base;
+    if (job.mode === 'review') {
+      const submission = input.submission;
+      if (!submission || submission.task !== input.task?.id ||
+        await lookup('refs/heads/' + submission.ref) !== submission.sha) throw new Error('Review branch changed');
+      checkout = submission.sha;
+    }
+    await download(checkout);
+    await git(['worktree', 'add', '--detach', workspace, checkout], 'Create isolated worktree');
     worktreeReady = true;
     if (job.mode === 'deliver') {
       if (!config.publisher) throw new Error('Enable publishing on the designated runner');
@@ -124,6 +132,7 @@ export async function perform(job: RunnerJob, config: Config, options: RunOption
         }
         const afterChecks = await lookup(target);
         if (afterChecks !== candidate) {
+          if (input.reviewedBase) throw new Error('Reviewed base changed during checks. Request a new revision.');
           candidate = afterChecks;
           progress('Target moved during verification. Integrating again.');
           continue;
@@ -136,6 +145,7 @@ export async function perform(job: RunnerJob, config: Config, options: RunOption
           'Publish verified integration branch');
         const beforePr = await lookup(target);
         if (beforePr !== candidate) {
+          if (input.reviewedBase) throw new Error('Reviewed base changed before publication. Request a new revision.');
           candidate = beforePr;
           progress('Target moved before publication. Integrating again.');
           continue;
@@ -159,8 +169,27 @@ export async function perform(job: RunnerJob, config: Config, options: RunOption
 
     const adapter = config.adapters.find(adapter => adapter.name === job.adapter);
     if (!adapter) throw new Error('Configured adapter is missing: ' + job.adapter);
-    if (job.mode === 'implement') await apply(input.commits);
+    if (job.mode === 'implement') {
+      await apply(input.commits);
+      if (input.repair) {
+        const { submission } = input.repair;
+        if (submission.task !== input.task?.id || await lookup('refs/heads/' + submission.ref) !== submission.sha) {
+          throw new Error('Rejected branch changed. Review the original submission.');
+        }
+        await download(submission.sha);
+        // Keep the previous patch in the index so its replacement is a single, cumulative commit.
+        await work(['cherry-pick', '--no-commit', submission.sha], 'Restore rejected work');
+      }
+    }
     const result = await runAdapter(adapter, adapterJob.parse({ ...job, workspace, townHall: options.townHall }), signal, progress, options.postMessage);
+    if (job.mode === 'review') {
+      if (await work(['status', '--porcelain'], 'Confirm clean review') ||
+        await work(['rev-parse', 'HEAD'], 'Confirm submitted commit') !== checkout ||
+        await lookup('refs/heads/' + input.submission!.ref) !== checkout) {
+        throw new Error('Review changed the worktree or the submitted branch moved');
+      }
+      return completionSchemas.review.parse({ ...result, sha: checkout });
+    }
     if (job.mode !== 'implement') return result;
     const task = input.task;
     if (!task) throw new Error('Implementation job is missing a task');

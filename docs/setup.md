@@ -178,6 +178,13 @@ Select **Team board** to view all tasks and filter by assigned role. Choose a ro
 
 Choose **People**, enter an employee's name and position, and select an existing manager or the owner. Open each project’s **Plan** when it is ready for review. Pick that employee under a role before approving. Leaving a role unassigned preserves the original adapter-based workflow.
 
-A named employee can hold several roles but can claim one implementation job at a time across all projects on the same coordinator. Queued jobs for other employees can still run. The approved role selects the computer and adapter. Reporting lines describe the organization and confer no additional tool permissions.
+A named employee can hold several roles but can claim one implementation or review job at a time across all projects on the same coordinator. Queued jobs for other employees can still run. The approved role selects the computer and adapter. Reporting lines describe the organization and confer no additional tool permissions.
 
 The employee directory stays with the workspace. A portable project includes the ID, name and position of assigned specialists in approved work, along with their Town Hall contributions. Reopening it elsewhere does not import the full directory or change historic authorship. A new plan requires a fresh staffing decision.
+
+## Require independent task review
+
+1. Update the coordinator and every participating runner. Pair updated remote runners so their registration advertises the new `review` capability. Use trusted software for every adapter. The built-in Codex adapter requests a read-only sandbox for review. The reference adapter checks only its own demonstration files.
+2. In **People**, hire a reviewer. Leave that employee off all implementation roles. In the approval dialog, choose the reviewer, computer and adapter. Use a different computer for independent device testing. A shared PC uses a new checkout and a separate adapter invocation. Both still share a host trust boundary.
+3. Review the possible extra provider calls. For each task, the owner can authorize up to three reviews and two additional implementations. Retries after disconnection or operational errors can increase calls. No monetary cap is enforced by this option.
+4. Follow the task link to read the evidence for each submission. The coordinator holds dependencies and GitHub result comments until acceptance. If two repairs fail, choose **Request revision**. A changed target base before publication also requires a new plan for reviewed runs.
