@@ -1,10 +1,10 @@
 import type { Desk } from './desks.js';
 
-const columns = [
-  ['Pending', ['proposed', 'waiting', 'cancelled']],
+export const columns = [
+  ['Pending', ['proposed', 'waiting', 'cancelled', 'publishing']],
   ['Ready', ['ready', 'queued']],
   ['In progress', ['running']],
-  ['Blocked', ['failed']],
+  ['Blocked', ['failed', 'held', 'paused']],
   ['Implemented', ['done']],
 ] as const;
 
@@ -34,9 +34,9 @@ export function TeamBoard({ desks, role, filter, focus }: {
         const items = cards.filter(card => states.some(state => card.state === state));
         return <section key={label}>
           <h3>{label} · {items.length}</h3>
-          {items.map(({ task, state, owner, waiting }) => <article key={task.id}>
+          {items.map(({ key, task, state, owner, waiting }) => <article key={task.id}>
             <small>{state}</small>
-            <strong>{task.title}</strong>
+            <a className="card-title" href={'#task/' + key}>{task.title}</a>
             {waiting.length > 0 && <p>Depends on {waiting.join(', ')}</p>}
             <button className="text-link" onClick={() => focus(owner.id)}>{owner.title} ↗</button>
           </article>)}

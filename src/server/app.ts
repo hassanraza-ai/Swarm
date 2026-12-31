@@ -1,3 +1,4 @@
+import { companyBoard } from './board.js';
 import { managePhones, mountPhones } from './phones.js';
 import { mountReplies, type Webhook } from './github-replies.js';
 import { recoverThread } from './mailbox.js';
@@ -200,6 +201,8 @@ export function createApp(db: Pool | LocalStore, options: Options) {
     mailbox: options.mailbox && { repository: options.mailbox.repository, repositoryId: options.mailbox.repositoryId },
     managePhones: Boolean(phonePool && !res.locals.phone), signIn, githubLogin: res.locals.githubLogin, projectsRoot: local?.projectsRoot, localRunnerId: local ? localRunnerId : undefined }));
   owner.get('/projects', async (_req, res) => res.json(local ? await local.summaries() : await act(workflow.projects)));
+  owner.get('/board', async (_req, res) => res.json(local ? await local.board() :
+    await act(async db => companyBoard(db, await directory(db)))));
   owner.get('/employees', async (_req, res) => res.json(await act(directory)));
   owner.post('/employees', async (req, res) => {
     const profile = hireProfile.parse(req.body);

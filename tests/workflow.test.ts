@@ -1,3 +1,4 @@
+import type { CardSummary } from '../src/shared/cards.js';
 import { ingestReply, scanReplies } from '../src/server/github-replies.js';
 import { flushPublication } from '../src/server/mailbox.js';
 import { resumeAfterPublication } from '../src/server/workflow.js';
@@ -313,6 +314,11 @@ test('two runners plan, recover a lease, verify Git work, and retry pull request
     assert.equal(reassigned.job.input.employee?.id, hire.id);
     assert.equal(reassigned.job.id, first.job.id);
     assert.equal(reassigned.job.attempt, 2);
+    const board = () => ok<CardSummary[]>('/board');
+    const moved = (await board()).find(card => card.key === review.revisions[0].id + '/first');
+    assert.equal(moved?.runnerId, (await view()).jobs.find(row => row.id === first.job.id)?.runnerId);
+    assert.equal(moved?.employeeId, hire.id);
+    assert.equal(moved?.attempt, 2);
     assert.equal((await request(jobPath(first, 'complete'), { lease: first.lease, ok: true, result: {} }, alpha.token)).status, 409);
     const afterRetry = await complete(beta, reassigned);
     assert.ok(afterRetry.ok, afterRetry.ok ? undefined : afterRetry.error);
@@ -322,6 +328,8 @@ test('two runners plan, recover a lease, verify Git work, and retry pull request
     assert.equal(await claim(alpha), null);
     const stuck = (await view()).threads?.find(row => row.state === 'uncertain');
     assert.ok(stuck);
+    assert.equal((await board()).find(card => card.key.endsWith('/handoff'))?.state, 'waiting');
+    assert.equal((await board()).find(card => card.key.endsWith('/' + stuck.taskId))?.state, 'publishing');
     offline = false;
     await ok(path + '/threads/' + stuck.id + '/recover', { confirmedAbsent: false });
     assert.ok(await flush());

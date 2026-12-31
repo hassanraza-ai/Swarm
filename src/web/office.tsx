@@ -39,8 +39,9 @@ export function Office({ desks, selected, select, tasks, discuss }: {
       {active.current && <p><strong>{active.current.label}</strong> · Attempt {active.current.attempt}</p>}
       <h3>Assignments</h3>
       {!active.cards.length && <p>{active.id === '$lead' ? 'Coordinates planning and decisions in Town Hall.' : 'No assigned tasks.'}</p>}
-      {active.cards.map(({ task, state, waiting, job }) => <details key={task.id}>
+      {active.cards.map(({ key, task, state, waiting, job }) => <details key={task.id}>
         <summary>{task.title} <small>· {state}</small></summary>
+        <p><a href={'#task/' + key}>Open task details</a></p>
         <p>{task.instructions}</p>
         {waiting.length > 0 && <p>Waiting for {waiting.join(', ')}</p>}
         <ul>{task.acceptance.map((text, i) => <li key={i}>{text}</li>)}</ul>

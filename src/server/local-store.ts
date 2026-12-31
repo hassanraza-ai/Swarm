@@ -1,7 +1,8 @@
+import { companyBoard } from './board.js';
 import { mailboxSchema } from './mailbox.js';
 import { pairingSchema } from './pairing.js';
 import { loginSchema } from './github-login.js';
-import { directorySchema, occupied, staffingSchema } from './employees.js';
+import { directory, directorySchema, occupied, staffingSchema } from './employees.js';
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { isAbsolute, join, resolve } from 'node:path';
@@ -136,6 +137,7 @@ export class LocalStore {
   readonly projectsRoot: string;
   private readonly catalog: string;
   private readonly packages = new Map<string, Package>();
+  private readonly previousRoom = new Map<string, string>();
   private queue: Promise<unknown> = Promise.resolve();
   private readonly copies = new Map<string, Promise<void>>();
   private readonly shutdown = new AbortController();
@@ -317,6 +319,17 @@ export class LocalStore {
     });
   }
 
+  board() {
+    return this.serial(async () => {
+      const employees = await this.use(undefined, directory, 'read');
+      const cards = [];
+      for (const pkg of this.packages.values()) {
+        cards.push(...await this.use(pkg, db => companyBoard(db, employees), 'read'));
+      }
+      return cards;
+    });
+  }
+
   summaries() {
     return this.serial(async () => {
       const groups = [];
@@ -439,10 +452,13 @@ export class LocalStore {
         active += total;
       }
       if (active >= runner.registration.slots) return null;
-      for (const pkg of this.packages.values()) {
+      const rooms = [...this.packages.values()];
+      const start = rooms.findIndex(room => room.id === this.previousRoom.get(runner.id)) + 1;
+      for (const pkg of [...rooms.slice(start), ...rooms.slice(0, start)]) {
         const claim = await this.use(pkg, db => workflow.claim(db, runner,
           runner.registration.slots - active + (totalByPackage.get(pkg.id) ?? 0), busy));
         if (!claim) continue;
+        this.previousRoom.set(runner.id, pkg.id);
         if (claim.job.project.repository === 'local') {
           requireCondition(runner.id === localRunnerId, 'Local project requires the built-in runner', 403);
           claim.job.project.localRepository = join(pkg.path, 'repository');

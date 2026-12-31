@@ -1,0 +1,34 @@
+import { summarizeCard, taskCards } from '../shared/cards.js';
+import type { Employee, Plan } from '../shared/protocol.js';
+import type { JobView, Phase, ThreadView } from '../shared/views.js';
+import type { Database } from './db.js';
+
+type Revision = { project_id: string; id: string; number: number; plan: Plan; approved: boolean; phase: Phase };
+type Work = { project_id: string } & Pick<JobView, 'status' | 'taskId' | 'runnerId' | 'attempt'>;
+type Receipt = { project_id: string } & Pick<ThreadView, 'taskId' | 'state'>;
+type Person = { revision_id: string; id: string; roleId: string; name: string; title: string };
+
+// Only current plan summaries leave the coordinator. Agent inputs, results,
+// discussions, project paths and acceptance text stay out of the company feed.
+export async function companyBoard(db: Database, employees: Employee[]) {
+  const { rows: plans } = await db.query<Revision>(`
+    SELECT r.project_id,r.id,r.number,r.plan,r.approved,p.phase FROM revisions r
+    JOIN projects p ON p.id=r.project_id AND p.generation=r.generation
+    ORDER BY p.updated_at DESC,r.id`);
+  if (!plans.length) return [];
+  const { rows: jobs } = await db.query<Work>(`
+    SELECT j.project_id,j.task_id AS "taskId",j.runner_id AS "runnerId",j.attempt,j.status
+    FROM jobs j JOIN projects p ON p.id=j.project_id AND p.generation=j.generation
+    WHERE j.mode='implement'`);
+  const { rows: staff } = await db.query<Person>(`
+    SELECT s.revision_id,s.role_id AS "roleId",s.employee_id AS id,s.name,s.title
+    FROM staffing s JOIN revisions r ON r.id=s.revision_id
+    JOIN projects p ON p.id=r.project_id AND p.generation=r.generation`);
+  const { rows: threads } = await db.query<Receipt>(`
+    SELECT t.project_id,t.task_id AS "taskId",t.state FROM github_threads t
+    JOIN projects p ON p.id=t.project_id AND p.generation=t.generation`);
+  return plans.flatMap(plan => taskCards(plan.project_id, plan.phase, plan,
+    jobs.filter(job => job.project_id === plan.project_id),
+    staff.filter(person => person.revision_id === plan.id),
+    threads.filter(row => row.project_id === plan.project_id), employees).map(summarizeCard));
+}

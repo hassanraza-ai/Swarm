@@ -47,8 +47,8 @@ function Employment({ person, employees, refresh }: {
   </div>;
 }
 
-export function People({ employees, hire, refresh }: {
-  employees: Employee[]; hire: (profile: Hire) => Promise<void>; refresh: () => Promise<void>;
+export function People({ employees, hire, refresh, queue }: {
+  employees: Employee[]; hire: (profile: Hire) => Promise<void>; queue: (id: string) => void; refresh: () => Promise<void>;
 }) {
   const [selected, select] = useState('');
   const [error, setError] = useState('');
@@ -70,7 +70,10 @@ export function People({ employees, hire, refresh }: {
             <span><strong>{employee.name}</strong><small>{employee.title} · Reports to {manager?.name ?? 'Owner'}</small></span>
             <small>{employee.paused ? 'Paused' : 'Manage'} {selected === employee.id ? '−' : '+'}</small>
             </button>
-            {selected === employee.id && <Employment person={employee} employees={employees} refresh={refresh}/>}
+            {selected === employee.id && <>
+              <button className="text-link" onClick={() => queue(employee.id)}>View assignments across rooms →</button>
+              <Employment person={employee} employees={employees} refresh={refresh}/>
+            </>}
           </div>;
         })}
       </section>

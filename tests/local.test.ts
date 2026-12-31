@@ -1,3 +1,4 @@
+import type { CardSummary } from '../src/shared/cards.js';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -165,6 +166,11 @@ test('a .swarm package carries source and planning history to a fresh installati
     assert.deepEqual((await view()).assignments, []);
     await app.call(path + '/approve', { revisionId, people });
     assert.equal((await view()).assignments?.[0].name, 'Atlas');
+    const board = await app.call<CardSummary[]>('/board');
+    assert.equal(board.length, 3);
+    assert.equal(board.find(card => card.key === revisionId + '/first')?.employeeId, atlas.id);
+    assert.ok(board.every(card => card.projectId === id && !('task' in card) && !('job' in card)));
+    assert.ok(!JSON.stringify(board).includes('I will keep the Git evidence'));
     const interrupted = await app.claim();
     assert.ok(interrupted);
     assert.equal(interrupted.job.mode, 'implement');
@@ -417,6 +423,32 @@ test('reporting changes reject cycles and preserve a single pause event across r
     const person = (await app.call<{ id: string; managerId: string; paused: boolean }[]>('/employees')).find(row => row.id === a.id);
     assert.equal(person?.managerId, c.id);
     assert.equal(person?.paused, true);
+  } finally {
+    await app.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('a busy local room yields the next available slot to another ready room', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'swarm-rotation-'));
+  const app = await serve(root, join(root, 'runner'), 2);
+  try {
+    const paths = [];
+    for (const name of ['Research', 'Reports']) {
+      const { id } = await app.call<{ id: string }>('/projects', {
+        name, repository: 'local', branch: 'main', objective: 'Test runner fairness', constraints: '',
+        runnerIds: [localRunnerId], lead: { runnerId: localRunnerId, adapter: 'reference' }, publisherId: localRunnerId,
+      });
+      paths.push(id);
+    }
+    const inspect = await app.claim();
+    assert.equal(inspect?.job.project.id, paths[0]);
+    assert.ok(inspect);
+    await app.call('/runner/jobs/' + inspect.job.id + '/complete',
+      { lease: inspect.lease, ok: true, result: { sha: 'a'.repeat(40) } }, app.token);
+    assert.equal((await app.claim())?.job.project.id, paths[1]);
+    assert.equal((await app.claim())?.job.project.id, paths[0]);
+    assert.equal(await app.claim(), null);
   } finally {
     await app.close();
     await rm(root, { recursive: true, force: true });

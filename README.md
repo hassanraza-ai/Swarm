@@ -22,6 +22,12 @@ and where to resume.
 
 ![Swarm dashboard showing a plan ready for review, with project status and a handoff path](docs/assets/swarm-overview.webp)
 
+## Manage work across rooms
+
+Open **Board** to see tasks from current plans across projects. Filter by employee, optionally including their entire reporting chain. A task opens its current revision, acceptance criteria, dependencies, computer, attempt, implementation evidence and linked GitHub issue. Use **Open desk** to find the assigned role in the 3D office. Share the task URL with another signed-in workspace client. An obsolete revision link cannot select a similarly named task in a new plan.
+
+In **People**, hire employees and choose their managers. Assign them to roles during plan review. Pausing an employee holds new claims across projects while their running assignment finishes. Use the project's **Cancel run** action to stop the run. A completed implementation still waits for any required GitHub receipt and final integration checks.
+
 ## What the workflow looks like
 
 | Step | What Swarm records | What you control |

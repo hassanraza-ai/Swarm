@@ -105,6 +105,7 @@ async function runClaim(config: Config, auth: string, claim: Claim, shutdown: Ab
 
 export async function poll(config: Config, token: string, signal: AbortSignal) {
   const running = new Set<Promise<void>>();
+  let wake = new AbortController();
   console.log(config.name + ' polling ' + config.server + ' with ' + config.slots + ' slot(s)');
   try {
     while (!signal.aborted) {
@@ -113,8 +114,11 @@ export async function poll(config: Config, token: string, signal: AbortSignal) {
           const claim = claimSchema.parse(await post(config, 'claim', {}, token, signal));
           if (claim) {
             const promise = runClaim(config, token, claim, signal)
-              .finally(() => running.delete(promise));
+              .catch(error => console.error('Could not close assignment', String(error)))
+              .finally(() => { running.delete(promise); wake.abort(); });
             running.add(promise);
+            // Fill remaining slots immediately. The server enforces employee capacity.
+            continue;
           }
         } catch (error) {
           if (error instanceof ApiError && error.status === 401) {
@@ -123,7 +127,9 @@ export async function poll(config: Config, token: string, signal: AbortSignal) {
           if (!signal.aborted) console.error('Claim failed', String(error));
         }
       }
-      await delay(2000, undefined, { signal: signal }).catch(() => {});
+      // Wake as soon as a slot clears or a dependency completes on this PC.
+      await delay(2000, undefined, { signal: AbortSignal.any([signal, wake.signal]) }).catch(() => {});
+      wake = new AbortController();
     }
   } finally {
     await Promise.allSettled(running);

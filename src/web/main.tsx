@@ -1,3 +1,5 @@
+import { CompanyBoard } from './company.js';
+import { TaskPanel } from './task-panel.js';
 import { Review } from './review.js';
 import { api, ApiError, native, forgetPhone } from './mobile.js';
 import { Phones, PhoneLogin } from './phones.js';
@@ -255,6 +257,8 @@ function ProjectPage({ view, runners, workspace, refresh, room, updateRoom, empl
       <h1>{project.name}</h1><p><code>{project.setup.branch}</code>{project.base && <> · Planning revision <code>{project.base.slice(0, 8)}</code></>}</p></div>
       <Status phase={project.phase}/>
     </header>
+    <TaskPanel view={view} employees={employees} runners={runners}
+      focus={desk => updateRoom({ section: 'Office', desk })} discuss={() => setSection('Town Hall')}/>
     <nav className="section-tabs" aria-label="Project sections">{sections.map(tab =>
       <button key={tab} aria-current={tab === section ? 'page' : undefined} onClick={() => setSection(tab)}>{tab}</button>)}</nav>
     <ErrorNotice>{error}</ErrorNotice>
@@ -306,7 +310,7 @@ function ProjectPage({ view, runners, workspace, refresh, room, updateRoom, empl
         </div>}
       </div>)}
     </section>}
-    {section === 'Office' && <Office desks={desksFor(view, runners)} selected={room.desk}
+    {section === 'Office' && <Office desks={desksFor(view, runners, Date.now(), employees)} selected={room.desk}
       select={desk => updateRoom({ desk })} tasks={() => setSection('Tasks')} discuss={() => setSection('Town Hall')}/>}
     {section === 'Team' && <Team project={project} plan={displayPlan} runners={runners}/>}
     {section === 'Tools' && <Tools project={project} runners={runners}/>}
@@ -371,7 +375,7 @@ function ProjectPage({ view, runners, workspace, refresh, room, updateRoom, empl
           <li key={index}><code>{check.executable} {check.args.map(arg => JSON.stringify(arg)).join(' ')}</code></li>)}</ul>
       </details>)}
     </div>}
-    {section === 'Tasks' && <TeamBoard desks={desksFor(view, runners)} role={room.filter}
+    {section === 'Tasks' && <TeamBoard desks={desksFor(view, runners, Date.now(), employees)} role={room.filter}
       filter={filter => updateRoom({ filter })} focus={desk => updateRoom({ desk, section: 'Office' })}/>}
     {section === 'Tasks' && <section className="panel"><h2>Execution tasks</h2>
       {revision ? revision.plan.tasks.map(task => {
@@ -424,6 +428,7 @@ function App() {
     setRooms(current => ({ ...current, [id]: { ...emptyRoom, ...current[id], ...patch } }));
   }
   const [path, setPath] = useState(location.pathname);
+  const [employeeFilter, filterEmployee] = useState('');
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const [runners, setRunners] = useState<RunnerView[]>([]);
   const [workspace, setWorkspace] = useState<WorkspaceSettings>({ local: false, signIn: true });
@@ -434,8 +439,8 @@ function App() {
   const newProject = path === '/projects/new';
   const openProject = path === '/projects/open';
   function navigate(path: string) {
-    if (location.pathname !== path) history.pushState({}, '', path);
-    setPath(path);
+    if (location.pathname + location.hash !== path) history.pushState({}, '', path);
+    setPath(location.pathname);
     setError('');
   }
   useEffect(() => {
@@ -446,7 +451,7 @@ function App() {
   function handle(error: unknown) {
     if (error instanceof ApiError && error.status === 401) {
       setAuth('out');
-      setRooms({}); setEmployees([]);
+      setRooms({}); filterEmployee(''); setEmployees([]);
       setProjects([]);
       setRunners([]);
       setView(null);
@@ -494,6 +499,8 @@ function App() {
   return <div className="shell">
     <aside className="sidebar"><div className="brand"><Mark/><span>Swarm<small>Agent workspace</small></span></div>
       <button className={'nav-link ' + (path === '/' ? 'current' : '')} onClick={() => navigate('/')}><span aria-hidden="true">▦</span> HQ</button>
+      <button className={'nav-link ' + (path === '/board' ? 'current' : '')}
+        onClick={() => { filterEmployee(''); navigate('/board'); }}><span aria-hidden="true">▥</span> Board</button>
       <button className={'nav-link ' + (path === '/runners' ? 'current' : '')} onClick={() => navigate('/runners')}><span aria-hidden="true">◉</span> Runners
         <small>{runners.filter(online).length}</small></button>
       <button className={'nav-link ' + (path === '/employees' ? 'current' : '')} onClick={() => navigate('/employees')}>
@@ -506,11 +513,11 @@ function App() {
       </nav>
       <div className="sidebar-foot"><span className="avatar">O</span><span>{workspace.githubLogin ? '@' + workspace.githubLogin : 'Owner'}<small>Private workspace</small></span>
         {workspace.signIn && <button title="Sign out" aria-label="Sign out" onClick={() => void api('/logout', {}).then(
-          () => { setAuth('out'); setRooms({}); setEmployees([]); setView(null); setProjects([]); setRunners([]); }, handle)}>↗</button>}</div>
+          () => { setAuth('out'); setRooms({}); filterEmployee(''); setEmployees([]); setView(null); setProjects([]); setRunners([]); }, handle)}>↗</button>}</div>
     </aside>
     <div className="work-area">
       <div className="topbar"><RoomPicker projects={projects} navigate={navigate}/><span className="topbar-line"/>
-        <span className="topbar-title">{path === '/employees' ? 'Employees' : path === '/runners' ? 'Runners' : newProject ? 'New project' : openProject ? 'Open project' : projects.find(project => project.id === selected)?.name ?? 'Headquarters'}</span>
+        <span className="topbar-title">{path === '/board' ? 'Company board' : path === '/employees' ? 'Employees' : path === '/runners' ? 'Runners' : newProject ? 'New project' : openProject ? 'Open project' : projects.find(project => project.id === selected)?.name ?? 'Headquarters'}</span>
         <button className="top-new" onClick={() => navigate('/projects/new')}>+ New project</button>
       </div>
       {!!projects.length && <nav className="project-tabs" aria-label="Project tabs">{projects.map(project =>
@@ -518,7 +525,12 @@ function App() {
           onClick={() => navigate('/projects/' + project.id)}>{project.name}</button>)}</nav>}
       <main className="content">
         <ErrorNotice>{error}</ErrorNotice>
-        {path === '/employees' ? <People employees={employees} refresh={refresh} hire={async profile => {
+        {path === '/board' ? <CompanyBoard projects={projects} employees={employees} runners={runners}
+          employee={employeeFilter} select={filterEmployee} open={card => {
+            updateRoom(card.projectId, { section: 'Tasks', filter: '', desk: card.roleId });
+            navigate('/projects/' + card.projectId + '#task/' + card.key);
+          }}/> : path === '/employees' ? <People employees={employees} refresh={refresh}
+          queue={id => { filterEmployee(id); navigate('/board'); }} hire={async profile => {
           const employee = await api<Employee>('/employees', profile);
           setEmployees(list => [...list.filter(item => item.id !== employee.id), employee]);
         }}/> : path === '/runners' ? <RunnerPage runners={runners} workspace={workspace} refresh={refresh}/> : openProject && workspace.local ? <>

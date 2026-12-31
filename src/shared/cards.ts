@@ -1,0 +1,52 @@
+import type { Employee, Plan } from './protocol.js';
+import type { JobView, Phase, ProjectView, ThreadView } from './views.js';
+
+type Revision = Pick<ProjectView['revisions'][number], 'plan' | 'number' | 'id' | 'approved'>;
+type Work = Pick<JobView, 'status' | 'taskId' | 'runnerId' | 'attempt'>;
+type Receipt = Pick<ThreadView, 'taskId' | 'state'>;
+
+export function taskCards<J extends Work>(projectId: string, phase: Phase, revision: Revision,
+  jobs: J[], assignments: ProjectView['assignments'], threads: Receipt[] = [], employees: Employee[] = []) {
+  const { plan } = revision;
+  const work = new Map(jobs.filter(job => job.taskId).map(job => [job.taskId, job]));
+  const pending = new Set(threads.filter(thread => thread.state !== 'confirmed').map(thread => thread.taskId));
+  return plan.tasks.map(task => {
+    const role = plan.roles.find(item => item.id === task.role)!;
+    const person = assignments?.find(item => item.roleId === task.role);
+    const employee = employees.find(item => item.id === person?.id);
+    const job = work.get(task.id);
+    const waiting = task.dependsOn.filter(id => work.get(id)?.status !== 'done' || pending.has(id));
+    const state = job?.status === 'done' ? pending.has(task.id) ? 'publishing' : 'done'
+      : job?.status === 'failed' ? 'failed'
+      : phase === 'cancelled' || job?.status === 'cancelled' ? 'cancelled'
+      : !revision.approved ? 'proposed'
+      : job?.status === 'running' ? 'running'
+      : employee?.paused ? 'paused'
+      : waiting.length ? 'waiting'
+      : phase === 'blocked' ? 'held'
+      : job?.status ?? 'ready';
+    return { key: revision.id + '/' + task.id, projectId, revision: revision.number, task, job, waiting, state,
+      role: role.title, employeeId: person?.id, employeeName: person?.name, runnerId: job?.runnerId ?? role.agent.runnerId,
+      impact: downstream(plan, task.id) };
+  });
+}
+
+function downstream(plan: Plan, id: string) {
+  const reached = new Set([id]);
+  for (const parent of reached) {
+    for (const task of plan.tasks) if (task.dependsOn.includes(parent)) reached.add(task.id);
+  }
+  return reached.size - 1;
+}
+
+export function roomCards(view: ProjectView, employees: Employee[] = []) {
+  const { id, generation, phase } = view.project;
+  const revision = view.revisions.find(item => item.generation === generation);
+  return revision ? taskCards(id, phase, revision, view.jobs.filter(job => job.generation === generation),
+    view.assignments, view.threads, employees) : [];
+}
+
+export function summarizeCard({ task, job, ...summary }: ReturnType<typeof taskCards>[number]) {
+  return { ...summary, roleId: task.role, title: task.title, attempt: job?.attempt ?? 0 };
+}
+export type CardSummary = ReturnType<typeof summarizeCard>;

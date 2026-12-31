@@ -48,3 +48,33 @@ test('a revoked or silent runner never animates as working, and an owner questio
   deepStrictEqual(desksFor(view, [runner], 60_000).map(item => item.state), ['Needs answer', 'Offline', 'Offline']);
   equal(desksFor(view, [{ ...runner, revoked: true }], 1)[1].state, 'Offline');
 });
+
+test('team, desk and company summaries agree about pending publication and staff pauses', async () => {
+  const { roomCards, summarizeCard } = await import('../src/shared/cards.js');
+  const view = fixture();
+  view.jobs[1] = { ...job, status: 'done' };
+  view.threads = [{ id: 'thread', taskId: 'write', repository: 'test/private', issue: 7, state: 'uncertain' }];
+  view.assignments = [{ id: 'atlas', name: 'Atlas', title: 'Writer', roleId: 'editor' }];
+  const cards = roomCards(view).map(summarizeCard);
+  deepStrictEqual(cards.map(item => item.state), ['publishing', 'waiting']);
+  equal(cards[0].impact, 1);
+  equal(cards[1].key, 'plan/edit');
+  equal(desksFor(view, [runner], 1)[2].state, 'Waiting');
+  view.threads[0].state = 'confirmed';
+  const staff = [{ id: 'atlas', name: 'Atlas', title: 'Writer', managerId: null, paused: true }];
+  equal(desksFor(view, [runner], 1, staff)[2].state, 'Paused');
+  equal(roomCards(view, staff)[1].state, 'paused');
+  view.project.phase = 'blocked';
+  equal(roomCards(view)[1].state, 'held');
+  view.project.generation++;
+  equal(roomCards(view).length, 0);
+});
+
+test('a manager queue includes nested reports and excludes unrelated employees', async () => {
+  const { reportsTo } = await import('../src/web/company.js');
+  const staff = ['director', 'lead', 'writer', 'other'].map((id, i) => ({
+    id, name: id, title: id, managerId: [null, 'director', 'lead', null][i], paused: false,
+  }));
+  deepStrictEqual([...reportsTo(staff, 'director')], ['director', 'lead', 'writer']);
+  deepStrictEqual([...reportsTo(staff, 'writer')], ['writer']);
+});
