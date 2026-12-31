@@ -1,0 +1,71 @@
+name: Mobile
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, feat/swarm-hq]
+    paths: ['.github/workflows/mobile.yml', 'scripts/mobile.mjs', 'capacitor.config.json', 'package*.json', 'src/web/**', 'src/shared/**', 'index.html', 'public/**']
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      - run: npm run mobile -- android
+      - run: bash gradlew --no-daemon assembleDebug
+        working-directory: android
+      - uses: actions/upload-artifact@v4
+        with:
+          name: swarm-android-debug
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+  ios:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run mobile -- ios
+      - name: Build simulator app
+        run: |
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath artifacts/ios build
+          ditto -c -k --keepParent artifacts/ios/Build/Products/Debug-iphonesimulator/App.app artifacts/swarm-simulator.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: swarm-ios-simulator
+          path: artifacts/swarm-simulator.zip
+          if-no-files-found: error
+      - name: Launch in an available iPhone simulator
+        run: |
+          DEVICE=$(xcrun simctl list devices available -j | node -e 'let list=JSON.parse(require("fs").readFileSync(0,"utf8")).devices;console.log(Object.values(list).flat().find(d=>d.name.startsWith("iPhone")).udid)')
+          xcrun simctl bootstatus "$DEVICE" -b
+          xcrun simctl install "$DEVICE" artifacts/ios/Build/Products/Debug-iphonesimulator/App.app
+          xcrun simctl launch "$DEVICE" ai.hassanraza.swarmhq
+          sleep 10
+          xcrun simctl io "$DEVICE" screenshot artifacts/launch.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: swarm-ios-launch
+          path: artifacts/launch.png
+          if-no-files-found: error
+      - name: Check unsigned device compilation
+        run: |
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath artifacts/ios CODE_SIGNING_ALLOWED=NO build
