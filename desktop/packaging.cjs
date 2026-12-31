@@ -21,6 +21,7 @@ async function main() {
     desktopName: 'io.github.hassanraza-ai.swarm.desktop',
     description: 'Local workspace for coding agents and portable Swarm projects',
     homepage: 'https://github.com/hassanraza-ai/Swarm',
+    repository: { type: 'git', url: 'https://github.com/hassanraza-ai/Swarm.git' },
     author: { name: 'Swarm contributors', email: 'hassanraza-ai@users.noreply.github.com' },
   }, null, 2));
 

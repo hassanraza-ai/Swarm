@@ -1,0 +1,52 @@
+import { Component, lazy, Suspense, type ReactNode } from 'react';
+import type { Desk } from './desks.js';
+
+const Scene = lazy(() => import('./scene.js'));
+const fallback = <p className="panel">3D is unavailable. Select a desk below to inspect the same work.</p>;
+
+class SceneBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  render() { return this.state.failed ? fallback : this.props.children; }
+}
+
+export function Office({ desks, selected, select, tasks, discuss }: {
+  desks: Desk[]; selected?: string; select: (id: string) => void; tasks: () => void; discuss: () => void;
+}) {
+  const active = desks.find(desk => desk.id === selected) ?? desks[0];
+  const zone = Math.floor(desks.indexOf(active) / 3);
+  const visible = desks.slice(zone * 3, zone * 3 + 3);
+  return <div className="office-layout">
+    <section className="room-stage">
+      <header className="section-head">
+        <h2>Zone {zone + 1} of {Math.ceil(desks.length / 3)}</h2>
+        <button className="button secondary" onClick={tasks}>Team board →</button>
+      </header>
+      <SceneBoundary>
+        <Suspense fallback={<p>Opening the office…</p>}>
+          <Scene desks={visible} selected={active.id} select={select} tasks={tasks}/>
+        </Suspense>
+      </SceneBoundary>
+      <nav className="desk-picker" aria-label="Project desks">
+        {desks.map((desk, index) => <button key={desk.id} aria-pressed={desk.id === active.id}
+          onClick={() => select(desk.id)}><small>Desk {index + 1} · {desk.state}</small>{desk.title}</button>)}
+      </nav>
+    </section>
+    <section className="panel desk-panel" aria-label="Personal board">
+      <div className="crumb">Desk {desks.indexOf(active) + 1} · {active.state}</div>
+      <h2>{active.title}</h2>
+      <p>{active.adapter} · {active.runner?.name ?? 'Unavailable computer'}</p>
+      {active.current && <p><strong>{active.current.label}</strong> · Attempt {active.current.attempt}</p>}
+      <h3>Assignments</h3>
+      {!active.cards.length && <p>{active.id === '$lead' ? 'Coordinates planning and decisions in Town Hall.' : 'No assigned tasks.'}</p>}
+      {active.cards.map(({ task, state, waiting, job }) => <details key={task.id}>
+        <summary>{task.title} <small>· {state}</small></summary>
+        <p>{task.instructions}</p>
+        {waiting.length > 0 && <p>Waiting for {waiting.join(', ')}</p>}
+        <ul>{task.acceptance.map((text, i) => <li key={i}>{text}</li>)}</ul>
+        {job?.error && <p className="job-error">{job.error}</p>}
+      </details>)}
+      <button className="button" onClick={discuss}>Open Town Hall</button>
+    </section>
+  </div>;
+}

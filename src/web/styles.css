@@ -276,3 +276,27 @@ ul { padding-left: 1.2rem; }
   .project-card, .page-title, .hall-room, .hall-side, .hall-person, .form { min-width: 0; overflow-wrap: anywhere; }
   .hall-layout { grid-template-columns: minmax(0, 1fr); }
 }
+.office-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(240px, .42fr); gap: 16px; align-items: start; margin-top: 16px; }
+.room-stage { border: 1px solid var(--line); background: #e6eee5; border-radius: 16px; overflow: hidden; }
+.room-stage header { padding: 14px 16px 0; margin: 0; }
+.scene { aspect-ratio: 1.48; cursor: pointer; }
+.desk-picker { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(148px,100%),1fr)); gap: 8px; padding: 12px; }
+.desk-picker button { text-align: left; padding: 12px; background: var(--paper); border: 1px solid var(--line); border-radius: 9px; font-weight: 650; overflow-wrap: anywhere; }
+.desk-picker small { display: block; margin-bottom: 4px; font-weight: 450; }
+.desk-picker button[aria-pressed=true] { background: #235241; color: white; }
+.desk-picker button[aria-pressed=true] small { color: #cce4dc; }
+.desk-panel { overflow-wrap: anywhere; }
+.desk-panel .button { margin-top: 16px; }
+@media (max-width: 1000px) { .office-layout { grid-template-columns: minmax(0,1fr); } }
+.board { margin: 20px 0; }
+.board label { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.board select { width: auto; max-width: 180px; }
+.lanes { display: grid; grid-template-columns: repeat(5, minmax(0,1fr)); gap: 10px; }
+.lanes section { background: #e5ebe2; padding: 10px; border-radius: 12px; }
+.lanes h3 { font-size: .86rem; margin: 0; }
+.lanes article { border-radius: 9px; background: var(--paper); padding: 10px; margin-top: 10px; overflow-wrap: anywhere; font-size: .87rem; }
+.lanes small { text-transform: capitalize; }
+.lanes strong { display: block; margin-block: 6px; }
+.lanes button { text-align: left; overflow-wrap: anywhere; min-height: 36px; }
+@media (max-width: 1100px) { .lanes { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+@media (max-width: 575px) { .lanes { grid-template-columns: minmax(0,1fr); } .board header { flex-wrap: wrap; } }

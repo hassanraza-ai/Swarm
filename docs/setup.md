@@ -114,3 +114,11 @@ Use the desktop build for local execution. For phone access, open your authentic
 - On Android, use the browser menu and choose **Install app** or **Add to Home screen**.
 
 This is the installable web client. It uses the same server and owner session model as the dashboard. Agent execution stays on the enrolled computers. Reconnect before acting on decisions. The offline screen does not cache project records or queue writes.
+
+### Explore an office
+
+Open a project and select **Office**. A lead desk appears first. When a plan arrives, each role gets a desk. Select a person in the room or use the named desk buttons underneath. Every three desks form a zone. The panel shows current work, the computer and assigned acceptance criteria. During implementation a seated worker moves only while the assigned job is running and the runner is online. Reduced motion disables typing.
+
+Select **Team board** to view all tasks and filter by assigned role. Choose a role on a card to return to that desk. Use the execution list below the board for job details and retries. Implemented tasks still need integrated verification before project delivery.
+
+![Swarm Office with the lead selected and two writer desks](assets/hq-office.png)

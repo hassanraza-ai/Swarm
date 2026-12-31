@@ -4,6 +4,9 @@ import type { ProjectSetup } from '../shared/protocol.js';
 import type { JobView, Phase, ProjectSummary, ProjectView, RunnerView } from '../shared/views.js';
 import { Team, Tools, TownHall } from './town-hall.js';
 import { emptyRoom, Inbox, RoomPicker, sections, type RoomState } from './rooms.js';
+import { Office } from './office.js';
+import { TeamBoard } from './board.js';
+import { desksFor } from './desks.js';
 import './styles.css';
 
 interface WorkspaceSettings {
@@ -268,6 +271,8 @@ function ProjectPage({ view, runners, workspace, refresh, room, updateRoom }: {
         await api('/projects/' + project.id + '/town-hall', message);
         await refresh();
       }}/>}
+    {section === 'Office' && <Office desks={desksFor(view, runners)} selected={room.desk}
+      select={desk => updateRoom({ desk })} tasks={() => setSection('Tasks')} discuss={() => setSection('Town Hall')}/>}
     {section === 'Team' && <Team project={project} plan={revision?.plan} runners={runners}/>}
     {section === 'Tools' && <Tools project={project} runners={runners}/>}
     {section === 'Overview' && <div className="columns"><div className="stack">
@@ -315,6 +320,8 @@ function ProjectPage({ view, runners, workspace, refresh, room, updateRoom }: {
           <li key={index}><code>{check.executable} {check.args.map(arg => JSON.stringify(arg)).join(' ')}</code></li>)}</ul>
       </details>)}
     </div>}
+    {section === 'Tasks' && <TeamBoard desks={desksFor(view, runners)} role={room.filter}
+      filter={filter => updateRoom({ filter })} focus={desk => updateRoom({ desk, section: 'Office' })}/>}
     {section === 'Tasks' && <section className="panel"><h2>Execution tasks</h2>
       {revision ? revision.plan.tasks.map(task => {
         const job = jobs.find(job => job.taskId === task.id);

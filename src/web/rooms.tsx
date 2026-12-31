@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ProjectSummary } from '../shared/views.js';
 
-export const sections = ['Town Hall', 'Overview', 'Plan', 'Tasks', 'Team', 'Tools', 'Activity'] as const;
+export const sections = ['Town Hall', 'Office', 'Overview', 'Plan', 'Tasks', 'Team', 'Tools', 'Activity'] as const;
 export type RoomState = {
   section: typeof sections[number];
+  desk?: string;
+  filter?: string;
   draft: string;
   reply: string | null;
 };
