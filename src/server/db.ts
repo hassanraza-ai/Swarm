@@ -1,3 +1,4 @@
+import { loginSchema } from './github-login.js';
 import { directorySchema, staffingSchema } from './employees.js';
 import pg, { type QueryResultRow } from 'pg';
 import { backfillDiscussion, townHallSchema } from './town-hall.js';
@@ -69,6 +70,7 @@ export async function migrate(db: pg.Pool) {
       CREATE INDEX IF NOT EXISTS events_project_idx ON events(project_id, id DESC);
     `);
     await client.query(directorySchema);
+    await client.query(loginSchema);
     await client.query(staffingSchema);
     await client.query(townHallSchema);
     await backfillDiscussion(client);

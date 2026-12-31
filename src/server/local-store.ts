@@ -1,3 +1,4 @@
+import { loginSchema } from './github-login.js';
 import { directorySchema, occupied, staffingSchema } from './employees.js';
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
@@ -155,6 +156,7 @@ export class LocalStore {
         CREATE TABLE IF NOT EXISTS packages(id TEXT PRIMARY KEY, path TEXT NOT NULL UNIQUE);
       `);
       db.exec(directorySchema);
+      db.exec(loginSchema);
       const saved = db.prepare('SELECT path FROM packages').all().map(row => String(row.path));
       const discovered = (await readdir(store.projectsRoot, { withFileTypes: true }))
         .filter(entry => entry.isDirectory() && entry.name.endsWith('.swarm')).map(entry => join(store.projectsRoot, entry.name));

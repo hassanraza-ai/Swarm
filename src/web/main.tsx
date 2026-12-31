@@ -13,6 +13,7 @@ import './styles.css';
 interface WorkspaceSettings {
   local: boolean;
   signIn: boolean;
+  githubLogin?: string;
   projectsRoot?: string;
   localRunnerId?: string;
 }
@@ -54,6 +55,10 @@ function Button({ children, onClick, secondary = false, disabled = false, submit
 }
 function Login({ onLogin }: { onLogin: () => void }) {
   const [password, setPassword] = useState('');
+  const [methods, setMethods] = useState<{ github: boolean; password: boolean }>();
+  useEffect(() => {
+    void api<{ github: boolean; password: boolean }>('/auth/methods').then(setMethods, error => setError(errorText(error)));
+  }, []);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   async function submit(event: FormEvent) {
@@ -70,12 +75,14 @@ function Login({ onLogin }: { onLogin: () => void }) {
     <div className="login-brand"><Mark/><strong>Swarm</strong></div>
     <h1>Sign in to Swarm</h1>
     <p>Open your private workspace for coding agents.</p>
-    <form className="form" onSubmit={submit}>
+    <ErrorNotice>{error || (new URLSearchParams(location.search).get('signin') === 'failed' &&
+      'GitHub sign-in failed. Use the configured owner account and try again.')}</ErrorNotice>
+    {methods?.github && <a className="button" href="/api/v1/auth/github">Sign in with GitHub</a>}
+    {methods?.password && <form className="form" onSubmit={submit}>
       <label>Owner password<input type="password" autoComplete="current-password" required value={password}
         onChange={event => setPassword(event.target.value)}/></label>
-      <ErrorNotice>{error}</ErrorNotice>
       <Button submit disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</Button>
-    </form>
+    </form>}
   </section></main>;
 }
 
@@ -461,7 +468,7 @@ function App() {
           onClick={() => navigate('/projects/' + project.id)}><span className="rail-dot" aria-hidden="true"/>{project.name}</button>)}
         {!projects.length && <p>No projects yet</p>}
       </nav>
-      <div className="sidebar-foot"><span className="avatar">O</span><span>Owner<small>Private workspace</small></span>
+      <div className="sidebar-foot"><span className="avatar">O</span><span>{workspace.githubLogin ? '@' + workspace.githubLogin : 'Owner'}<small>Private workspace</small></span>
         {workspace.signIn && <button title="Sign out" aria-label="Sign out" onClick={() => void api('/logout', {}).then(
           () => { setAuth('out'); setRooms({}); setEmployees([]); setView(null); setProjects([]); setRunners([]); }, handle)}>↗</button>}</div>
     </aside>

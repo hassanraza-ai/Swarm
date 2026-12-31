@@ -44,11 +44,22 @@ Point an HTTPS reverse proxy at the local app on `127.0.0.1:8080`. Start Swarm w
 The PostgreSQL deployment serves projects from a central database. Existing installations can continue using it.
 
 1. Point a DNS name at a server you control. Install Docker with Compose and allow inbound ports 80 and 443 for Caddy.
-2. Clone this repository on the server. Copy `.env.example` to `.env` and set `SWARM_DOMAIN`, a random `POSTGRES_PASSWORD`, and an owner password of at least 16 characters.
+2. Clone this repository on the server. Copy `.env.example` to `.env` and set `SWARM_DOMAIN`, a random `POSTGRES_PASSWORD`, and either an owner password of at least 16 characters or [GitHub sign-in](#sign-in-with-github).
 3. Run `docker compose up -d --build`, then open `https://<your-domain>` and sign in. Caddy terminates HTTPS. PostgreSQL and the app use the private Compose network.
 4. Back up the PostgreSQL database and the deployment configuration. Projects, decisions, job history, and approvals live in PostgreSQL. Git commits and pull requests live in GitHub.
 
 An initial build downloads the container images and locked npm dependencies. Later builds can reuse the image layers and npm install layer unless the lockfile changes.
+
+## Sign in with GitHub
+
+A self-hosted workspace can use a GitHub App to authenticate its owner. Use a separate GitHub App for development, grant it no repository write permissions, and configure the callback to match the externally visible origin exactly. See [GitHub's web application flow](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-user-access-token-for-a-github-app).
+
+1. For a deployment at `https://office.example`, register `https://office.example/api/v1/auth/github/callback` as the callback. Configure `SWARM_ORIGIN` with the origin only. Compose derives it from `SWARM_DOMAIN`.
+2. Verify the owner's account using `gh api user --jq '[.login, .id]'`. Set `SWARM_GITHUB_OWNER_ID` to that **numeric account ID**. Set `SWARM_GITHUB_CLIENT_ID` and `SWARM_GITHUB_CLIENT_SECRET` on the coordinator only. Keep secrets out of source control, screenshots, runner configs and project packages.
+3. Restart the service. On a second computer or phone open the HTTPS workspace in the system browser and choose **Sign in with GitHub**. Verify the account shown in the sidebar and test sign-out. If the password is also configured, either method grants owner access. After verifying recovery access, leave `SWARM_OWNER_PASSWORD` blank for GitHub-only login.
+4. For an account change, update the configured numeric ID and restart. Swarm checks the active ID on every authenticated request. To permanently invalidate all browser sessions, clear the sessions table during maintenance. Do this too if a secret is compromised.
+
+The coordinator binds a one-time, ten-minute state to the initiating browser with PKCE. It uses the GitHub token to fetch identity and discards it. A separate Swarm session lasts up to twelve hours. Removing GitHub authorization alone does not immediately end that session. Repository access, issue synchronization and runner credentials are separate from owner login. Keep the local-only desktop experience on loopback. Open the shared HTTPS dashboard in the system browser for this sign-in flow.
 
 ## Connect a runner
 

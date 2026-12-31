@@ -1,5 +1,6 @@
+import { mountGitHubLogin, type GitHubLogin, type Identity } from './github-login.js';
 import { directory, hire } from './employees.js';
-import express, { type ErrorRequestHandler, type Request } from 'express';
+import express, { type ErrorRequestHandler, type Request, type Response } from 'express';
 import { createHash, scryptSync, timingSafeEqual } from 'node:crypto';
 import type { Pool } from 'pg';
 import { z } from 'zod';
@@ -18,6 +19,7 @@ const completionBody = z.discriminatedUnion('ok', [
 
 interface Options {
   ownerPassword?: string;
+  github?: GitHubLogin;
   origin: string;
 }
 export function createApp(db: Pool | LocalStore, options: Options) {
@@ -35,6 +37,7 @@ export function createApp(db: Pool | LocalStore, options: Options) {
   };
   const local = db instanceof LocalStore ? db : undefined;
   const ownerPassword = options.ownerPassword ? createHash('sha256').update(options.ownerPassword).digest() : undefined;
+  const signIn = Boolean(ownerPassword || options.github);
   const ownerHost = new URL(options.origin).host;
   let failures = 0, failureReset = 0;
   const act = <T>(fn: (client: Database) => Promise<T>, scope: Parameters<LocalStore['transaction']>[0] = 'catalog') =>
@@ -117,14 +120,28 @@ export function createApp(db: Pool | LocalStore, options: Options) {
   runner.use((_req, _res) => { throw new HttpError(404, 'Runner endpoint not found'); });
 
   api.use((req, _res, next) => {
-    if (!ownerPassword) requireCondition(local && req.headers.host === ownerHost, 'Invalid local app host', 403);
+    if (!signIn) requireCondition(local && req.headers.host === ownerHost, 'Invalid local app host', 403);
     if (!['GET', 'HEAD'].includes(req.method)) {
       requireCondition(req.headers.origin === options.origin, 'Request origin is invalid', 403);
     }
     next();
   });
+  async function startSession(req: Request, res: Response, identity?: Identity) {
+    const existing = cookieSecret(req);
+    const value = workflow.token();
+    await act(async db => {
+      if (existing.success) await db.query('DELETE FROM sessions WHERE token_hash=$1', [workflow.hash(existing.data)]);
+      await db.query('DELETE FROM sessions WHERE expires_at<=now()');
+      await db.query('INSERT INTO sessions VALUES($1,$2)', [workflow.hash(value), new Date(Date.now() + 12 * 60 * 60 * 1000).toISOString()]);
+      if (identity) await db.query('INSERT INTO github_sessions(token_hash,user_id,login) VALUES($1,$2,$3)',
+        [workflow.hash(value), identity.userId, identity.login]);
+    });
+    res.cookie(cookieName, value, { ...cookie, maxAge: 12 * 60 * 60 * 1000 });
+  }
+  api.get('/auth/methods', (_req, res) => res.json({ password: Boolean(ownerPassword), github: Boolean(options.github) }));
+  if (options.github) mountGitHubLogin(api, options.origin, options.github, act, startSession);
   api.post('/login', async (req, res) => {
-    requireCondition(ownerPassword, 'Sign-in is disabled in local mode', 404);
+    requireCondition(ownerPassword, 'Password sign-in is disabled', 404);
     const password = z.object({ password: z.string().max(1024) }).parse(req.body).password;
     if (failureReset < Date.now()) {
       failures = 0;
@@ -136,22 +153,20 @@ export function createApp(db: Pool | LocalStore, options: Options) {
       failures++;
       throw new HttpError(401, 'Owner password is incorrect');
     }
-    const existing = cookieSecret(req);
-    const value = workflow.token();
-    await act(async db => {
-      if (existing.success) await db.query('DELETE FROM sessions WHERE token_hash=$1', [workflow.hash(existing.data)]);
-      await db.query('DELETE FROM sessions WHERE expires_at<=now()');
-      await db.query('INSERT INTO sessions VALUES($1,$2)', [workflow.hash(value), new Date(Date.now() + 12 * 60 * 60 * 1000).toISOString()]);
-    });
-    res.cookie(cookieName, value, { ...cookie, maxAge: 12 * 60 * 60 * 1000 }).json({ ok: true });
+    await startSession(req, res);
+    res.json({ ok: true });
   });
   api.use(owner);
   owner.use(async (req, _res, next) => {
-    if (!ownerPassword) return next();
+    if (!signIn) return next();
     const credential = cookieSecret(req);
     requireCondition(credential.success, 'Sign in to Swarm', 401);
-    const valid = await act(db => db.query('SELECT 1 FROM sessions WHERE token_hash=$1 AND expires_at>now()', [workflow.hash(credential.data)]));
-    requireCondition(valid.rowCount, 'Session expired. Sign in to Swarm.', 401);
+    const { rows: [session] } = await act(db => db.query<{ user_id: string | null; login: string | null }>(
+      'SELECT g.user_id,g.login FROM sessions s LEFT JOIN github_sessions g ON g.token_hash=s.token_hash WHERE s.token_hash=$1 AND s.expires_at>now()',
+      [workflow.hash(credential.data)]));
+    requireCondition(session && (session.user_id ? session.user_id === options.github?.ownerId : ownerPassword),
+      'Session expired. Sign in to Swarm.', 401);
+    _res.locals.githubLogin = session.login;
     next();
   });
   owner.post('/logout', async (req, res) => {
@@ -160,7 +175,7 @@ export function createApp(db: Pool | LocalStore, options: Options) {
     res.clearCookie(cookieName, cookie).json({ ok: true });
   });
   owner.get('/workspace', (_req, res) => res.json({ local: Boolean(local),
-    signIn: Boolean(ownerPassword), projectsRoot: local?.projectsRoot, localRunnerId: local ? localRunnerId : undefined }));
+    signIn, githubLogin: res.locals.githubLogin, projectsRoot: local?.projectsRoot, localRunnerId: local ? localRunnerId : undefined }));
   owner.get('/projects', async (_req, res) => res.json(local ? await local.summaries() : await act(workflow.projects)));
   owner.get('/employees', async (_req, res) => res.json(await act(directory)));
   owner.post('/employees', async (req, res) => {

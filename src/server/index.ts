@@ -1,3 +1,4 @@
+import { githubSettings } from './github-login.js';
 import express from 'express';
 import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
@@ -9,7 +10,10 @@ import { reap } from './workflow.js';
 import { configSchema, registration } from '../runner/config.js';
 import { poll } from '../runner/poll.js';
 
-const ownerPassword = process.env.SWARM_OWNER_PASSWORD;
+const ownerPassword = process.env.SWARM_OWNER_PASSWORD || undefined;
+const github = githubSettings(process.env);
+delete process.env.SWARM_GITHUB_CLIENT_SECRET;
+delete process.env.SWARM_OWNER_PASSWORD;
 const port = Number(process.env.PORT ?? 8080);
 const host = process.env.HOST ?? '127.0.0.1';
 const origin = process.env.SWARM_ORIGIN ?? 'http://127.0.0.1:' + port;
@@ -20,14 +24,14 @@ if (url.origin !== origin || (url.protocol !== 'https:' && !(url.protocol === 'h
 }
 const storage = process.env.SWARM_STORAGE ?? (process.env.DATABASE_URL || process.env.PGHOST ? 'postgres' : 'local');
 if (storage !== 'local' && storage !== 'postgres') throw new Error('SWARM_STORAGE must be local or postgres');
-const passwordRequired = storage === 'postgres' || url.protocol === 'https:' || !isLoopback(host);
-if ((passwordRequired && !ownerPassword) || (ownerPassword && (ownerPassword.length < 16 || ownerPassword.length > 1024))) {
-  throw new Error('Set SWARM_OWNER_PASSWORD to a password of at least 16 characters');
+const authRequired = storage === 'postgres' || url.protocol === 'https:' || !isLoopback(host);
+if ((authRequired && !ownerPassword && !github) || (ownerPassword && (ownerPassword.length < 16 || ownerPassword.length > 1024))) {
+  throw new Error('Configure GitHub sign-in or set SWARM_OWNER_PASSWORD to a password of at least 16 characters');
 }
 const home = resolve(process.env.SWARM_HOME ?? join(homedir(), 'Swarm'));
 const local = storage === 'local' ? await LocalStore.open(home) : undefined;
 if (!local) await migrate(pool);
-const app = createApp(local ?? pool, { ownerPassword, origin });
+const app = createApp(local ?? pool, { ownerPassword, github, origin });
 const web = resolve('dist/web');
 app.use(express.static(web, { index: false, dotfiles: 'deny' }));
 app.get(['/', '/projects/:id', '/runners', '/employees'], (_req, res) => res.sendFile('index.html', { root: web }));
