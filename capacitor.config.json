@@ -1,0 +1,8 @@
+{
+  "appId": "ai.hassanraza.swarmhq",
+  "appName": "Swarm HQ",
+  "webDir": "dist/web",
+  "server": { "hostname": "localhost", "androidScheme": "https", "iosScheme": "capacitor" },
+  "android": { "allowMixedContent": false },
+  "backgroundColor": "#162421"
+}

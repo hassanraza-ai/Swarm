@@ -1,3 +1,5 @@
+import { api, ApiError, native, forgetPhone } from './mobile.js';
+import { Phones, PhoneLogin } from './phones.js';
 import { DevicePairing } from './pairing.js';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -14,6 +16,7 @@ import './styles.css';
 interface WorkspaceSettings {
   local: boolean;
   signIn: boolean;
+  managePhones?: boolean;
   githubLogin?: string;
   mailbox?: { repository: string; repositoryId: number };
   projectsRoot?: string;
@@ -24,17 +27,6 @@ const labels: Record<Phase, string> = {
   planning: 'Planning', owner_input: 'Decision needed', review: 'Ready for review', executing: 'In progress',
   verifying: 'Verifying', delivered: 'Delivered', blocked: 'Blocked', cancelled: 'Cancelled',
 };
-class ApiError extends Error {
-  constructor(public status: number, message: string) { super(message); }
-}
-async function api<T>(path: string, body?: object): Promise<T> {
-  const response = await fetch('/api/v1' + path, body === undefined ? undefined : {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
-  });
-  const data = await response.json();
-  if (!response.ok) throw new ApiError(response.status, data.error ?? 'Request failed');
-  return data as T;
-}
 const online = (runner: RunnerView) => !runner.revoked && Date.now() - Date.parse(runner.lastSeen) < 60_000;
 const time = (value: string) => new Date(value).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 const shortRepo = (value: string) => value === 'local' ? 'Local repository' : value.replace('https://github.com/', '').replace(/\.git$/, '');
@@ -178,9 +170,10 @@ function RunnerPage({ runners, workspace, refresh }: {
   }
   return <>
     <header className="page-title"><div><h1>Runners</h1><p>Connect the computers that will run your agents.</p></div>
-      <Button onClick={() => void enroll()} disabled={busy}>Generate enrollment code</Button></header>
+      {!native && <Button onClick={() => void enroll()} disabled={busy}>Generate enrollment code</Button>}</header>
     <ErrorNotice>{error}</ErrorNotice>
-    <DevicePairing api={api} refresh={refresh}/>
+    {workspace.managePhones && <Phones/>}
+    {native ? <p>Use the signed-in browser to manage devices.</p> : <DevicePairing api={api} refresh={refresh}/>}
     {code && <section className="panel enrollment"><h2>One-time enrollment code</h2>
       <p>Use this code with the runner’s <code>enroll</code> command within 15 minutes.</p>
       <div className="inline"><code className="secret">{code}</code><Button secondary onClick={() => {
@@ -188,11 +181,11 @@ function RunnerPage({ runners, workspace, refresh }: {
       }}>{copied ? 'Copied' : 'Copy'}</Button></div>
     </section>}
     <section className="panel"><div className="section-head"><h2>Connected computers</h2><span className="muted">{runners.filter(online).length} online</span></div>
-      {!runners.length && <p className="muted">No runners enrolled. Generate a code to connect your first computer.</p>}
+      {!runners.length && <p className="muted">No runners enrolled. Generate a code in your browser to connect your first computer.</p>}
       {runners.map(runner => <div key={runner.id} className="runner-row">
         <div><strong>{runner.name}</strong><p>{runner.adapters.map(adapter => adapter.name).join(', ')} · {runner.slots} {runner.slots === 1 ? 'slot' : 'slots'}{runner.publisher ? ' · Can publish' : ''}</p></div>
         <span className={'status ' + (online(runner) ? 'delivered' : '')}><i aria-hidden="true"/>{runner.revoked ? 'Revoked' : online(runner) ? 'Online' : 'Offline'}</span>
-        {!runner.revoked && runner.id !== workspace.localRunnerId && <Button secondary onClick={() => void revoke(runner)}>Revoke</Button>}
+        {!native && !runner.revoked && runner.id !== workspace.localRunnerId && <Button secondary onClick={() => void revoke(runner)}>Revoke</Button>}
       </div>)}
     </section>
   </>;
@@ -486,7 +479,12 @@ function App() {
   }, [selected, newProject, openProject, auth]);
 
   if (auth === 'loading') return <main className="login"><div className="login-card"><Mark/><p>Connecting to Swarm…</p>
-    <ErrorNotice>{error}</ErrorNotice></div></main>;
+    <ErrorNotice>{error}</ErrorNotice>
+    {native && error && <><p>Check your connection. Swarm will retry automatically.</p>
+      <button className="button secondary" onClick={() => void forgetPhone().then(() => location.replace('/'), handle)}>
+        Forget this phone locally</button><p>Also revoke this device in your browser.</p></>}
+    </div></main>;
+  if (auth === 'out' && native) return <PhoneLogin connected={() => { navigate('/'); setAuth('loading'); }}/>;
   if (auth === 'out') return <Login onLogin={() => { setError(''); setAuth('loading'); }}/>;
   return <div className="shell">
     <aside className="sidebar"><div className="brand"><Mark/><span>Swarm<small>Agent workspace</small></span></div>
@@ -568,6 +566,6 @@ function App() {
 
 createRoot(document.getElementById('root')!).render(<App/>);
 
-if ('serviceWorker' in navigator && !navigator.userAgent.includes('Electron/')) {
+if (!native && 'serviceWorker' in navigator && !navigator.userAgent.includes('Electron/')) {
   void navigator.serviceWorker.register('/sw.js').catch(() => console.warn('Swarm offline notice is unavailable'));
 }

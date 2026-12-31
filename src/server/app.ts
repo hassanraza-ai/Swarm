@@ -1,3 +1,4 @@
+import { managePhones, mountPhones } from './phones.js';
 import { mountReplies, type Webhook } from './github-replies.js';
 import { recoverThread } from './mailbox.js';
 import type { Destination } from './github-issues.js';
@@ -135,6 +136,9 @@ export function createApp(db: Pool | LocalStore, options: Options) {
   });
   runner.use((_req, _res) => { throw new HttpError(404, 'Runner endpoint not found'); });
 
+  const phonePool = secure && signIn && !(db instanceof LocalStore) ? db : undefined;
+  if (phonePool) mountPhones(api, owner, phonePool, Boolean(ownerPassword), options.github?.ownerId);
+
   api.use((req, _res, next) => {
     if (!signIn) requireCondition(local && req.headers.host === ownerHost, 'Invalid local app host', 403);
     if (!['GET', 'HEAD'].includes(req.method)) {
@@ -174,7 +178,7 @@ export function createApp(db: Pool | LocalStore, options: Options) {
   });
   api.use(owner);
   owner.use(async (req, _res, next) => {
-    if (!signIn) return next();
+    if (!signIn || _res.locals.phone) return next();
     const credential = cookieSecret(req);
     requireCondition(credential.success, 'Sign in to Swarm', 401);
     const { rows: [session] } = await act(db => db.query<{ user_id: string | null; login: string | null }>(
@@ -182,9 +186,11 @@ export function createApp(db: Pool | LocalStore, options: Options) {
       [workflow.hash(credential.data)]));
     requireCondition(session && (session.user_id ? session.user_id === options.github?.ownerId : ownerPassword),
       'Session expired. Sign in to Swarm.', 401);
+    _res.locals.session = workflow.hash(credential.data);
     _res.locals.githubLogin = session.login;
     next();
   });
+  if (phonePool) managePhones(owner, phonePool);
   owner.post('/logout', async (req, res) => {
     const credential = cookieSecret(req);
     if (credential.success) await act(db => db.query('DELETE FROM sessions WHERE token_hash=$1', [workflow.hash(credential.data)]));
@@ -192,7 +198,7 @@ export function createApp(db: Pool | LocalStore, options: Options) {
   });
   owner.get('/workspace', (_req, res) => res.json({ local: Boolean(local),
     mailbox: options.mailbox && { repository: options.mailbox.repository, repositoryId: options.mailbox.repositoryId },
-    signIn, githubLogin: res.locals.githubLogin, projectsRoot: local?.projectsRoot, localRunnerId: local ? localRunnerId : undefined }));
+    managePhones: Boolean(phonePool && !res.locals.phone), signIn, githubLogin: res.locals.githubLogin, projectsRoot: local?.projectsRoot, localRunnerId: local ? localRunnerId : undefined }));
   owner.get('/projects', async (_req, res) => res.json(local ? await local.summaries() : await act(workflow.projects)));
   owner.get('/employees', async (_req, res) => res.json(await act(directory)));
   owner.post('/employees', async (req, res) => {

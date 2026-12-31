@@ -7,3 +7,6 @@ coverage/
 *.swarm/
 desktop/.app/
 artifacts/
+
+/android/
+/ios/

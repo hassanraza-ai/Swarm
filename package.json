@@ -14,7 +14,8 @@
     "build": "tsc -p tsconfig.runtime.json && vite build",
     "start": "node dist/server/index.js",
     "runner": "node dist/runner/index.js",
-    "test": "tsx --test --test-concurrency=1 tests/*.test.ts"
+    "test": "tsx --test --test-concurrency=1 tests/*.test.ts",
+    "mobile": "npm run build && node scripts/mobile.mjs"
   },
   "dependencies": {
     "@octokit/auth-app": "^8.3.1",
@@ -27,6 +28,11 @@
     "zod": "^4.1.0"
   },
   "devDependencies": {
+    "@aparajita/capacitor-secure-storage": "^8.0.1",
+    "@capacitor/android": "^8.7.2",
+    "@capacitor/cli": "^8.7.2",
+    "@capacitor/core": "^8.7.2",
+    "@capacitor/ios": "^8.7.2",
     "@types/express": "^5.0.0",
     "@types/node": "^22.0.0",
     "@types/pg": "^8.15.0",

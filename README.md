@@ -8,6 +8,8 @@
 
 <p align="center">
   <a href="https://github.com/hassanraza-ai/Swarm/actions/workflows/desktop.yml">Desktop builds</a>
+  · <a href="docs/swarm-hq.md">HQ roadmap</a>
+  · <a href="docs/mobile.md">Android and iOS</a>
   · <a href="#quick-start">Quick start</a>
   · <a href="#try-the-handoff">Try the handoff</a>
   · <a href="docs/setup.md">Setup guide</a>
@@ -34,6 +36,7 @@ and where to resume.
 | Where you want to work | What you need |
 | --- | --- |
 | **Desktop** | Open [Desktop builds](https://github.com/hassanraza-ai/Swarm/actions/workflows/desktop.yml), select a successful run, and download the artifact for Linux x64, Windows x64, or macOS ARM64. These unsigned development builds include the app runtime. |
+| **Phone** | Install the web client from a shared HTTPS workspace or [build and pair the Android or iOS development app](docs/mobile.md). |
 | **Browser on your PC** | Install Node.js 22.13+ and Git, then start the local workspace with the commands below. |
 | **Remote runners or self-hosting** | Follow the [remote-runner and deployment setup](docs/setup.md#connect-remote-runners-to-a-local-installation). |
 

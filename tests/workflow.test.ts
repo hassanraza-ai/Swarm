@@ -70,7 +70,7 @@ test('two runners plan, recover a lease, verify Git work, and retry pull request
     process.env.PATH = bin + delimiter + previousEnv.PATH;
     process.env.SWARM_TEST_PR_STATE = pr;
 
-    const origin = 'http://127.0.0.1:5173', password = 'development-owner-secret';
+    const origin = 'https://hq.example.com', password = 'development-owner-secret';
     const destination = { repository: 'fixture/private', repositoryId: 91 };
     const published: Publication[] = [];
     let missing = '';
@@ -178,7 +178,48 @@ test('two runners plan, recover a lease, verify Git work, and retry pull request
     assert.equal(waiting.project.phase, 'owner_input');
     assert.equal(await claim(beta), null);
     assert.equal((await request(path + '/answer', { questionJob: randomUUID(), answer: 'Yes' })).status, 409);
-    await ok(path + '/answer', { questionJob: waiting.project.questionJob, answer: 'Yes' });
+    // Simulate both native origins against the same coordinator and real database.
+    const android = 'https://localhost', ios = 'capacitor://localhost';
+    const phone = async (route: string, method: string, origin: string, token?: string, body?: object) =>
+      fetch(endpoint + '/phone' + route, { method, headers: { Origin: origin, 'Content-Type': 'application/json',
+        ...(token ? { Authorization: 'Bearer ' + token } : { Cookie: cookie }) }, body: body && JSON.stringify(body) });
+    const cors = await phone('/connect', 'OPTIONS', ios);
+    assert.equal(cors.status, 204);
+    assert.equal(cors.headers.get('access-control-allow-origin'), ios);
+    assert.equal(cors.headers.get('access-control-allow-credentials'), null);
+    assert.equal((await phone('/workspace', 'GET', android)).status, 401);
+    const ticket = await ok('/phones/code', {});
+    const connect = (code: string, origin = android) => phone('/connect', 'POST', origin, undefined, { code, name: 'Test phone' });
+    assert.equal((await connect(ticket.code, 'https://foreign.example.com')).status, 403);
+    const fresh = await ok('/phones/code', {});
+    assert.equal((await connect(ticket.code)).status, 401);
+    const attempts = await Promise.all([connect(fresh.code), connect(fresh.code)]);
+    assert.deepEqual(attempts.map(item => item.status).sort(), [201, 401]);
+    const { credential } = await attempts.find(item => item.ok)!.json();
+    assert.equal((await request('/projects', undefined, credential)).status, 401);
+    for (const route of ['/enrollment-codes', '/phones/code', '/pairings/preview']) {
+      assert.equal((await phone(route, 'POST', android, credential, {})).status, 403);
+    }
+    const settings = await (await phone('/workspace', 'GET', ios, credential)).json();
+    assert.equal(settings.managePhones, false);
+    const answer = { questionJob: waiting.project.questionJob, answer: 'Yes' };
+    assert.equal((await phone(path + '/answer', 'POST', android, credential, answer)).status, 200);
+    assert.equal((await view()).project.phase, 'planning');
+    assert.equal((await phone(path + '/answer', 'POST', android, credential, answer)).status, 409);
+    const [paired] = await ok('/phones');
+    assert.deepEqual(Object.keys(paired).sort(), ['expiresAt', 'id', 'name']);
+    await ok('/phones/' + paired.id + '/revoke', {});
+    assert.equal((await phone(path, 'GET', ios, credential)).status, 401);
+    assert.equal((await phone(path + '/answer', 'POST', ios, credential, answer)).status, 401);
+    const oldCode = await ok('/phones/code', {});
+    await db.query("UPDATE phone_codes SET expires_at=now() - interval '1 second'");
+    assert.equal((await connect(oldCode.code)).status, 401);
+    const expired = await connect((await ok('/phones/code', {})).code, ios);
+    await db.query("UPDATE phones SET expires_at=now() - interval '1 second'");
+    assert.equal((await phone('/workspace', 'GET', ios, (await expired.json()).credential)).status, 401);
+    const another = await connect((await ok('/phones/code', {})).code, ios);
+    assert.equal((await phone('/logout', 'POST', ios, (await another.json()).credential, {})).status, 200);
+    assert.deepEqual(await ok('/phones'), []);
     await run(alpha, 'delegate');
     await run(beta, 'investigate');
     await run(alpha, 'investigate');

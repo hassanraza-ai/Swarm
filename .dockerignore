@@ -4,3 +4,7 @@ dist
 .runner
 .git
 tests
+
+android
+ios
+artifacts
