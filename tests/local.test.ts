@@ -345,3 +345,46 @@ test('a shared employee cannot claim a second project until the first job releas
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test('pairing requires review and matching proof, tolerates repeated confirmation and respects revocation', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'swarm-pair-'));
+  const app = await serve(root, join(root, 'runner'));
+  try {
+    const config = { ...registration, name: 'Second laptop', slots: 2 };
+    const pair = () => app.call<{ code: string; proof: string }>('/runner/pair', config);
+    const { code, proof } = await pair();
+    const formatted = code.toLowerCase().match(/.{4}/g)!.join('-');
+    assert.equal((await app.request('/runner/claim', {}, proof)).status, 401);
+    assert.equal((await app.request('/runner/pair/confirm', {}, app.token)).status, 401);
+    assert.deepEqual(await app.call('/runner/pair/confirm', {}, proof), { status: 'pending' });
+    const preview = await app.call<{ id: string; registration: unknown }>('/pairings/preview', { code: formatted });
+    assert.deepEqual(preview.registration, config);
+    assert.ok(!JSON.stringify(preview).includes(proof));
+    const decision = '/pairings/' + preview.id + '/decision';
+    assert.equal((await app.request(decision, { approve: true }, undefined, 'https://other.example')).status, 403);
+    await app.call(decision, { approve: true });
+    assert.equal((await app.request(decision, { approve: true })).status, 409);
+    assert.equal((await app.request('/pairings/preview', { code })).status, 404);
+    const results = await Promise.all([1, 2].map(() => app.call('/runner/pair/confirm', {}, proof)));
+    assert.deepEqual(results, Array(2).fill({ id: preview.id, status: 'paired' }));
+    const runners = await app.call<{ id: string }[]>('/runners');
+    assert.equal(runners.filter(row => row.id === preview.id).length, 1);
+    assert.equal((await app.request('/runner/claim', {}, proof)).status, 200);
+    await app.call('/runners/' + preview.id + '/revoke', {});
+    assert.equal((await app.request('/runner/claim', {}, proof)).status, 401);
+    assert.equal((await app.request('/runner/pair/confirm', {}, proof)).status, 403);
+    const other = await pair();
+    const denied = await app.call<{ id: string }>('/pairings/preview', { code: other.code });
+    await app.call('/pairings/' + denied.id + '/decision', { approve: false });
+    assert.equal((await app.request('/runner/pair/confirm', {}, other.proof)).status, 403);
+    const expired = await pair();
+    const db = new DatabaseSync(join(root, 'catalog.sqlite'));
+    try { db.exec("UPDATE device_pairings SET expires_at='2000-01-01T00:00:00.000Z'"); }
+    finally { db.close(); }
+    assert.equal((await app.request('/pairings/preview', { code: expired.code })).status, 404);
+    assert.equal((await app.request('/runner/pair/confirm', {}, expired.proof)).status, 401);
+  } finally {
+    await app.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});

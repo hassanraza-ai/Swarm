@@ -1,3 +1,4 @@
+import { requestPairing, previewPairing, decidePairing, confirmPairing } from './pairing.js';
 import { mountGitHubLogin, type GitHubLogin, type Identity } from './github-login.js';
 import { directory, hire } from './employees.js';
 import express, { type ErrorRequestHandler, type Request, type Response } from 'express';
@@ -71,6 +72,15 @@ export function createApp(db: Pool | LocalStore, options: Options) {
     res.json({ ok: true });
   });
   api.use('/runner', runner);
+  runner.post('/pair', async (req, res) => {
+    const registration = runnerRegistration.parse(req.body);
+    requireCondition(JSON.stringify(registration).length <= 8192, 'Pairing description is too large', 422);
+    res.status(201).json(await act(client => requestPairing(client, registration)));
+  });
+  runner.post('/pair/confirm', async (req, res) => {
+    const proof = runnerSecret(req);
+    res.json(await act(client => confirmPairing(client, proof)));
+  });
   runner.post('/enroll', async (req, res) => {
     const { code, registration } = z.object({ code: secret, registration: runnerRegistration }).parse(req.body);
     res.status(201).json(await act(client => workflow.enroll(client, registration, code)));
@@ -183,6 +193,17 @@ export function createApp(db: Pool | LocalStore, options: Options) {
     res.status(201).json(await act(db => hire(db, profile)));
   });
   owner.get('/runners', async (_req, res) => res.json(await act(workflow.runners)));
+  owner.post('/pairings/preview', async (req, res) => {
+    const { code } = z.object({ code: z.string().max(24).transform(value =>
+      value.replace(/[ -]/g, '').toUpperCase()).pipe(z.string().regex(/^[A-F0-9]{12}$/)) }).parse(req.body);
+    res.json(await act(client => previewPairing(client, code)));
+  });
+  owner.post('/pairings/:id/decision', async (req, res) => {
+    const requestId = id.parse(req.params.id);
+    const { approve } = z.object({ approve: z.boolean() }).parse(req.body);
+    await act(client => decidePairing(client, requestId, approve));
+    res.json({ ok: true });
+  });
   owner.post('/enrollment-codes', async (_req, res) => {
     const code = workflow.token();
     await act(async db => {

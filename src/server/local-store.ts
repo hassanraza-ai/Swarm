@@ -1,3 +1,4 @@
+import { pairingSchema } from './pairing.js';
 import { loginSchema } from './github-login.js';
 import { directorySchema, occupied, staffingSchema } from './employees.js';
 import { randomUUID } from 'node:crypto';
@@ -157,6 +158,7 @@ export class LocalStore {
       `);
       db.exec(directorySchema);
       db.exec(loginSchema);
+      db.exec(pairingSchema);
       const saved = db.prepare('SELECT path FROM packages').all().map(row => String(row.path));
       const discovered = (await readdir(store.projectsRoot, { withFileTypes: true }))
         .filter(entry => entry.isDirectory() && entry.name.endsWith('.swarm')).map(entry => join(store.projectsRoot, entry.name));

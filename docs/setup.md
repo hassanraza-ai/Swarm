@@ -75,6 +75,16 @@ The generated config uses the built-in Codex adapter and one concurrent job slot
 
 Set `"publisher": true` in the config of the computer that should verify the integration and open the pull request. Authenticate that computer using `gh auth login`. Enable Git access to the target repository on each runner. For GitHub HTTPS credentials managed by the GitHub CLI, run `gh auth setup-git`. Set up both capabilities before enrollment. Runners make outbound connections to Swarm and the tools they use. A runner keeps downloaded Git objects under its configured work root and creates a fresh worktree for each job.
 
+### Pair from a second PC
+
+1. On that computer, run `npm run runner -- pair .runner/config.json`. Leave it open. It prints the dashboard address and a twelve-character code valid for ten minutes.
+2. From an owner session on a phone or another computer, open **Runners** and enter the code under **Pair a computer**. Only use a code you requested on a trusted machine.
+3. Review its name, adapters, job slots and publishing capability. These details are reported by the computer. Confirm with **Approve computer**, or choose **Decline** if anything differs.
+4. Wait for confirmation in the original terminal, then run `npm run runner -- start .runner/config.json`. Check that the device is online. Its credential is stored in a separate file alongside the config. The code alone cannot claim a job.
+5. Add the PC to the eligible runners for a GitHub-backed project. Revoke it from **Runners** to stop further claims. To replace an existing enrollment, use a new config path. If a confirmation was interrupted, check for the device in the dashboard and revoke any orphaned enrollment before trying again.
+
+### Alternative enrollment from an owner-generated code
+
 Open **Runners** in the dashboard and generate an enrollment code. Run:
 
 ```sh

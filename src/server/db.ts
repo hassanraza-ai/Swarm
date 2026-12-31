@@ -1,3 +1,4 @@
+import { pairingSchema } from './pairing.js';
 import { loginSchema } from './github-login.js';
 import { directorySchema, staffingSchema } from './employees.js';
 import pg, { type QueryResultRow } from 'pg';
@@ -71,6 +72,7 @@ export async function migrate(db: pg.Pool) {
     `);
     await client.query(directorySchema);
     await client.query(loginSchema);
+    await client.query(pairingSchema);
     await client.query(staffingSchema);
     await client.query(townHallSchema);
     await backfillDiscussion(client);

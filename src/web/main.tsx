@@ -1,3 +1,4 @@
+import { DevicePairing } from './pairing.js';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { People } from './people.js';
@@ -178,6 +179,7 @@ function RunnerPage({ runners, workspace, refresh }: {
     <header className="page-title"><div><h1>Runners</h1><p>Connect the computers that will run your agents.</p></div>
       <Button onClick={() => void enroll()} disabled={busy}>Generate enrollment code</Button></header>
     <ErrorNotice>{error}</ErrorNotice>
+    <DevicePairing api={api} refresh={refresh}/>
     {code && <section className="panel enrollment"><h2>One-time enrollment code</h2>
       <p>Use this code with the runner’s <code>enroll</code> command within 15 minutes.</p>
       <div className="inline"><code className="secret">{code}</code><Button secondary onClick={() => {

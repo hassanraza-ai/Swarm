@@ -89,10 +89,22 @@ test('two runners plan, recover a lease, verify Git work, and retry pull request
     assert.equal(login.status, 200);
     cookie = login.cookie!;
     async function enroll(name: string, publisher: boolean) {
-      const { code } = await ok('/enrollment-codes', {});
       const registration = { name, publisher, slots: 1, adapters: [{ name: 'reference', modes: agentModes }] };
-      const runner = await ok<{ id: string; token: string }>('/runner/enroll', { code, registration });
-      assert.equal((await request('/runner/enroll', { code, registration })).status, 401);
+      let runner: { id: string; token: string };
+      if (name === 'beta') {
+        const { code, proof } = await ok('/runner/pair', registration);
+        assert.equal((await request('/pairings/preview', { code }, proof)).status, 401);
+        const preview = await ok('/pairings/preview', { code });
+        assert.deepEqual(preview.registration, registration);
+        await ok('/pairings/' + preview.id + '/decision', { approve: true });
+        const result = await ok('/runner/pair/confirm', {}, proof);
+        assert.equal(result.status, 'paired');
+        runner = { id: result.id, token: proof };
+      } else {
+        const { code } = await ok('/enrollment-codes', {});
+        runner = await ok('/runner/enroll', { code, registration });
+        assert.equal((await request('/runner/enroll', { code, registration })).status, 401);
+      }
       return { ...runner, config: { ...registration, server: endpoint, workRoot: join(temp, name),
         adapters: [{ name: 'reference', builtin: 'reference' as const }] } };
     }
