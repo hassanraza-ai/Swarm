@@ -1,0 +1,85 @@
+import { useEffect, useRef, useState } from 'react';
+import type { ProjectSummary } from '../shared/views.js';
+
+export const sections = ['Town Hall', 'Overview', 'Plan', 'Tasks', 'Team', 'Tools', 'Activity'] as const;
+export type RoomState = {
+  section: typeof sections[number];
+  draft: string;
+  reply: string | null;
+};
+export const emptyRoom: RoomState = { section: 'Town Hall', draft: '', reply: null };
+
+const actions = {
+  owner_input: { rank: 0, title: 'Answer the lead', section: 'Town Hall' },
+  blocked: { rank: 1, title: 'Investigate blocker', section: 'Overview' },
+  review: { rank: 2, title: 'Review plan', section: 'Plan' },
+} as const;
+
+export function attention(projects: ProjectSummary[]) {
+  return projects.flatMap(project => {
+    const { phase } = project;
+    if (phase !== 'blocked' && phase !== 'owner_input' && phase !== 'review') return [];
+    return [{ project, ...actions[phase] }];
+  }).sort((a, b) => a.rank - b.rank || Date.parse(a.project.updatedAt) - Date.parse(b.project.updatedAt));
+}
+
+export function Inbox({ projects, open }: {
+  projects: ProjectSummary[];
+  open: (id: string, section: RoomState['section']) => void;
+}) {
+  const queue = attention(projects);
+  return <section className="inbox panel" aria-labelledby="attention">
+    <div className="section-head"><h2 id="attention">Needs your attention</h2><span>{queue.length}</span></div>
+    {!queue.length && <p>No pending questions, blockers or plans to review.</p>}
+    {queue.map(({ project, title, section }) =>
+      <button type="button" key={project.id} onClick={() => open(project.id, section)}>
+        <span className={'inbox-dot ' + project.phase}/><strong>{project.name}</strong><span>{title} →</span>
+      </button>)}
+  </section>;
+}
+
+export function RoomPicker({ projects, navigate }: {
+  projects: ProjectSummary[]; navigate: (path: string) => void;
+}) {
+  const modal = useRef<HTMLDialogElement>(null);
+  const [query, setQuery] = useState('');
+  const matches = projects.filter(project => project.name.toLowerCase().includes(query.trim().toLowerCase()));
+  function show() {
+    setQuery('');
+    modal.current?.showModal();
+    modal.current?.querySelector('input')?.focus();
+  }
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        show();
+      }
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+  function go(path: string) {
+    modal.current?.close();
+    navigate(path);
+  }
+  return <>
+    <button type="button" className="switch-room" onClick={show} aria-haspopup="dialog">
+      Switch room <kbd>⌘ / Ctrl K</kbd>
+    </button>
+    <dialog ref={modal} className="room-picker" aria-labelledby="room-picker-title">
+      <div className="section-head"><h2 id="room-picker-title">Switch room</h2>
+        <button type="button" onClick={() => modal.current?.close()}>Close</button></div>
+      <input type="search" aria-label="Find a project" value={query} placeholder="Find a project"
+        onChange={event => setQuery(event.target.value)}
+        onKeyDown={event => {
+          if (event.key === 'Enter' && !event.nativeEvent.isComposing && matches.length)
+            go('/projects/' + matches[0].id);
+        }}/>
+      {!query && <button type="button" onClick={() => go('/')}>Headquarters</button>}
+      {matches.map(project => <button type="button" key={project.id}
+        onClick={() => go('/projects/' + project.id)}>{project.name}</button>)}
+      {!matches.length && <p>No matching projects.</p>}
+    </dialog>
+  </>;
+}

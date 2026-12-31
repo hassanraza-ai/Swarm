@@ -103,3 +103,14 @@ npm test
 The local package workflow runs with the default tests. Set `SWARM_TEST_DATABASE_URL` to a local test PostgreSQL connection to enable the additional hosted workflow test, which creates and removes a temporary schema. This test uses local Git repositories and a GitHub CLI fixture.
 
 See [the adapter protocol](adapter.md) to connect another agent tool.
+
+## Switch rooms on a PC or phone
+
+Open Headquarters to find pending questions, blocked projects and plans waiting for review. Use **Switch room** or **Ctrl+K** (**Cmd+K** on Mac) and enter part of the name. The current section and unsent Town Hall draft stay in memory for each project while this window is open. Reloading or signing out discards drafts.
+
+Use the desktop build for local execution. For phone access, open your authenticated HTTPS workspace in the phone browser. A loopback address such as 127.0.0.1 on the phone points to the phone itself. Keep an unauthenticated local server on loopback.
+
+- On iPhone, use Safari's Share menu and choose **Add to Home Screen**.
+- On Android, use the browser menu and choose **Install app** or **Add to Home screen**.
+
+This is the installable web client. It uses the same server and owner session model as the dashboard. Agent execution stays on the enrolled computers. Reconnect before acting on decisions. The offline screen does not cache project records or queue writes.

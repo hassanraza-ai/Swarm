@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { Plan, TownHallMessage } from '../shared/protocol.js';
 import type { ProjectView, RunnerView } from '../shared/views.js';
 
+import type { RoomState } from './rooms.js';
+
 type Project = ProjectView['project'];
 
 const initials = (name: string) => name.split(/[\s-]+/).slice(0, 2).map(word => word[0]?.toUpperCase()).join('');
@@ -34,13 +36,14 @@ function RunnerLabel({ runner, adapter }: { runner?: RunnerView; adapter: string
   </span>;
 }
 
-export function TownHall({ view, plan, runners, onPost, onTeam }: {
+export function TownHall({ view, plan, runners, onPost, onTeam, room, updateRoom }: {
+  room: RoomState; updateRoom: (patch: Partial<RoomState>) => void;
   view: ProjectView; plan?: Plan; runners: RunnerView[];
   onPost: (message: TownHallMessage) => Promise<void>; onTeam: () => void;
 }) {
   const discussion = view.discussion ?? [];
-  const [text, setText] = useState('');
-  const [reply, setReply] = useState<string | null>(null);
+  const { draft: text, reply } = room;
+  const setReply = (reply: string | null) => updateRoom({ reply });
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
   const feed = useRef<HTMLDivElement>(null);
@@ -64,8 +67,7 @@ export function TownHall({ view, plan, runners, onPost, onTeam }: {
     setError('');
     try {
       await onPost({ text: text.trim(), replyTo: reply });
-      setText('');
-      setReply(null);
+      updateRoom({ draft: '', reply: null });
       followsLatest.current = true;
       if (feed.current) feed.current.scrollTop = feed.current.scrollHeight;
     } catch (problem) {
@@ -116,7 +118,7 @@ export function TownHall({ view, plan, runners, onPost, onTeam }: {
         </div>}
         <label className="sr-only" htmlFor="town-hall-message">Message to Town Hall</label>
         <textarea id="town-hall-message" ref={input} value={text} maxLength={4_000} rows={2}
-          placeholder="Message Town Hall…" onChange={event => setText(event.target.value)}
+          placeholder="Message Town Hall…" disabled={sending} onChange={event => updateRoom({ draft: event.target.value })}
           onKeyDown={event => {
             if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
               event.preventDefault();

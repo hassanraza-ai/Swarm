@@ -246,3 +246,33 @@ ul { padding-left: 1.2rem; }
   .hall-messages { padding-inline: 11px; }
   .hall-byline time { margin-left: 0; }
 }
+
+.switch-room, .room-picker button, .inbox button {
+  border: 0; background: transparent; color: var(--accent); min-height: 44px;
+  font-weight: 600; text-align: left; padding: 8px 0; overflow-wrap: anywhere;
+}
+.switch-room { white-space: nowrap; }
+.switch-room kbd { border: 1px solid var(--line); padding: 3px 6px; border-radius: 5px; margin-left: 7px; font-size: .75rem; }
+.room-picker { width: min(480px, 94vw); border: 1px solid var(--line); border-radius: 16px; padding: 22px; color: var(--ink); background: var(--paper); max-height: 75dvh; }
+.room-picker::backdrop { background: #122b2488; }
+.room-picker > button { display: block; width: 100%; border-bottom: 1px solid var(--line); }
+.room-picker input { margin: 10px 0; }
+.room-picker button:hover, .inbox button:hover { background: #edf4ea; }
+.inbox button { width: 100%; display: flex; align-items: center; gap: 10px; padding-block: 12px; border-top: 1px solid var(--line); }
+.inbox button span:last-child { margin-left: auto; text-align: right; font-size: .85rem; }
+.inbox-dot { width: 9px; height: 9px; border-radius: 50%; background: #4a7565; flex: none; }
+.inbox-dot.blocked { background: #b94f32; }
+.inbox-dot.owner_input { background: #bf8a2c; }
+.inbox p { margin-bottom: 0; }
+.rooms-title { margin: 30px 0 14px; }
+@media (max-width: 900px) { .switch-room kbd { display: none; } }
+@media (max-width: 575px) {
+  .sidebar { padding-top: max(9px, env(safe-area-inset-top)); }
+  .content { padding-bottom: calc(44px + env(safe-area-inset-bottom)); }
+  .topbar-title, .topbar-line { display: none; }
+  .section-tabs button, .project-tabs button, .button, .sidebar button, .top-new { min-height: 44px; }
+  .sidebar-foot button { min-width: 44px; }
+  input, select, textarea { font-size: 16px; }
+  .project-card, .page-title, .hall-room, .hall-side, .hall-person, .form { min-width: 0; overflow-wrap: anywhere; }
+  .hall-layout { grid-template-columns: minmax(0, 1fr); }
+}

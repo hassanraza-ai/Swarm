@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import type { ProjectSetup } from '../shared/protocol.js';
 import type { JobView, Phase, ProjectSummary, ProjectView, RunnerView } from '../shared/views.js';
 import { Team, Tools, TownHall } from './town-hall.js';
+import { emptyRoom, Inbox, RoomPicker, sections, type RoomState } from './rooms.js';
 import './styles.css';
 
 interface WorkspaceSettings {
@@ -199,14 +200,15 @@ function JobRow({ job, runner, canRetry, onRetry }: { job: JobView; runner?: Run
   </div>;
 }
 
-function ProjectPage({ view, runners, workspace, refresh }: {
+function ProjectPage({ view, runners, workspace, refresh, room, updateRoom }: {
+  room: RoomState; updateRoom: (patch: Partial<RoomState>) => void;
   view: ProjectView; runners: RunnerView[]; workspace: WorkspaceSettings; refresh: () => Promise<void>;
 }) {
   const { project, revisions } = view;
   const jobs = view.jobs.filter(job => job.generation === project.generation);
   const revision = revisions.find(item => item.generation === project.generation);
-  const sections = ['Town Hall', 'Overview', 'Plan', 'Tasks', 'Team', 'Tools', 'Activity'] as const;
-  const [section, setSection] = useState<typeof sections[number]>('Town Hall');
+  const { section } = room;
+  const setSection = (section: RoomState['section']) => updateRoom({ section });
   const [revising, setRevising] = useState(false);
   const [copiedHandoff, setCopiedHandoff] = useState(false);
   const [answer, setAnswer] = useState('');
@@ -261,7 +263,7 @@ function ProjectPage({ view, runners, workspace, refresh }: {
     {revising && <section className="panel"><h2>Request a revision</h2>
       <SetupFields runners={runners} workspace={workspace} setup={project.setup} busy={busy}
         onSubmit={(setup, feedback) => void action('revise', { setup, feedback })}/></section>}
-    {section === 'Town Hall' && <TownHall view={view} plan={revision?.plan} runners={runners}
+    {section === 'Town Hall' && <TownHall room={room} updateRoom={updateRoom} view={view} plan={revision?.plan} runners={runners}
       onTeam={() => setSection('Team')} onPost={async message => {
         await api('/projects/' + project.id + '/town-hall', message);
         await refresh();
@@ -348,6 +350,10 @@ function ProjectPage({ view, runners, workspace, refresh }: {
 
 function App() {
   const [auth, setAuth] = useState<'loading' | 'in' | 'out'>('loading');
+  const [rooms, setRooms] = useState<Record<string, RoomState>>({});
+  function updateRoom(id: string, patch: Partial<RoomState>) {
+    setRooms(current => ({ ...current, [id]: { ...emptyRoom, ...current[id], ...patch } }));
+  }
   const [path, setPath] = useState(location.pathname);
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const [runners, setRunners] = useState<RunnerView[]>([]);
@@ -371,6 +377,7 @@ function App() {
   function handle(error: unknown) {
     if (error instanceof ApiError && error.status === 401) {
       setAuth('out');
+      setRooms({});
       setProjects([]);
       setRunners([]);
       setView(null);
@@ -391,7 +398,10 @@ function App() {
   }, [auth]);
   async function refreshProject() {
     await refresh();
-    if (selected && !newProject && !openProject) setView(await api<ProjectView>('/projects/' + selected));
+    if (selected && !newProject && !openProject) {
+      const data = await api<ProjectView>('/projects/' + selected);
+      if (location.pathname === path) setView(data);
+    }
   }
   useEffect(() => {
     if (!selected || newProject || openProject || auth !== 'in') return;
@@ -409,7 +419,7 @@ function App() {
   if (auth === 'out') return <Login onLogin={() => { setError(''); setAuth('loading'); }}/>;
   return <div className="shell">
     <aside className="sidebar"><div className="brand"><Mark/><span>Swarm<small>Agent workspace</small></span></div>
-      <button className={'nav-link ' + (path === '/' ? 'current' : '')} onClick={() => navigate('/')}><span aria-hidden="true">▦</span> Projects</button>
+      <button className={'nav-link ' + (path === '/' ? 'current' : '')} onClick={() => navigate('/')}><span aria-hidden="true">▦</span> HQ</button>
       <button className={'nav-link ' + (path === '/runners' ? 'current' : '')} onClick={() => navigate('/runners')}><span aria-hidden="true">◉</span> Runners
         <small>{runners.filter(online).length}</small></button>
       <div className="rail-head"><span>PROJECTS</span><button aria-label="New project" onClick={() => navigate('/projects/new')}>+</button></div>
@@ -420,11 +430,11 @@ function App() {
       </nav>
       <div className="sidebar-foot"><span className="avatar">O</span><span>Owner<small>Private workspace</small></span>
         {workspace.signIn && <button title="Sign out" aria-label="Sign out" onClick={() => void api('/logout', {}).then(
-          () => { setAuth('out'); setView(null); }, handle)}>↗</button>}</div>
+          () => { setAuth('out'); setRooms({}); setView(null); setProjects([]); setRunners([]); }, handle)}>↗</button>}</div>
     </aside>
     <div className="work-area">
-      <div className="topbar"><span>Workspace</span><span className="topbar-line"/>
-        <span className="topbar-title">{path === '/runners' ? 'Runners' : newProject ? 'New project' : openProject ? 'Open project' : projects.find(project => project.id === selected)?.name ?? 'Projects'}</span>
+      <div className="topbar"><RoomPicker projects={projects} navigate={navigate}/><span className="topbar-line"/>
+        <span className="topbar-title">{path === '/runners' ? 'Runners' : newProject ? 'New project' : openProject ? 'Open project' : projects.find(project => project.id === selected)?.name ?? 'Headquarters'}</span>
         <button className="top-new" onClick={() => navigate('/projects/new')}>+ New project</button>
       </div>
       {!!projects.length && <nav className="project-tabs" aria-label="Project tabs">{projects.map(project =>
@@ -455,11 +465,18 @@ function App() {
               A publishing runner is required. <button className="text-link" onClick={() => navigate('/runners')}>Manage runners</button>
             </p>}
             {workspace.projectsRoot && <p className="muted">Projects are saved in <code>{workspace.projectsRoot}</code>.</p>}
-          </section></> : selected ? view?.project.id === selected ? <ProjectPage key={selected} view={view} runners={runners} workspace={workspace} refresh={refreshProject}/>
+          </section></> : selected ? view?.project.id === selected ? <ProjectPage room={rooms[selected] ?? emptyRoom} updateRoom={patch => updateRoom(selected, patch)} key={selected} view={view} runners={runners} workspace={workspace} refresh={refreshProject}/>
           : <p className="muted">Loading project…</p> : <>
-            <header className="page-title"><div><h1>Projects</h1><p>Plan, run, and review work across your connected agents.</p></div>
+            <header className="page-title"><div><h1>Headquarters</h1><p>Manage teams and decisions across project rooms.</p></div>
               <div className="inline wrap">{workspace.local && <Button secondary onClick={() => navigate('/projects/open')}>Open .swarm project</Button>}
                 <Button onClick={() => navigate('/projects/new')}>+ New project</Button></div></header>
+            {!!projects.length && <>
+              <Inbox projects={projects} open={(id, section) => {
+                updateRoom(id, { section });
+                navigate('/projects/' + id);
+              }}/>
+              <h2 className="rooms-title">Project rooms</h2>
+            </>}
             {projects.length ? <div className="project-grid">{projects.map(project => <button className="panel project-card" key={project.id}
               onClick={() => navigate('/projects/' + project.id)}><Status phase={project.phase}/><strong>{project.name}</strong>
               <span>{shortRepo(project.repository)}</span><small>Updated {time(project.updatedAt)}</small></button>)}</div> :
@@ -474,3 +491,7 @@ function App() {
 }
 
 createRoot(document.getElementById('root')!).render(<App/>);
+
+if ('serviceWorker' in navigator && !navigator.userAgent.includes('Electron/')) {
+  void navigator.serviceWorker.register('/sw.js').catch(() => console.warn('Swarm offline notice is unavailable'));
+}

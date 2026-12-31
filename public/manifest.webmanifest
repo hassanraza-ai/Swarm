@@ -1,0 +1,15 @@
+{
+  "name": "Swarm HQ",
+  "short_name": "Swarm",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "description": "Manage project rooms, agent assignments and decisions.",
+  "background_color": "#f3f5ef",
+  "theme_color": "#162421",
+  "icons": [
+    { "src": "/swarm-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/swarm-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
