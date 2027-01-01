@@ -43,7 +43,7 @@ Any stage can emit progress records such as `{"type":"progress","message":"Read 
 | `implement` | A `summary` string and `checks` string array. Leave worktree changes for the runner to commit. |
 | `review` | A `criteria` array in the exact order of `input.task.acceptance`. Each entry requires a boolean `passed` and a nonempty `evidence` string up to 2,000 characters. |
 
-The planning modes are read-only and must enforce that property in the adapter. An owner question ends the current attempt. When the owner responds, the same stage runs again with the recorded answer in `input.decisions`. Implementations should honor cancellation and terminate their children. The runner also terminates the adapter's process tree when a lease is lost or the job is cancelled. A new attempt may run on another eligible computer that advertises the same adapter name and mode.
+The planning modes are read-only and must enforce that property in the adapter. An owner question ends the current attempt. When the owner responds, the same stage runs again with the recorded answer in `input.decisions`. Implementations should honor cancellation and terminate their children. The runner also terminates the adapter's process tree when a lease is lost or the job is cancelled. A new attempt may run on another eligible computer that advertises the same adapter name, compatible mode and matching capabilities.
 
 ## Task review and repair
 
@@ -71,6 +71,52 @@ Register a custom adapter by adding it to the runner config before enrollment. F
 Use a native executable or an interpreter with an absolute script argument. The runner passes the argument vector directly, so shell syntax needs an explicitly configured interpreter. Adapter commands are configured on the runner computer. `inspect` and `deliver` are managed by the Swarm runner.
 
 [The reference adapter](../src/runner/reference.ts) demonstrates the protocol without calling an agent provider. [The Codex adapter](../src/runner/codex.ts) shows how to run an installed agent with structured results.
+
+## Provider capabilities
+
+The **Runners** page and pairing preview show each adapter's name, modes, permissions, discussion access and usage reporting. These are declarations by the runner. Verify the software and account on the actual PC. Enrollment excludes local command paths, arguments and credentials.
+
+| Adapter | Permissions requested | Discussion | Usage |
+| --- | --- | --- | --- |
+| Codex | Read-only sandbox except workspace writes during implementation | Live MCP | Unknown |
+| Claude Code | Restricted file tools, with writes only for implementation | Snapshot | CLI estimate on successful attempts |
+| Reference | Trusted local process | Snapshot | Offline |
+| Custom | Trusted local process | Live relay available | Unknown |
+
+Each entry may include a version 1 `manifest`. All four adapters use a process, stdin, structured results and a Git worktree. Custom processes stream events. Built-ins send status updates. Cancellation terminates the process tree. A retry starts a fresh process. No adapter promises session resume.
+
+The coordinator records eligible providers at project creation or when you submit a revised setup. The runner checks the expected manifest before starting an adapter. A changed provider, permission profile or Claude limit stops the assignment. Restore the configuration and retry, or revise the project with the intended settings. Automatic takeover requires the same alias, support for the assignment mode and an equal manifest on another eligible computer. Two legacy registrations lacking manifests can still match. A manifest cannot prove that two custom programs, accounts or models are identical. Use distinct aliases where their behavior differs.
+
+## Claude Code
+
+Install a native `claude` executable on the runner's PATH and configure its account locally. Review the [CLI reference](https://code.claude.com/docs/en/cli-reference) and [programmatic usage](https://code.claude.com/docs/en/headless). Verify that the installed version supports `--restricted`, `--strict-mcp-config`, `--no-session-persistence`, `--max-budget-usd` and `--json-schema`. The offline check below used Linux x64 version 2.1.358.
+
+Use this array for the local adapter file or as the remote runner's `adapters` value before pairing.
+
+```json
+[
+  { "name": "writer", "builtin": "claude", "maxBudgetUsd": 0.5 }
+]
+```
+
+The example requests an estimated USD 0.50 limit per CLI invocation. Swarm requires a number from 0.01 through 10000. The limit resets on each attempt including planning, review, retries and repairs. The CLI may exceed the estimate within a request. Charges on failed or cancelled calls can also be missing from Swarm. Enforce spending limits with the provider. Use `reference` for offline demonstrations.
+
+Choosing a runner can send project data to the provider even when another adapter leads planning. Swarm passes the objective, assignment and recent discussion through stdin. It omits the local repository path, worktree field and live discussion token from the job prompt. The CLI can see local context and read files. Only use trusted repositories and computers. The CLI gets Read, Glob and Grep. Implementations also get Edit and Write. Swarm requests no shell or MCP tools. Review includes the submitted commit diff and stops if it exceeds 100,000 characters. Run executable verification on the designated verification runner.
+
+### Offline CLI check
+
+Run `npm run build` first. Set `CLAUDE_BIN` to an absolute path to the standalone Linux x64 binary. On Linux with Docker and a matching Node image, run from the repository root.
+
+```sh
+docker run --rm --network none \
+  --mount "type=bind,src=$CLAUDE_BIN,dst=/usr/local/bin/claude,readonly" \
+  -v "$PWD/dist:/swarm/dist:ro" \
+  -v "$PWD/node_modules/zod:/swarm/node_modules/zod:ro" \
+  -v "$PWD/scripts/claude-smoke.mjs:/swarm/scripts/claude-smoke.mjs:ro" \
+  -w /tmp node:24-bookworm-slim node /swarm/scripts/claude-smoke.mjs
+```
+
+The script requires loopback-only networking and an empty test workspace. It supplies a dummy key and local streaming responses, checks which tools the CLI advertises, requests a real file write and verifies both structured outputs and usage events. Never mount personal settings or credentials. Model quality, live authentication and billing require separate tests.
 
 ## External discussion context
 

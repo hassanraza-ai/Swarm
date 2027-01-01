@@ -64,7 +64,11 @@ test('runner CLI initializes, enrolls, and invokes the reference adapter', async
     assert.deepEqual(enrollment, {
       code: enrollCode,
       registration: { timed: true, name: config.name, slots: 1, publisher: false,
-        adapters: [{ name: 'reference', modes: ['delegate', 'investigate', 'draft', 'critique', 'revise', 'implement', 'review'] }] },
+        adapters: [{ name: 'reference', manifest: {
+          version: 1, provider: 'reference', start: 'process', prompt: 'stdin', cancellation: 'process-tree',
+          stream: 'status', resume: false, structured: true, permissions: 'trusted-process',
+          discussion: 'snapshot', artifacts: 'worktree', usage: 'offline',
+        }, modes: ['delegate', 'investigate', 'draft', 'critique', 'revise', 'implement', 'review'] }] },
     });
     assert.deepEqual(JSON.parse(await readFile(configPath + '.credentials.json', 'utf8')), { ...registration, server: origin });
     const { runAdapter } = await import(new URL('../dist/runner/adapter.js', import.meta.url).href) as typeof import('../src/runner/adapter.js');

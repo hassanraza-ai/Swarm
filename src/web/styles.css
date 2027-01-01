@@ -361,3 +361,10 @@ ul { padding-left: 1.2rem; }
 
 .dispatch-control .section-head { flex-wrap: wrap; gap: 10px; }
 .dispatch-control p { margin: 10px 0 0; overflow-wrap: anywhere; }
+
+.adapter-details { margin-top: 6px; font-size: .85rem; overflow-wrap: anywhere; }
+.adapter-details details { padding: 5px 0; }
+.adapter-details summary { color: var(--accent); }
+.adapter-details p { margin: 4px 0; font-size: .82rem; }
+.provider-notice { padding: 12px 16px; background: #fff5dd; border-left: 3px solid #a5640e; font-size: .88rem; overflow-wrap: anywhere; }
+.provider-notice ul { padding-left: 18px; margin: 0; }

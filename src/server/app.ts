@@ -83,7 +83,7 @@ export function createApp(db: Pool | LocalStore, options: Options) {
   api.use('/runner', runner);
   runner.post('/pair', async (req, res) => {
     const registration = runnerRegistration.parse(req.body);
-    requireCondition(JSON.stringify(registration).length <= 8192, 'Pairing description is too large', 422);
+    requireCondition(JSON.stringify(registration).length <= 16384, 'Pairing description is too large', 422);
     res.status(201).json(await act(client => requestPairing(client, registration)));
   });
   runner.post('/pair/confirm', async (req, res) => {

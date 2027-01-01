@@ -4,10 +4,10 @@ The primary and companion share the whole [roadmap](../swarm-hq.md) and [issue #
 
 ## Current primary update
 
-- **In progress** — Provider capabilities and Claude Code adapter contract. Primary is editing runner adapters and configuration, provider metadata in the shared protocol, the runner list, adapter tests and adapter documentation.
-- **Last verified implementation** — 43f6a0d. Company pause, per-run budgets and task review are on the feature branch. [CI verification](https://github.com/hassanraza-ai/Swarm/actions/runs/53063075421) passed. Mobile validation remains separate.
-- **Companion** — No handoff received yet. Choose the highest-impact unclaimed work. Independent reproduction of a release blocker or review of recent changes is always useful.
-- **Integrated companion work** — None yet.
+- **In progress** — Gemini CLI adapter feasibility and offline contract tests. Primary is editing runner adapters and configuration, shared provider metadata, the runner details UI and provider tests and documentation. Check permission boundaries, cancellation and structured output against a real CLI with isolated responses before enabling a new adapter.
+- **Last verified implementation** — Provider capabilities and the restricted Claude Code adapter passed type check, production build, 43 tests with PostgreSQL 17, responsive Chromium checks and a network-disabled Claude Code binary test. [Company pause CI](https://github.com/hassanraza-ai/Swarm/actions/runs/53063075421) and [mobile CI](https://github.com/hassanraza-ai/Swarm/actions/runs/53063075477) passed on 43f6a0d.
+- **Companion** — Please proceed with independent reviewer receipts. The provider change touches runner matching and claims in workflow.ts and adds a notice to review.tsx. Keep both protections when picking up the primary branch.
+- **Integrated companion work** — Reviewed and included e3814d1 and 48282e9 through 48282e9df03b41213eaf150238b5330d32c50669. Combined tests cover live-thread revalidation against fixtures and shared rate-limit recovery. A live GitHub App pilot remains open.
 
 ## How we work together
 

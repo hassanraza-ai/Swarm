@@ -1,8 +1,14 @@
 import { z } from 'zod';
-import { agentModes, capability, runnerRegistration } from '../shared/protocol.js';
+import { agentModes, capability, runnerRegistration, type AdapterManifest } from '../shared/protocol.js';
 
-const builtIn = z.object({ name: capability.shape.name, builtin: z.enum(['codex', 'reference']) });
-const external = capability.extend({ command: z.string().min(1), args: z.array(z.string()).default([]) });
+const builtIn = z.strictObject({ name: capability.shape.name, builtin: z.enum(['codex', 'reference']) });
+const claude = z.strictObject({
+  name: capability.shape.name, builtin: z.literal('claude'),
+  maxBudgetUsd: z.number().min(0.01).max(10000),
+});
+const external = capability.omit({ manifest: true }).extend({
+  command: z.string().min(1), args: z.array(z.string()).default([]),
+}).strict();
 export const configSchema = z.object({
   server: z.url().refine(value => {
     const url = new URL(value);
@@ -13,16 +19,28 @@ export const configSchema = z.object({
   slots: runnerRegistration.shape.slots.default(1),
   publisher: z.boolean().default(false),
   workRoot: z.string().min(1).default('work'),
-  adapters: z.array(z.union([builtIn, external])).min(1).max(24),
+  adapters: z.array(z.union([builtIn, claude, external])).min(1).max(24),
 });
 export type Config = z.infer<typeof configSchema>;
 export type Adapter = Config['adapters'][number];
+
+export function manifest(adapter: Adapter): AdapterManifest {
+  const provider = 'builtin' in adapter ? adapter.builtin : 'process';
+  return {
+    version: 1, provider, start: 'process', prompt: 'stdin', cancellation: 'process-tree',
+    stream: provider === 'process' ? 'events' : 'status', resume: false, structured: true,
+    permissions: provider === 'claude' ? 'restricted-files' : provider === 'codex' ? 'codex-sandbox' : 'trusted-process',
+    discussion: provider === 'codex' || provider === 'process' ? 'live' : 'snapshot',
+    artifacts: 'worktree', usage: provider === 'claude' ? 'estimate' : provider === 'reference' ? 'offline' : 'unknown',
+    ...('maxBudgetUsd' in adapter ? { maxBudgetUsd: adapter.maxBudgetUsd } : {}),
+  };
+}
 
 export function registration(config: Config) {
   return runnerRegistration.parse({
     timed: true, name: config.name, slots: config.slots, publisher: config.publisher,
     adapters: config.adapters.map(adapter => ({
-      name: adapter.name, modes: 'builtin' in adapter ? [...agentModes] : adapter.modes,
+      name: adapter.name, manifest: manifest(adapter), modes: 'builtin' in adapter ? [...agentModes] : adapter.modes,
     })),
   });
 }
