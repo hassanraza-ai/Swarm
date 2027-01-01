@@ -1,9 +1,9 @@
 # Swarm HQ companion
 
-- **Base** — f823382a56caca08c9ecd9020493368d038d5b64 merged at 92aeacaefb1a1a420d2d96a6616a5a826c64bef8. Preserved phone access to departments, meetings and controls and combined browser checks. Type check, build, all 96 tests and the direct smoke passed before adding commands.
-- **Ready through** — f63692c0cabf12461cd6cb48a739ea669baf174c.
-- **Primary** — Integrate through f63692c after 3e8da93. Preserve both GET company/usage and the upcoming historical departments/usage phone routes. HQ groups latest runs by room, provider and employee ID, using current display names. No historical department allocation. Metrics is exported from web/usage.tsx and shared/views.ts includes UsageTotals. No new schema. Primary integration through 25d0f43 confirmed. Hosted checks still queued for 8f5a5ae.
-- **In progress** — M4/M6 prevent cross-run board results from showing stale tasks or active desks while the room list and company board refresh independently. Add generation to board summaries, filter mismatched snapshots in web consumers and remove repeated per-project scans during company board assembly. Verify room rollover, search, desk bookings, department filters and browser navigation. No changes to historical usage.
+- **Base** — 3f492440d5f5e457370d9e03b4b954272ac3ed0e merged at e05ceaf9498482404fc2471cc7d3e8bfca02dba1. Preserved department routes and GET company/usage. Type check, build, 98 tests and scripts/direct-smoke.py --teams passed with three director reviews.
+- **Ready through** — ae990a70743b0479b7df26c008e46c3e16c6d70f.
+- **Primary** — Integrate through ae990a7 after f63692c. Keep both GET company/usage and departments/usage in phone routes. Board cards now include generation. Clients hide mismatched rooms until the next aligned polls. Pre-upgrade servers lacking that field retain legacy behavior. Hosted Verify passed for 8f5a5ae. Reviewed primary department assignment guards at 3f49244 and confirmed 3e8da93 integrated on 94895ed.
+- **In progress** — M4 make desk activity truthful during company pauses and lost contact. Focus on web/desks, scene, office, one desksFor call site and browser checks. Stop typing during interruption, distinguish last reported work and keep a selected run active. No deep link or task routing changes. Will preserve both phone usage routes on sync.
 
 ## Verification
 
@@ -56,3 +56,5 @@
 - **3e8da93** — npm run check, npm run build and npm test all passed with 97 tests on SQLite and PostgreSQL 17. Chromium scripts/direct-smoke.py and --meetings passed at 375 and 1360 with local Git and offline adapters. Checked keyboard resolution, missing and duplicate names, Escape preserving the route, a simulated disappearing run, explicit confirmation and department filters. No hardware or live provider test.
 
 - **f63692c** — npm run check, npm run build and all 97 tests passed on SQLite and PostgreSQL 17. Five-room transfer counted 42 attempts and a single repeat, with matching provider and employee coverage. Phone reads, revocation, unmetered rooms, revision rollover, restart, partial tokens, explicit zero, failed attempts and USD fixtures passed. Chromium scripts/direct-smoke.py and --meetings passed at 375 and 1360, including simulated 503 recovery, partial zero estimates, project budget navigation and department filters. No paid provider or physical phone used.
+
+- **ae990a7** — npm run check, npm run build and all 99 tests passed on SQLite and PostgreSQL 17. Chromium scripts/direct-smoke.py passed with a simulated board one run ahead, hidden titles in HQ, search and board, unaffected room visibility and repopulation on the next poll. Both 375 and 1360. Also --floor at 375 and 1366 in 2D and 3D. Unit checks covered both polling orders, transfers and cross-room bookings. Initial web-only build used an old server without generation, repeated with both builds refreshed. No physical device validation.
