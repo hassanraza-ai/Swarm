@@ -100,6 +100,12 @@ async function revisions(db: Reader, p: Project) {
 export async function details(db: Reader, id: string, fullHistory = false): Promise<ProjectView> {
   const p = await project(db, id);
   const history = await revisions(db, p);
+  // The previous roster is evidence for the approval sheet only. Keep it
+  // separate from live assignments, exports and runner inputs. Revision IDs
+  // come from this project's history, never from the client or the directory.
+  const previous = !fullHistory && p.phase === 'review'
+    ? history.find(row => row.approved && row.number < history[0].number) : undefined;
+  const current = history[0]?.generation === p.generation && history[0].approved ? history[0] : undefined;
   const receipts = await departmentReceipts(db, id);
   const { rows: events } = await db.query<{ id: string; generation: number; message: string; created_at: Date }>(
     'SELECT * FROM events WHERE project_id=$1 ORDER BY id DESC' + (fullHistory ? '' : ' LIMIT 200'), [id]);
@@ -107,8 +113,11 @@ export async function details(db: Reader, id: string, fullHistory = false): Prom
     project: { ...projectSummary(p), setup: projectSetup.parse(p.setup), base: p.base, generation: p.generation, question: p.question,
       questionJob: p.question_job, decisions: p.decisions, delivery: p.delivery },
     threads: await threads(db, p),
-    reviewer: history[0]?.generation === p.generation ? await reviewerFor(db, history[0].id) : undefined,
-    assignments: history[0]?.generation === p.generation ? await assignments(db, history[0].id) : [],
+    previousApproval: previous && {
+      revisionId: previous.id, assignments: await assignments(db, previous.id), reviewer: await reviewerFor(db, previous.id),
+    },
+    reviewer: current ? await reviewerFor(db, current.id) : undefined,
+    assignments: current ? await assignments(db, current.id) : [],
     revisions: history.map(r => ({ id: r.id, generation: r.generation, number: r.number, plan: r.plan,
       approved: r.approved, department: receipts.get(r.id), createdAt: r.created_at.toISOString() })),
     jobs: (await jobs(db, p, false)).map(j => ({

@@ -553,13 +553,15 @@ def exercise_floor(browser, url, api, runner, worker):
     assert all(p["budget"]["used"] == 0 and p["phase"] == "review" for p in api("projects"))
 
 
-def exercise_revisions(browser, url, api, runner, worker):
+def exercise_revisions(browser, url, api, runner, worker, reviewer):
+    replacement = api("employees", dict(name="Sam", title="Developer"))["id"]
+
     def setup(number):
         check = dict(executable="node", args=["-e", "/*" + "x" * 180 + "*/", "check  " + str(number)])
         return dict(name="Revision demo", repository="local", branch="main", objective="Verify the heading",
                     constraints="", lead=dict(runnerId=runner, adapter="reference"), runnerIds=[runner],
                     publisherId=runner, limits=dict(attempts=1, minutes=5),
-                    direct=dict(employeeId=worker, acceptance=["Criterion " + str(number)], check=check))
+                    direct=dict(employeeId=worker if number == 1 else replacement, acceptance=["Criterion " + str(number)], check=check))
 
     path = "projects/" + api("projects", setup(1))["id"]
 
@@ -576,7 +578,9 @@ def exercise_revisions(browser, url, api, runner, worker):
     # Cancel the approved run before dispatch, then supersede two proposals.
     control = "runners/" + runner + "/control"
     api(control, dict(paused=True, version=0))
-    api(path + "/approve", dict(revisionId=first["id"], people=people))
+    api(path + "/approve", dict(revisionId=first["id"], people=people,
+        review=dict(employeeId=reviewer, runnerId=runner, adapter="reference")))
+    people = [dict(roleId="assignee", employeeId=replacement)]
     api(path + "/cancel", {})
     api(control, dict(paused=False, version=1))
     for number in (2, 3, 4):
@@ -594,6 +598,19 @@ def exercise_revisions(browser, url, api, runner, worker):
         open_review.press("Enter")
         dialog = page.get_by_role("dialog", name="Review revision 4")
         comparison = dialog.get_by_role("region", name="Plan comparison")
+        roster = dialog.get_by_role("region", name="Staffing comparison")
+        expect(roster).to_contain_text("Staffing since approved revision 1")
+        expect(roster).to_contain_text(worker)
+        expect(roster).to_contain_text(replacement)
+        expect(roster).to_contain_text("This proposal removes independent review.")
+        dialog.get_by_role("combobox", name="Reviewer", exact=True).select_option(reviewer)
+        expect(roster).to_contain_text("Choose a review computer")
+        dialog.get_by_role("combobox", name="Review computer", exact=True).select_option(index=1)
+        expect(roster).not_to_contain_text(reviewer)
+        dialog.get_by_role("combobox", name="Reviewer", exact=True).select_option("")
+        dialog.get_by_role("combobox", name="Reviewer", exact=True).select_option(reviewer)
+        expect(dialog.get_by_role("combobox", name="Review computer", exact=True)).to_have_value("")
+        dialog.get_by_role("combobox", name="Reviewer", exact=True).select_option("")
         picker = comparison.get_by_label("Compare against")
         expect(picker).to_have_value(first["id"])
         expect(comparison).to_contain_text("Changes since approved revision 1")
@@ -607,6 +624,7 @@ def exercise_revisions(browser, url, api, runner, worker):
         picker.select_option(revisions[1]["id"])
         expect(comparison).to_contain_text("Changes since unapproved draft 3")
         expect(comparison).to_contain_text("check  3")
+        expect(roster).to_contain_text("This proposal removes independent review.")
         expect(comparison).not_to_contain_text("check  1")
         page.keyboard.press("Escape")
         expect(dialog).not_to_be_visible()
@@ -670,7 +688,7 @@ def run(home, teams, meetings, floor, revisions):
             paths = {}
             try:
                 if revisions:
-                    return exercise_revisions(browser, url, api, runner, worker)
+                    return exercise_revisions(browser, url, api, runner, worker, reviewer)
                 if floor:
                     return exercise_floor(browser, url, api, runner, worker)
                 for width in (375, 1360):

@@ -1,3 +1,4 @@
+import { StaffingComparison } from './staffing-comparison.js';
 import { commandText, PlanComparison } from './plan-comparison.js';
 import type { DepartmentApproval } from '../shared/departments.js';
 import { useDepartments } from './departments.js';
@@ -89,7 +90,7 @@ export function Review({ view, revision, runners, employees, staffing, suggested
         </>}
       </section>}
       <section><h3>Independent task review</h3>
-        <label>Reviewer<select disabled={!!choice} value={employeeId} onChange={event => setEmployee(event.target.value)}>
+        <label>Reviewer<select disabled={!!choice} value={employeeId} onChange={event => { setEmployee(event.target.value); setComputer(''); }}>
           <option value="">Use final verification only</option>
           {employeeId && !people.some(person => person.id === employeeId) &&
             <option disabled value={employeeId}>Reviewer unavailable · choose again</option>}
@@ -108,6 +109,8 @@ export function Review({ view, revision, runners, employees, staffing, suggested
             <p>The reviewer shares a computer with an implementer.</p>}
         </>}
       </section>
+      {open && <StaffingComparison view={view} revision={revision} employees={employees} staffing={staffing}
+        reviewerId={employeeId} computer={selected} computerName={runnerName} department={choice}/>}
       <section><h3>Execution and publication</h3>
         <p>Agents can change files and run tools. {employeeId ? 'A changed target requires a new plan.' : 'Delivery integrates against the current branch tip.'} Verification commands run repository code on {runnerName(setup.publisherId)}. Review each command before starting.</p>
         <ul>{plan.checks.map((check, index) => <li key={index}>

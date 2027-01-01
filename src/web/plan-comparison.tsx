@@ -7,7 +7,7 @@ type Revision = ProjectView['revisions'][number];
 export function baselines(revisions: Revision[], current: Revision) {
   const earlier = revisions.filter(row => row.number < current.number).sort((a, b) => b.number - a.number);
   const approved = earlier.find(row => row.approved);
-  return { earlier, preferred: approved ?? earlier[0] };
+  return { earlier, approved, preferred: approved ?? earlier[0] };
 }
 
 // Each argument is a separate string, including empty arguments. Make invisible

@@ -154,6 +154,8 @@ Open **Plan → Review and start**. Swarm compares the proposal with the latest 
 
 Read changed verification commands first. Expand a task, role or team to compare its earlier and proposed fields. IDs distinguish records with the same title. Check the full computer ID when a role moves. A new ID counts as a removal and an addition. Review staffing, spending limits and publication settings separately. Selecting a baseline leaves the proposed revision and its approval unchanged.
 
+**Staffing since approved revision** always compares against the last approval, even while viewing an earlier draft. It shows changes in named assignments, department roster and reviewer selection. Check the employee IDs for people with identical names. The earlier reviewer and computer are those originally approved, even if a later transfer moved a task. Changing the reviewer clears the proposed review computer. If the sheet flags removal of independent review, choose a reviewer and computer to keep it.
+
 ### Assign one task directly
 
 Use **Direct assignment** when you already know the scope, the person and the test. In the desktop app or signed-in browser, start with an active employee in **People**.

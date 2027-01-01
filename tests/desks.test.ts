@@ -330,3 +330,28 @@ test('a transferred task on a paused computer cannot stop a live task at the sam
   equal(wall.items.find(item => item.card.task.id === 'edit')?.status, 'Computer paused');
   equal(wall.items.find(item => item.card.task.id === 'write')?.status, 'running');
 });
+
+test('the approval sheet hides unrelated staffing and compares review computers by identity', async () => {
+  const { StaffingComparison } = await import('../src/web/staffing-comparison.js');
+  const { createElement } = await import('react');
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const view = fixture();
+  const first = view.revisions[0];
+  const revision = { ...first, id: 'draft', number: 2, generation: 3, approved: false };
+  view.revisions.unshift(revision);
+  const reviewer = { id: 'reviewer', title: 'Director', name: 'Mira', ...agent };
+  const render = (runnerId: string) => renderToStaticMarkup(createElement(StaffingComparison, {
+    revision, view, employees: [{ ...reviewer, paused: false, managerId: null }], staffing: [],
+    reviewerId: reviewer.id, computer: { ...agent, runnerId }, computerName: () => 'Same name',
+  }));
+  equal(render('other').includes('Previous staffing unavailable'), true);
+  view.previousApproval = { revisionId: 'unrelated', reviewer, assignments: [] };
+  equal(render('other').includes('Mira'), false);
+  view.previousApproval.revisionId = first.id;
+  equal(render(agent.runnerId).includes('No changes to named assignments'), true);
+  const changed = render('other');
+  equal(changed.includes('<code>machine</code>'), true);
+  equal(changed.includes('<code>other</code>'), true);
+  first.department = { id: 'group', version: 1, name: 'QA', director: 'reviewer', directorName: 'Mira', attempts: 2, minutes: 5 };
+  equal(render(agent.runnerId).includes('No department'), true);
+});
