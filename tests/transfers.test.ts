@@ -287,6 +287,22 @@ test('one reviewer spans five rooms, loses a lease and switches providers withou
       assert.equal(delivery.job.input.reviewedBase, 'a'.repeat(40));
       assert.deepEqual(delivery.job.input.commits.map(commit => commit.sha), [room.sha]);
     }
+    // The comparison belongs to this room and the original approval, even
+    // after a review transferred to another computer during execution.
+    await send(route + '/cancel', {});
+    await send(route + '/revise', { feedback: 'Review again' });
+    await planWork(async (mode, result) => {
+      const item = await claim(first.id);
+      assert.ok(item && item.job.mode === mode);
+      await complete(first.id, item, result);
+    }, first.id);
+    const draft: ProjectView = await send(route, undefined);
+    assert.deepEqual(draft.previousApproval, { revisionId: first.revisionId, assignments: [],
+      reviewer: { id: person.id, name: 'Mira', title: 'Reviewer', ...first.lead } });
+    assert.equal(draft.reviewer, undefined);
+    for (const room of rooms.filter(item => item !== first)) {
+      assert.equal((await send('projects/' + room.project, undefined)).previousApproval, undefined);
+    }
   } finally {
     server.close();
     await pool.end();

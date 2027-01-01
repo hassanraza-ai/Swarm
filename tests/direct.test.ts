@@ -145,3 +145,57 @@ test('employee restrictions intersect computer, repository, work type and attemp
   assert.match(restriction(null, remote, 'review', localRunnerId)!, /unavailable/);
   assert.equal(employeePolicy.safeParse({ ...policy, rules: { ...policy.rules, repositories: [repo + '/issues'] } }).success, false);
 });
+
+test('approval history keeps the original roster separate from drafts, live assignments and directory changes', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'swarm-staffing-'));
+  let store = await LocalStore.open(root);
+  try {
+    const employ = (name: string) => store.transaction('catalog', db => hire(db, { name, title: 'Engineer', managerId: null }));
+    const original = await employ('Sam'), replacement = await employ('Sam'), reviewer = await employ('Kai');
+    const setup = { ...brief, direct: { ...task, employeeId: original.id } };
+    const token = await store.setLocalRunner(registration);
+    const project = await store.createProject(setup);
+    const inspect = async () => {
+      const item = await store.claim(token);
+      assert.ok(item?.job.mode === 'inspect');
+      await store.transaction({ project }, async db => workflow.complete(db, await workflow.identifyRunner(db, token),
+        item.job.id, item.lease, { ok: true, result: { sha: 'a'.repeat(40) } }));
+      return store.detail(project);
+    };
+    const first = await inspect();
+    assert.equal(first.previousApproval, undefined);
+    const revisionId = first.revisions[0].id;
+    const people = (employeeId: string) => [{ employeeId, roleId: 'assignee' }];
+    await store.transaction({ project }, db => workflow.approve(db, project, revisionId, people(original.id), undefined,
+      { employeeId: reviewer.id, runnerId: localRunnerId, adapter: 'judge' }));
+    const live = await store.detail(project);
+    assert.equal(live.previousApproval, undefined);
+    assert.equal(live.reviewer?.id, reviewer.id);
+    await store.transaction({ project }, db => workflow.cancel(db, project));
+    await store.transaction('catalog', db => db.query("UPDATE employees SET name='Changed' WHERE id=$1", [original.id]));
+    const next = { ...setup, direct: { ...task, employeeId: replacement.id } };
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await store.transaction({ project }, db => workflow.requestRevision(db, project, 'Replace writer', next));
+      assert.equal((await store.detail(project)).previousApproval, undefined);
+      await inspect();
+    }
+    await store.stop();
+    store = await LocalStore.open(root);
+    const draft = await store.detail(project);
+    assert.deepEqual(draft.previousApproval, { revisionId, assignments: live.assignments, reviewer: live.reviewer });
+    assert.equal(draft.previousApproval.assignments?.[0].name, 'Sam');
+    assert.deepEqual(draft.assignments, []);
+    assert.equal(draft.reviewer, undefined);
+    assert.equal(desksFor(draft, []).some(desk => desk.id === '$reviewer'), false);
+    const exported = await store.transaction({ project }, db => workflow.details(db, project, true));
+    assert.equal(exported.previousApproval, undefined);
+    await store.transaction({ project }, db => workflow.approve(db, project, draft.revisions[0].id, people(replacement.id)));
+    const approved = await store.detail(project);
+    assert.equal(approved.previousApproval, undefined);
+    assert.equal(approved.assignments?.[0].id, replacement.id);
+    assert.equal(approved.reviewer, undefined);
+  } finally {
+    await store.stop();
+    await rm(root, { recursive: true, force: true, maxRetries: 3 });
+  }
+});

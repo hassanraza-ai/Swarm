@@ -58,9 +58,16 @@ export interface ThreadView {
   issue: number | null;
   state: 'queued' | 'working' | 'posted' | 'uncertain' | 'reconcile' | 'confirmed';
 }
-export interface ProjectView {
-  meetings?: import('./meetings.js').MeetingView[];
+export interface ApprovalStaff {
+  revisionId: string;
+  assignments: (EmployeeSnapshot & { roleId: string })[];
   reviewer?: EmployeeSnapshot & { runnerId: string; adapter: string };
+}
+
+export interface ProjectView {
+  previousApproval?: ApprovalStaff;
+  meetings?: import('./meetings.js').MeetingView[];
+  reviewer?: ApprovalStaff['reviewer'];
   threads?: ThreadView[];
   project: ProjectSummary & {
     setup: ProjectSetup;
@@ -71,7 +78,7 @@ export interface ProjectView {
     decisions: { question: string; answer: string }[];
     delivery: { url: string | null; branch?: string; applied?: boolean; sha: string; base: string; checks: string[] } | null;
   };
-  assignments?: (EmployeeSnapshot & { roleId: string })[];
+  assignments?: ApprovalStaff['assignments'];
   discussion: TownHallPost[];
   revisions: { id: string; generation: number; number: number; plan: Plan; approved: boolean;
     department?: DepartmentReceipt; createdAt: string }[];

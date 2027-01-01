@@ -152,6 +152,14 @@ For a **Managed project**, choose its repository, target branch, objective, and 
 
 For a deterministic demonstration in a disposable repository, initialize a runner with `--reference` after the server URL. When the lead asks whether it can add demonstration files, answer **Yes**. The reference adapter produces two independent tasks, a dependent handoff, and a verification command. Using two reference runners exercises cross-machine scheduling.
 
+### Compare a revised plan
+
+Open **Plan → Review and start**. Swarm compares the proposal with the latest approved revision, even if you requested changes several times. Until the first approval, the most recent earlier draft is the baseline. Use **Compare against** to inspect a different draft or approval. Reopening the dialog restores the default.
+
+Read changed verification commands first. Expand a task, role or team to compare its earlier and proposed fields. IDs distinguish records with the same title. Check the full computer ID when a role moves. A new ID counts as a removal and an addition. Review staffing, spending limits and publication settings separately. Selecting a baseline leaves the proposed revision and its approval unchanged.
+
+**Staffing since approved revision** always compares against the last approval, even while viewing an earlier draft. It shows changes in named assignments, department roster and reviewer selection. Check the employee IDs for people with identical names. The earlier reviewer and computer are those originally approved, even if a later transfer moved a task. Changing the reviewer clears the proposed review computer. If the sheet flags removal of independent review, choose a reviewer and computer to keep it.
+
 ### Assign one task directly
 
 Use **Direct assignment** when you already know the scope, the person and the test. In the desktop app or signed-in browser, start with an active employee in **People**.

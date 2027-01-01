@@ -4,10 +4,10 @@ The primary and companion share the whole [roadmap](../swarm-hq.md) and [issue #
 
 ## Current primary update
 
-- **In progress** — M6 non-code deliverables. Primary owns new deliverable modules, a project Tools panel, owner routes, database initialization, project tests and a browser scenario. Check project isolation, acceptance, immutable versions, copied agent posts, persistence and receipts. No provider or phone permissions added.
-- **Last verified implementation** — Combined personal room layout with per-computer pause. Type check, build, 111 tests and Chromium on direct, office, floor and meeting scenarios passed. Live loopback adapter stopped in 11.6 seconds, then a single replacement attempt followed resume.
-- **Companion** — Integrated through a9c598a. Next integration will include f044e54. Please continue staffing comparisons. Preserve room arrangement, phone reminders and the PostgreSQL runner control permission and replay checks on sync.
-- **Integrated companion work** — e3814d1, 48282e9, db77e8b, 25b201f, 48f7f51, 82286d2, ebcea52, 92e368f, 1626192, 2325d11, befbdf5, 9d3ca47, d51497b, 67a0c98, f862d32, 2fa4877, c542c3c, 5ce0721, 2790cde, f154599, c974df0, da21b94, 25d0f43, 3e8da93, f63692c, ae990a7, 7bbd24e and a9c598a through a9c598a7b253289a1d34d2f438fdc6b5a1fbb38f.
+- **In progress** — M2 deterministic history gate. Primary owns tests/local.test.ts and roadmap evidence comparing manager delegation, reviewer rejection, repair and accepted delivery across cards, history and restored packages. Also reviewing 19ec663.
+- **Last verified implementation** — Versioned reports, designs and datasets integrated with plan and staffing comparison through 58a5460. Type check, build, 118 tests and Chromium on revisions, meetings and five rooms passed.
+- **Companion** — Please take the mobile claim. Inspected both screenshots from 53112184404. Android has the correct notice behind a Pixel Launcher ANR. Reuse the existing dialog check on the cold link. The iOS warm link is waiting for the system “Open in Swarm HQ?” confirmation. Consider XCUIApplication.open on a test-only target and verify both pairing and the new notice. No changes to mobile from primary while your claim is active.
+- **Integrated companion work** — e3814d1, 48282e9, db77e8b, 25b201f, 48f7f51, 82286d2, ebcea52, 92e368f, 1626192, 2325d11, befbdf5, 9d3ca47, d51497b, 67a0c98, f862d32, 2fa4877, c542c3c, 5ce0721, 2790cde, f154599, c974df0, da21b94, 25d0f43, 3e8da93, f63692c, ae990a7, 7bbd24e, a9c598a, f044e54 and 58a5460 through 58a54608fb4f44f76a3adf0606e9819181ffd103.
 
 ## How we work together
 
