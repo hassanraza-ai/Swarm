@@ -1,6 +1,7 @@
+import { kept } from '../shared/impact.js';
 import { roomCards, type CardSummary } from '../shared/cards.js';
 import type { Commit, Employee } from '../shared/protocol.js';
-import type { ProjectView, RunnerView } from '../shared/views.js';
+import type { CompanyControl, ProjectView, RunnerView } from '../shared/views.js';
 
 function submittedWork(view: ProjectView, taskId: string) {
   const { generation, repository } = view.project;
@@ -12,8 +13,9 @@ function submittedWork(view: ProjectView, taskId: string) {
 }
 
 export function desksFor(view: ProjectView, runners: RunnerView[], now = Date.now(), employees: Employee[] = [],
-  company: CardSummary[] = [], stale = false) {
+  company: CardSummary[] = [], stale = false, control?: Pick<CompanyControl, 'paused' | 'keep'>) {
   const { project } = view;
+  const paused = !!control?.paused && !kept(control, project);
   const revision = view.revisions.find(row => row.generation === project.generation);
   const jobs = view.jobs.filter(row => row.generation === project.generation);
   const all = roomCards(view, employees);
@@ -35,10 +37,17 @@ export function desksFor(view: ProjectView, runners: RunnerView[], now = Date.no
     const person = id === '$reviewer' ? view.reviewer : view.assignments?.find(item => item.roleId === id);
     const booking = !stale && person ? bookings.get(person.id) : undefined;
     const otherRunner = booking && runners.find(item => item.id === booking.runnerId);
+    // A paused assignment can remain running in the ledger until the lease
+    // expires. An assignment in a different room has its own pause scope.
+    const stopping = !stale && (booking
+      ? !!control?.paused && !kept(control, { id: booking.projectId, generation: booking.generation })
+      : paused && current?.status === 'running');
     const state = stale ? 'Status unknown'
       : lead && project.phase === 'owner_input' ? 'Needs answer'
       : booking && current?.status === 'running' ? 'Checking assignment'
+      : stopping ? 'Stop requested'
       : booking ? online(otherRunner) ? 'Booked elsewhere' : 'Lost contact'
+      : paused && current ? 'Room paused'
       : !online(runner) ? 'Offline'
       : current?.status === 'running' ? current.mode === 'review' ? 'Reviewing' : lead ? 'Planning' : 'Working'
       : assigned.some(job => job.status === 'failed') ? 'Blocked'
@@ -50,7 +59,19 @@ export function desksFor(view: ProjectView, runners: RunnerView[], now = Date.no
       : revision && !revision.approved && project.phase === 'review' ? 'Plan review' : 'Idle';
     const submission = state === 'Reviewing' && current?.taskId ? submittedWork(view, current.taskId) : undefined;
     const contact = booking ? otherRunner : runner;
-    return { id, booking, contact, submission, title: person ? person.name + ' · ' + title : title, state, cards, current, runner, adapter: current?.adapter ?? agent.adapter };
+    return { id, booking, contact, submission, paused, stopping, title: person ? person.name + ' · ' + title : title, state, cards, current, runner, adapter: current?.adapter ?? agent.adapter };
   });
 }
 export type Desk = ReturnType<typeof desksFor>[number];
+
+// Keep the underlying assignment intact. Only the office presentation
+// changes when a lease is no longer evidence of live work.
+export function officeStatus(desk: Desk, state: Desk['cards'][number]['state']) {
+  if (desk.state === 'Status unknown') return 'Last reported · ' + state;
+  if (state === 'queued' && desk.paused) return 'Room paused';
+  if (state !== 'running') return state;
+  if (desk.paused) return 'Stop requested';
+  if (desk.state === 'Offline') return 'Lost contact';
+  if (desk.state === 'Checking assignment') return 'Checking assignment';
+  return state;
+}

@@ -267,3 +267,46 @@ test('automatic desk mode defers the scene only on constrained devices or connec
   equal(preferDesks({ connection: { saveData: true, effectiveType: '4g' } }), true);
   equal(preferDesks({ connection: { effectiveType: 'slow-2g' } }), true);
 });
+
+test('a company pause distinguishes outstanding leases from requeued work without rewriting cards', async () => {
+  const { teamWall } = await import('../src/web/wall.js');
+  const view = fixture();
+  const keep = { id: view.project.id, name: view.project.name, generation: 2 };
+  const paused = { paused: true };
+  const desks = (control: Parameters<typeof desksFor>[6], stale = false) =>
+    desksFor(view, [runner], 1, [], [], stale, control);
+  const pending = desks(paused);
+  equal(pending[1].state, 'Stop requested');
+  equal(pending[1].stopping, true);
+  equal(pending[1].cards[0].state, 'running');
+  equal(teamWall(pending).items[0].status, 'Stop requested');
+  deepStrictEqual(teamWall(pending).counts, { Active: 0, Pending: 2, Done: 0, Blocked: 0, Cancelled: 0 });
+  equal(teamWall(desks(paused, true)).counts.Active, 0);
+  equal(desks(paused, true)[1].state, 'Status unknown');
+  equal(desks({ paused: true, keep })[1].state, 'Working');
+  equal(teamWall(desks({ paused: true, keep })).counts.Active, 1);
+  equal(desks({ paused: true, keep: { ...keep, generation: 1 } })[1].state, 'Stop requested');
+  equal(teamWall(desksFor(view, [runner], 60000)).counts.Active, 0);
+  view.jobs[1] = { ...job, status: 'queued' };
+  equal(desks(paused)[1].state, 'Room paused');
+  equal(desks(paused)[1].stopping, false);
+  equal(desks({ paused: false })[1].state, 'Queued');
+  view.jobs.push({ ...job, mode: 'draft', taskId: null });
+  equal(desks(paused)[0].state, 'Stop requested');
+  equal(desks({ paused: true, keep })[0].state, 'Planning');
+});
+
+test('a remote booking follows the remote run even when only one of two rooms is paused', async () => {
+  const { roomCards, summarizeCard } = await import('../src/shared/cards.js');
+  const view = fixture();
+  view.assignments = [{ id: 'writer', name: 'Lee', title: 'Writer', roleId: 'writer' }];
+  const other = { ...summarizeCard(roomCards(view)[0]), projectId: 'remote', generation: 4 };
+  view.jobs[1] = { ...job, status: 'queued' };
+  const desk = (id: string, generation: number) => desksFor(view, [runner], 1, [], [other], false,
+    { paused: true, keep: { id, name: 'Room', generation } })[1];
+  equal(desk('remote', 4).state, 'Booked elsewhere');
+  equal(desk('remote', 4).paused, true);
+  equal(desk('remote', 3).state, 'Stop requested');
+  equal(desk('project', 2).state, 'Stop requested');
+  equal(desk('project', 2).paused, false);
+});

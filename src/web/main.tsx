@@ -344,7 +344,7 @@ function ProjectPage({ view, runners, workspace, refresh, room, updateRoom, empl
       }}/>}
     {!!view.threads?.length && <Handoffs threads={view.threads} busy={busy || !!workspace.githubHold}
       recover={(id, recoveryId, confirmedAbsent) => void action('threads/' + id + '/recover', { recoveryId, confirmedAbsent })}/>}
-    {section === 'Office' && <Office desks={desksFor(view, runners, Date.now(), employees, bookings, stale)}
+    {section === 'Office' && <Office desks={desksFor(view, runners, Date.now(), employees, bookings, stale, workspace.control)}
       projects={projects} open={open} notice={track && boardError ? 'Cross-room status unavailable. Retrying…'
         : syncing.size ? 'Updating bookings for changed runs…' : ''}
       selected={room.desk}

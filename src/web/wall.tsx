@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import type { Desk } from './desks.js';
+import { officeStatus, type Desk } from './desks.js';
 
 type State = Desk['cards'][number]['state'];
 const priority: Record<State, number> = {
@@ -19,10 +19,12 @@ function groupFor(state: State): Group {
 
 // Always project the entire revision. The camera only renders one desk zone.
 export function teamWall(desks: Desk[]) {
-  const items = desks.flatMap((desk, index) => desk.cards.map(card => ({
-    card, owner: desk.title, zone: Math.floor(index / 3) + 1, group: groupFor(card.state),
-    offline: desk.state === 'Offline' && card.state === 'running',
-  }))).sort((a, b) => (priority[a.card.state] ?? 10) - (priority[b.card.state] ?? 10) ||
+  const items = desks.flatMap((desk, index) => desk.cards.map(card => {
+    const status = officeStatus(desk, card.state);
+    const held = status !== card.state && card.state === 'running';
+    return { card, owner: desk.title, zone: Math.floor(index / 3) + 1, status,
+      group: held ? 'Pending' as const : groupFor(card.state), offline: status === 'Lost contact' };
+  })).sort((a, b) => (priority[a.card.state] ?? 10) - (priority[b.card.state] ?? 10) ||
     b.card.impact - a.card.impact || a.card.key.localeCompare(b.card.key));
   const counts = { Blocked: 0, Active: 0, Pending: 0, Done: 0, Cancelled: 0 };
   for (const item of items) counts[item.group]++;
@@ -70,9 +72,9 @@ export function WallPanel({ wall, onClose, focus }: {
     </header>
     {!wall.items.length ? <p>Tasks appear when the lead proposes a plan.</p> :
       !items.length ? <p>No tasks match these filters.</p> :
-      items.map(({ card, owner, zone, offline }) => <article key={card.key}>
+      items.map(({ card, owner, zone, status }) => <article key={card.key}>
         <div className="inline wrap">
-          <span className={'card-state ' + card.state}>{offline ? 'Lost contact' : card.state}</span>
+          <span className={'card-state ' + (status === card.state ? card.state : 'held')}>{status}</span>
           {card.impact > 0 && <small>{card.impact} downstream {card.impact === 1 ? 'task' : 'tasks'}</small>}
         </div>
         <h3><a href={'#task/' + card.key} onClick={close}>{card.task.title}</a></h3>
