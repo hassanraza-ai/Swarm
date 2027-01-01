@@ -450,7 +450,9 @@ def exercise_team(page, url, api, width, runner, worker, reviewer):
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.set_default_timeout(15_000)
+    from starter_check import hire_team, preview_subset
     source = width == 375
+    starter = hire_team(page, url, api, width)
     setup = dict(name="Source" if source else "Destination", repository="local", branch="main",
                  objective="Private source note" if source else "Prepare a demo", constraints="",
                  lead=dict(runnerId=runner, adapter="reference"), runnerIds=[runner], publisherId=runner,
@@ -471,6 +473,7 @@ def exercise_team(page, url, api, width, runner, worker, reviewer):
     page.goto(url + "/" + path)
     page.get_by_role("button", name="View plan").click()
     page.get_by_text("Saved teams", exact=True).click()
+    preview_subset(page, api, path, starter)
     writer = page.get_by_label("Employee for Writer 1")
     if source:
         writer.select_option(worker)
@@ -478,7 +481,7 @@ def exercise_team(page, url, api, width, runner, worker, reviewer):
         page.get_by_label("Suggested reviewer").select_option(reviewer)
         page.get_by_role("button", name="Save current team").click()
         expect(page.get_by_text("Saved Delivery crew for this workspace.")).to_be_visible()
-        templates = api("team-templates")
+        templates = [t for t in api("team-templates") if t != starter]
         assert len(templates) == 1 and "Private source" not in str(templates)
         assert set(templates[0]) == {"id", "name", "members", "reviewerId"}
         assert templates[0]["members"] == [worker] and templates[0]["reviewerId"] == reviewer

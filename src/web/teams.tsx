@@ -75,31 +75,15 @@ export function SavedTeams({ view, revision, people, employees, disabled, apply 
     {team && <div key={team.id}>
       <p>{team.members.map(label).join(', ')}</p>
       {team.reviewerId && <p>Suggested reviewer · {label(team.reviewerId)}. Choose a review computer at approval.</p>}
-      {editable && <form className="form" onSubmit={event => {
-        event.preventDefault();
-        const data = new FormData(event.currentTarget);
-        const mapping = revision.plan.roles.flatMap(role => {
-          const employeeId = String(data.get(role.id));
-          return employeeId === '-' ? [] : [{ roleId: role.id, employeeId }];
-        });
-        void run(async () => {
+      {editable && <TeamRoles team={team} revision={revision} label={label} disabled={busy || disabled}
+        preview={(mapping, unassigned) => void run(async () => {
           const preview = await api<TeamPreview>('/projects/' + view.project.id + '/team-preview',
-            { revisionId: revision.id, templateId: team.id, people: mapping });
+            { revisionId: revision.id, templateId: team.id, people: mapping,
+              ...(unassigned.length ? { unassigned } : {}) });
           if (!active.current || preview.revisionId !== revision.id) return;
           apply(preview);
           setNotice('Draft assignments updated. Check each role and reviewer before approval.');
-        });
-      }}>
-        <p>Map every employee to at least one role. This replaces draft staffing and clears any unsubmitted GitHub sharing choice.</p>
-        {revision.plan.roles.map(role => <label key={role.id}>Assign {role.title}
-          <select name={role.id} required defaultValue="">
-            <option value="" disabled>Choose for this role</option>
-            <option value="-">Use plan role only</option>
-            {team.members.map(id => <option key={id} value={id}>{label(id)}</option>)}
-          </select>
-        </label>)}
-        <button className="button" disabled={busy || disabled}>Check and fill assignments</button>
-      </form>}
+        })}/>}
       <button className="text-link" disabled={busy || disabled} onClick={() => {
         if (window.confirm('Remove ' + team.name + ' from saved teams? Existing assignments will stay unchanged.')) void run(async () => {
           await api(path + '/' + team.id + '/remove', {});
@@ -112,4 +96,45 @@ export function SavedTeams({ view, revision, people, employees, disabled, apply 
     {error && <p className="error" role="alert">{error}</p>}
     {notice && <p role="status">{notice}</p>}
   </details>;
+}
+
+function TeamRoles({ team, revision, label, disabled, preview }: {
+  team: TeamTemplate; revision: ProjectView['revisions'][number]; label: (id: string) => string;
+  disabled: boolean; preview: (mapping: Staffing, unassigned: string[]) => void;
+}) {
+  const [choices, setChoices] = useState(new Map<string, string>());
+  const [confirmed, setConfirmed] = useState(false);
+  const { roles } = revision.plan;
+  const mapping = roles.flatMap(role => {
+    const employeeId = choices.get(role.id);
+    return employeeId && employeeId !== '-' ? [{ roleId: role.id, employeeId }] : [];
+  });
+  const unassigned = team.members.filter(id => !mapping.some(item => item.employeeId === id));
+  const complete = roles.every(role => choices.get(role.id));
+  const ready = complete && mapping.length > 0 && (!unassigned.length || confirmed);
+  return <form className="form" onSubmit={event => {
+    event.preventDefault();
+    if (ready && !disabled) preview(mapping, unassigned);
+  }}>
+    <p>Assign at least one team member. This replaces draft staffing and clears any unsubmitted GitHub sharing choice.</p>
+    {roles.map(role => <label key={role.id}>Assign {role.title}
+      <select required disabled={disabled} value={choices.get(role.id) ?? ''} onChange={event => {
+        setChoices(new Map(choices).set(role.id, event.target.value));
+        setConfirmed(false);
+      }}>
+        <option value="" disabled>Choose for this role</option>
+        <option value="-">Use plan role only</option>
+        {team.members.map(id => <option key={id} value={id}>{label(id)}</option>)}
+      </select>
+    </label>)}
+    {complete && !mapping.length && <p role="alert">Choose a team member for at least one role.</p>}
+    {complete && mapping.length > 0 && unassigned.length > 0 && <label className="choice">
+      <input type="checkbox" required disabled={disabled} checked={confirmed}
+        onChange={event => setConfirmed(event.target.checked)}/>
+      <span>Leave these employees out of this plan
+        <small>{unassigned.map(label).join(', ')}</small>
+      </span>
+    </label>}
+    <button className="button" disabled={disabled || !ready}>Check and fill assignments</button>
+  </form>;
 }

@@ -303,10 +303,10 @@ Interrupted attempts and retries count toward usage. A retry means another attem
 
 ### Reuse a team in another project
 
-Open **Plan** in the desktop app or a signed-in browser. Assign at least one employee to the current revision or choose a project with an approved team. Expand **Saved teams**, enter a workspace label, optionally pick a separate reviewer, and select **Save current team**. The template contains only that label and the employee IDs. Use a label that is safe to show across the workspace.
+To hire a new roster, [start with a team preset](starter-teams.md). To save existing employees, open **Plan** in the desktop app or a signed-in browser. Assign at least one employee to the current revision or choose a project with an approved team. Expand **Saved teams**, enter a workspace label, optionally pick a separate reviewer, and select **Save current team**. The template contains only that label and the employee IDs. Use a label that is safe to show across the workspace.
 
 1. In the destination managed project, wait for a proposed revision. Select **Plan → Saved teams → Workspace teams** and pick the template.
-2. Choose an employee for each role or explicitly choose **Use plan role only**. Every saved implementer must have at least one role. The same employee can handle several roles sequentially.
+2. Choose an employee for each role or explicitly choose **Use plan role only**. Assign at least one saved team member. The same employee can handle several roles sequentially. For a smaller plan, check the names under **Leave these employees out of this plan** and confirm. Changing any role resets that confirmation. The saved roster stays intact.
 3. Select **Check and fill assignments**. Swarm checks the current revision, employee status, permissions and eligible computers. This replaces draft staffing and clears unsubmitted GitHub sharing consent. It leaves the plan unapproved. Reloading discards the draft.
 4. Review the assignments and select **Review and start**. A suggested reviewer needs a fresh review computer and adapter. The owner may choose a different reviewer or final verification only. Check the destination budget, commands and any GitHub sharing choice before approving.
 

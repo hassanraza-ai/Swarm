@@ -12,7 +12,7 @@ import { changePage, searchPages } from '../src/server/knowledge.js';
 import { approve, cancel, previewTeam } from '../src/server/workflow.js';
 import { standardPolicy } from '../src/shared/employee-policy.js';
 import { agentModes } from '../src/shared/protocol.js';
-import { teamDraft, teamMapping } from '../src/shared/teams.js';
+import { teamDraft, teamMapping, type TeamMapping } from '../src/shared/teams.js';
 
 test('saved teams contain only member identifiers, an optional reviewer and a workspace label', () => {
   const id = randomUUID();
@@ -90,9 +90,20 @@ test('a reusable team survives restart but carries no project state or approval 
     assert.equal(before.revisions[0].approved, false);
     await assert.rejects(store.transaction({ project }, db => approve(db, project, original, people)), /revision|approval/i);
     const mapping = { templateId: saved.id, revisionId, people };
-    const check = (input = mapping) => store.transaction({ project, readOnly: 'with-catalog' }, db => previewTeam(db, project, input));
+    const check = (input: TeamMapping = mapping) => store.transaction({ project, readOnly: 'with-catalog' }, db => previewTeam(db, project, input));
     await assert.rejects(check({ ...mapping, revisionId: randomUUID() }), /no longer/);
-    await assert.rejects(check({ ...mapping, people: people.slice(1) }), /every member/);
+    const subset = { ...mapping, people: people.slice(1) };
+    await assert.rejects(check(subset), /every member/);
+    for (const unassigned of [[a.id], [qa.id], [randomUUID()], [b.id, b.id], [a.id, b.id]]) {
+      await assert.rejects(check({ ...subset, unassigned }), /every member/);
+    }
+    await assert.rejects(check({ ...mapping, unassigned: [a.id] }), /every member/);
+    await assert.rejects(check({ ...subset, people: [{ ...people[1], employeeId: qa.id }], unassigned: [a.id, b.id] }), /member/);
+    const partial = { ...subset, unassigned: [b.id] };
+    const preview = await check(teamMapping.parse(partial));
+    assert.deepEqual(preview, { revisionId, people: subset.people, reviewerId: qa.id });
+    assert.deepEqual(await store.transaction('catalog', teams), [saved]);
+    assert.deepEqual(await store.detail(project), before);
     for (const change of [{ employeeId: qa.id }, { roleId: 'unknown' }, { roleId: 'csv' }]) {
       await assert.rejects(check({ ...mapping, people: [people[0], { ...people[1], ...change }] }), /member|role/);
     }
@@ -104,9 +115,11 @@ test('a reusable team survives restart but carries no project state or approval 
       { version, rules: { ...standardPolicy.rules, local } }));
     await allow(a.id, 0, false);
     await assert.rejects(check(), /repository/);
+    await assert.rejects(check(partial), /repository/);
     await allow(a.id, 1, true);
     await allow(qa.id, 0, false);
     await assert.rejects(check(), /review computer/);
+    await assert.rejects(check(partial), /review computer/);
     await allow(qa.id, 1, true);
     assert.deepEqual(await check(), { revisionId, people, reviewerId: qa.id });
     assert.deepEqual(await store.detail(project), before);

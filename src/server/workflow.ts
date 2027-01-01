@@ -478,8 +478,11 @@ export async function previewTeam(db: Database, projectId: string, input: TeamMa
   requireCondition(!p.setup.direct, 'Revise the direct assignment to change its employee.', 422);
   const team = await loadTeam(db, input.templateId);
   const members = new Set(input.people.map(item => item.employeeId));
-  requireCondition(members.size === team.members.length && team.members.every(id => members.has(id)),
-    'Assign every member of this team to at least one role.', 422);
+  const unassigned = input.unassigned ?? [];
+  const remaining = team.members.filter(id => !members.has(id));
+  requireCondition(members.size > 0 && [...members].every(id => team.members.includes(id)) &&
+    remaining.length === unassigned.length && remaining.every(id => unassigned.includes(id)),
+    'Assign every member to a role or confirm exactly who stays out of this plan.', 422);
   requireCondition(new Set(input.people.map(item => item.roleId)).size === input.people.length,
     'Choose one employee per role.', 422);
   const roster = await eligible(db, p.setup);

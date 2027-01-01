@@ -17,7 +17,11 @@ Open **People** in the desktop app or the owner’s browser. Choose **Build a te
 
 ## Use the team
 
-In a managed project awaiting approval, open **View plan → Saved teams** and select the team under **Workspace teams**. Use **Refresh teams** if you already had the plan open. Assign each member to at least one role, then choose **Check and fill assignments**. If the plan has fewer roles than members, you can assign individuals directly in the plan.
+In a managed project awaiting approval, open **View plan → Saved teams** and select the team under **Workspace teams**. Use **Refresh teams** if you already had the plan open. Choose an employee for each role or select **Use plan role only**. Assign at least one team member.
+
+For example, a two-role plan can use the Startup team’s engineer and designer. Confirm that the product lead should stay out of this plan. Changing any role clears that confirmation. The quality reviewer remains a separate suggestion. The saved Startup team still has all four employees.
+
+Choose **Check and fill assignments** to update the draft. This clears any pending GitHub sharing choice. A paused team member still prevents use of the template. Resume that employee or assign active employees individually.
 
 Review assignments, the reviewer and the review computer before approving the project. A saved team contains employee references and a name. It carries no project content, credentials, computer settings or approvals. Hiring alone starts no work.
 
