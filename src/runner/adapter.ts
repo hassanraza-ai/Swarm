@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
+import { runOpenCode } from './opencode.js';
 import { runGemini } from './gemini.js';
 import { runClaude } from './claude.js';
 import { fileURLToPath } from 'node:url';
@@ -9,9 +10,10 @@ import { checked, isolatedEnvironment } from './process.js';
 export async function runAdapter(adapter: Adapter, job: AdapterJob, signal: AbortSignal,
   progress: (message: string) => void, postMessage?: (message: TownHallMessage) => void) {
   if (job.expectedManifest ? !isDeepStrictEqual(job.expectedManifest, manifest(adapter))
-    : 'builtin' in adapter && ['gemini', 'claude'].includes(adapter.builtin)) {
+    : 'builtin' in adapter && ['gemini', 'claude', 'opencode'].includes(adapter.builtin)) {
     throw new Error('Adapter does not match registration. Check the runner configuration and pair again.');
   }
+  if ('builtin' in adapter && adapter.builtin === 'opencode') return runOpenCode(adapter, job, signal, progress);
   if ('builtin' in adapter && adapter.builtin === 'gemini') return runGemini(adapter, job, signal, progress);
   if ('builtin' in adapter && adapter.builtin === 'claude') {
     return runClaude(job, adapter.maxBudgetUsd, signal, progress);
