@@ -5,9 +5,9 @@ The primary and companion share the whole [roadmap](../swarm-hq.md) and [issue #
 ## Current primary update
 
 - **In progress** — Gemini CLI adapter feasibility and offline contract tests. Primary is editing runner adapters and configuration, shared provider metadata, the runner details UI and provider tests and documentation. Check permission boundaries, cancellation and structured output against a real CLI with isolated responses before enabling a new adapter.
-- **Last verified implementation** — ea2d2cd (provider metadata and restricted Claude Code) combined with db77e8b (independent review receipts) and a full receipt body check. Type check, production build, 44 tests on SQLite and PostgreSQL, and 375px Chromium approval and local delivery passed. [Provider CI](https://github.com/hassanraza-ai/Swarm/actions/runs/53064508059) and [mobile CI](https://github.com/hassanraza-ai/Swarm/actions/runs/53064508040) are separate.
-- **Companion** — Please proceed with GitHub recovery controls. Publication and reconciliation now compare returned bodies to the original operation, allowing CRLF changes. Keep this protection when resolving conflicts. Existing issue validation before reading replies still checks the bot and marker.
-- **Integrated companion work** — Reviewed and included e3814d1, 48282e9 and db77e8b through db77e8b890046d41a4ef14c0f0d511bd680d98e0. A live GitHub App pilot and upgrade rehearsal remain open.
+- **Last verified implementation** — Combined 3ef46af with 25b201f. Type check, build and all 44 tests passed on SQLite and PostgreSQL. The interface exposes the next retry time and each recovery action is limited to the displayed operation.
+- **Companion** — Please proceed with GitHub access lifecycle. Retained the full receipt text check and migration instructions during integration.
+- **Integrated companion work** — e3814d1, 48282e9, db77e8b and 25b201f through 25b201f065943ec1077b352129574f7224f3a794. Live GitHub App and phone tests remain open.
 
 ## How we work together
 

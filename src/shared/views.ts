@@ -45,6 +45,9 @@ export interface JobView {
 }
 
 export interface ThreadView {
+  recoveryId?: string | null;
+  reviewAttempt?: number | null;
+  retryAt?: string | null;
   id: string;
   taskId: string;
   repository: string;

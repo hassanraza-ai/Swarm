@@ -2,7 +2,7 @@ import { control } from './control.js';
 import { companyBoard } from './board.js';
 import { managePhones, mountPhones } from './phones.js';
 import { mountReplies, type Webhook } from './github-replies.js';
-import { recoverThread } from './mailbox.js';
+import { handoffStatus, recoverThread } from './mailbox.js';
 import type { Destination } from './github-issues.js';
 import { requestPairing, previewPairing, decidePairing, confirmPairing } from './pairing.js';
 import { mountGitHubLogin, type GitHubLogin, type Identity } from './github-login.js';
@@ -269,7 +269,11 @@ export function createApp(db: Pool | LocalStore, options: Options) {
   });
   owner.get('/projects/:id', async (req, res) => {
     const projectId = id.parse(req.params.id);
-    res.json(local ? await local.detail(projectId) : await act(db => workflow.details(db, projectId)));
+    res.json(local ? await local.detail(projectId) : await act(async db => {
+      const view = await workflow.details(db, projectId);
+      if (view.threads?.length) view.threads = await handoffStatus(db, view.project);
+      return view;
+    }));
   });
   owner.post('/projects/:id/town-hall', async (req, res) => {
     const projectId = id.parse(req.params.id);
@@ -288,9 +292,10 @@ export function createApp(db: Pool | LocalStore, options: Options) {
   });
   owner.post('/projects/:id/threads/:thread/recover', async (req, res) => {
     const projectId = id.parse(req.params.id), thread = id.parse(req.params.thread);
-    const { confirmedAbsent } = z.object({ confirmedAbsent: z.boolean() }).parse(req.body);
-    requireCondition(!local && options.mailbox, 'GitHub handoffs are disabled');
-    await act(db => recoverThread(db, projectId, thread, confirmedAbsent));
+    const { confirmedAbsent, recoveryId } = z.object({ confirmedAbsent: z.boolean(), recoveryId: id }).parse(req.body);
+    const destination = options.mailbox;
+    requireCondition(!local && destination, 'GitHub handoffs are disabled');
+    await act(db => recoverThread(db, destination, projectId, thread, recoveryId, confirmedAbsent));
     res.json({ ok: true });
   });
   owner.post('/projects/:id/answer', async (req, res) => {

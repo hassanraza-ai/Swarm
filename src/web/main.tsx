@@ -1,3 +1,4 @@
+import { Handoffs } from './handoffs.js';
 import { AdapterDetails, ProviderNotice } from './adapter-details.js';
 import { DispatchControl } from './control.js';
 import { BudgetFields, RunBudget } from './budget.js';
@@ -303,24 +304,8 @@ function ProjectPage({ view, runners, workspace, refresh, room, updateRoom, empl
         await api('/projects/' + project.id + '/town-hall', message);
         await refresh();
       }}/>}
-    {Boolean(view.threads?.length) && <section className="panel">
-      <h2>GitHub handoffs</h2>
-      <p>Dependencies stay on hold until GitHub confirms the result. Only implemented tasks get a result comment.</p>
-      {view.threads?.map(thread => <div key={thread.id} className="tool-row">
-        <strong>{thread.taskId === '$goal' ? 'Objective' : thread.taskId}</strong>
-        <a href={'https://github.com/' + thread.repository + '/issues' + (thread.issue ? '/' + thread.issue : '')}
-          target="_blank" rel="noreferrer">{thread.repository}{thread.issue ? ' #' + thread.issue : ''}</a>
-        <span>{thread.state}</span>
-        {thread.state === 'uncertain' && <div className="inline wrap">
-          <Button secondary disabled={busy} onClick={() => void action('threads/' + thread.id + '/recover',
-            { confirmedAbsent: false })}>Check for receipt</Button>
-          <Button secondary disabled={busy} onClick={() => {
-            if (window.confirm('Only resend after verifying that the issue or comment is missing on GitHub. Resending can duplicate work.'))
-              void action('threads/' + thread.id + '/recover', { confirmedAbsent: true });
-          }}>Resend missing item</Button>
-        </div>}
-      </div>)}
-    </section>}
+    {!!view.threads?.length && <Handoffs threads={view.threads} busy={busy}
+      recover={(id, recoveryId, confirmedAbsent) => void action('threads/' + id + '/recover', { recoveryId, confirmedAbsent })}/>}
     {section === 'Office' && <Office desks={desksFor(view, runners, Date.now(), employees)} selected={room.desk}
       zoomed={!!room.zoomed} angle={room.angle ?? 1} camera={updateRoom}
       select={(desk, zoomed = !!room.zoomed) => updateRoom({ desk, zoomed })} tasks={() => setSection('Tasks')} discuss={() => setSection('Town Hall')}/>}
