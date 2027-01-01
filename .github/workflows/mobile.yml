@@ -81,15 +81,23 @@ jobs:
         run: |
           xcrun simctl install "$DEVICE" artifacts/ios/Build/Products/Debug-iphonesimulator/App.app
           xcrun simctl launch "$DEVICE" ai.hassanraza.swarmhq
-          sleep 10
-          xcrun simctl io "$DEVICE" screenshot artifacts/launch.png
+      - name: Check pairing screen
+        timeout-minutes: 3
+        run: |
+          swiftc scripts/ios-smoke.swift -o artifacts/ios-smoke
+          for attempt in {1..12}; do
+            sleep 5
+            echo "Checking WebView readiness, attempt $attempt"
+            xcrun simctl io "$DEVICE" screenshot artifacts/launch.png
+            if artifacts/ios-smoke artifacts/launch.png; then exit 0; fi
+          done
+          exit 1
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: swarm-ios-launch
           path: artifacts/launch.png
           if-no-files-found: error
-      - name: Check pairing screen
-        run: swift scripts/ios-smoke.swift artifacts/launch.png
       - name: Check unsigned device compilation
         if: ${{ !cancelled() }}
         run: |

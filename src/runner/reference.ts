@@ -60,9 +60,12 @@ switch (job.mode) {
     const expected = task.id === 'handoff' ? ['first', 'second', 'handoff'] : [task.id];
     const incorrect: string[] = [];
     for (const id of expected) {
-      const content = await readFile(join(job.workspace, 'swarm-demo', id + '.txt'), 'utf8');
+      const content = await readFile(join(job.workspace, 'swarm-demo', id + '.txt'), 'utf8').catch(error => {
+        if (error.code === 'ENOENT') return '';
+        throw error;
+      });
       const specification = job.input.plan?.tasks.find(item => item.id === id);
-      if (!specification || content.split('\n')[0] !== 'Swarm demonstration · ' + specification.title) incorrect.push(id);
+      if (!specification || content.split(/\r?\n/, 1)[0] !== 'Swarm demonstration · ' + specification.title) incorrect.push(id);
     }
     result = { criteria: task.acceptance.map(() => ({
       passed: !incorrect.length, evidence: incorrect.length ? 'Restore the approved title in ' + incorrect.join(', ')
