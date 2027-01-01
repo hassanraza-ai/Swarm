@@ -17,13 +17,15 @@ export const emptyRoom: RoomState = { section: 'Town Hall', draft: '', reply: nu
 
 const actions = {
   owner_input: { rank: 0, title: 'Answer the lead', section: 'Town Hall' },
+  budget: { rank: 1, title: 'Review attempt limit', section: 'Overview' },
   blocked: { rank: 1, title: 'Investigate blocker', section: 'Overview' },
   review: { rank: 2, title: 'Review plan', section: 'Plan' },
 } as const;
 
 export function attention(projects: ProjectSummary[]) {
-  return projects.flatMap(project => {
+  return projects.flatMap<{ project: ProjectSummary; section: RoomState['section']; rank: number; title: string }>(project => {
     const { phase } = project;
+    if (project.budget?.held && phase !== 'blocked') return [{ project, ...actions.budget }];
     if (phase !== 'blocked' && phase !== 'owner_input' && phase !== 'review') return [];
     return [{ project, ...actions[phase], section: project.blocker?.taskKey ? 'Tasks' as const : actions[phase].section }];
   }).sort((a, b) => a.rank - b.rank ||
@@ -45,6 +47,7 @@ export function Inbox({ projects, employees, open }: {
       const manager = employees.find(person => person.id === employee?.managerId);
       return <button type="button" key={project.id} onClick={() => open(project.id, section, blocker?.taskKey)}>
         <span className={'inbox-dot ' + project.phase}/><span><strong>{project.name}</strong>
+          {!!project.budget?.held && <small>{project.budget.used} of {project.budget.attempts} attempts used</small>}
           {blocker && <small>{blocker.label}{blocker.count > 1 && ' and ' + (blocker.count - 1) + ' more'}
             {employee && ' · ' + employee.name + ' → ' + (manager?.name ?? 'Owner')}
             {blocker.affected > 0 && ' · ' + blocker.affected + ' downstream'}

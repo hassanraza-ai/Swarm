@@ -29,17 +29,24 @@ async function runClaim(config: Config, auth: string, claim: Claim, shutdown: Ab
   const lease = claim.lease;
   let timer: NodeJS.Timeout | undefined;
   let renewing: Promise<void> | null = null;
-  const startWatchdog = (from: number) => {
+  const startWatchdog = (from: number, seconds = claim.leaseSeconds) => {
     clearTimeout(timer);
     timer = setTimeout(() => controller.abort(new Error('Job lease expired')),
-      Math.max(0, from + (claim.leaseSeconds - 5) * 1000 - Date.now()));
+      Math.max(0, from + (seconds - 5) * 1000 - Date.now()));
   };
   const renew = async () => {
     signal.throwIfAborted();
     if (!renewing) {
       const started = Date.now();
-      renewing = post(config, endpoint + 'heartbeat', { lease }, auth, signal).then(() => {
-        startWatchdog(started);
+      renewing = post(config, endpoint + 'heartbeat', { lease }, auth, signal).then(response => {
+        const { leaseSeconds } = z.object({ leaseSeconds: z.number().positive().optional() }).parse(response);
+        // Older coordinators return only {ok:true}. A timed attempt can shorten each renewal.
+        const seconds = Math.min(claim.leaseSeconds, leaseSeconds ?? claim.leaseSeconds);
+        if (started + (seconds - 5) * 1000 <= Date.now()) {
+          controller.abort(new Error('Job lease expired'));
+          signal.throwIfAborted();
+        }
+        startWatchdog(started, seconds);
       }).catch(error => {
         if (error instanceof ApiError && [401, 409].includes(error.status)) controller.abort(error);
         throw error;

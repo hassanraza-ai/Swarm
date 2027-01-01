@@ -52,6 +52,7 @@ export function TaskPanel({ view, runners, employees, focus, discuss, busy, retr
       {!!card.task.dependsOn.length && <section><h3>Dependencies</h3>
         {cards.filter(dep => card.task.dependsOn.includes(dep.task.id)).map(dep =>
           <p key={dep.key}><a href={'#task/' + dep.key}>{dep.task.title}</a> · {dep.state}</p>)}</section>}
+      {card.state === 'budget' && <p>The run has used its available attempts. Close this task to review the limit.</p>}
       {card.job?.error && <p className="error">{card.job.error}</p>}
       {card.job?.status === 'failed' && view.project.phase === 'blocked' && <section>
         <h3>Blocked assignment</h3>

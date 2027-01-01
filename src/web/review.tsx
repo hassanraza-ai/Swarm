@@ -71,6 +71,11 @@ export function Review({ view, revision, runners, employees, staffing, mailbox, 
         })}
         <p>Eligible computers include {setup.runnerIds.map(runnerName).join(', ')}. A compatible computer may take over interrupted work.</p>
       </section>
+      {view.project.budget && <section><h3>Agent budget</h3>
+        <p>{view.project.budget.attempts - view.project.budget.used} attempts remaining · {view.project.budget.minutes} minutes per attempt</p>
+        <p>Expect at least {plan.tasks.length * (employeeId ? 2 : 1)} more attempts for this plan.
+          Work will wait if you reach your limit. Provider cost is unknown.</p>
+      </section>}
       <section><h3>Independent task review</h3>
         <label>Reviewer<select value={employeeId} onChange={event => setEmployee(event.target.value)}>
           <option value="">Use final verification only</option>

@@ -21,6 +21,7 @@ export function desksFor(view: ProjectView, runners: RunnerView[], now = Date.no
       : !online ? 'Offline'
       : current?.status === 'running' ? 'Working'
       : assigned.some(job => job.status === 'failed') ? 'Blocked'
+      : cards.some(card => card.state === 'budget') ? 'Budget hold'
       : cards.some(card => card.state === 'paused') ? 'Paused'
       : cards.some(card => card.state === 'held') ? 'Held'
       : current ? 'Queued'

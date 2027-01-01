@@ -334,7 +334,7 @@ ul { padding-left: 1.2rem; }
 .card-state { font-size: .75rem; text-transform: capitalize; font-weight: 650; display: inline-block;
   background: #f1f0e6; padding: 4px 9px; border-radius: 8px; }
 .card-state.running, .card-state.done { background: #d8f2df; color: #14543a; }
-.card-state.failed, .card-state.held, .card-state.paused { background: #ffe6cf; color: #803113; }
+.card-state.failed, .card-state.budget, .card-state.held, .card-state.paused { background: #ffe6cf; color: #803113; }
 .task-sheet header { align-items: flex-start; }
 .task-sheet .inline { margin-top: 18px; }
 .directory-row > .text-link { margin: 0 0 14px; text-align: left; }

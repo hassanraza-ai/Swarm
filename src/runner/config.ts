@@ -20,7 +20,7 @@ export type Adapter = Config['adapters'][number];
 
 export function registration(config: Config) {
   return runnerRegistration.parse({
-    name: config.name, slots: config.slots, publisher: config.publisher,
+    timed: true, name: config.name, slots: config.slots, publisher: config.publisher,
     adapters: config.adapters.map(adapter => ({
       name: adapter.name, modes: 'builtin' in adapter ? [...agentModes] : adapter.modes,
     })),

@@ -1,4 +1,5 @@
 import { companyBoard } from './board.js';
+import { budgetSchema } from './budgets.js';
 import { mailboxSchema } from './mailbox.js';
 import { pairingSchema } from './pairing.js';
 import { loginSchema } from './github-login.js';
@@ -47,7 +48,7 @@ const projectSchema = `
   );
 `;
 const jsonFields = new Set(['setup', 'registration', 'question', 'delivery', 'decisions', 'input', 'result', 'plan']);
-const dateFields = new Set(['created_at', 'updated_at', 'completed_at', 'last_seen', 'lease_until', 'expires_at']);
+const dateFields = new Set(['deadline', 'created_at', 'updated_at', 'completed_at', 'last_seen', 'lease_until', 'expires_at']);
 const boolFields = new Set(['revoked', 'approved', 'paused']);
 
 function connect(path: string, readOnly = false) {
@@ -235,7 +236,7 @@ export class LocalStore {
         requireCondition(row.length === 1 && row[0].id === meta.id, 'Package database does not match its manifest', 422);
         if (!existing) {
           db.exec('BEGIN IMMEDIATE');
-          db.exec(townHallSchema + staffingSchema + mailboxSchema);
+          db.exec(townHallSchema + staffingSchema + mailboxSchema + budgetSchema);
           await backfillDiscussion(adapt(db));
           await workflow.requeueLocalAttempts(adapt(db), pkg.id, localRunnerId);
           db.exec('COMMIT');
@@ -287,7 +288,7 @@ export class LocalStore {
         const db = this.connectProject(staging);
         try {
           db.exec(projectSchema);
-          db.exec(townHallSchema + staffingSchema + mailboxSchema);
+          db.exec(townHallSchema + staffingSchema + mailboxSchema + budgetSchema);
           db.exec('BEGIN IMMEDIATE');
           await workflow.createProject(adapt(db), setup, id);
           db.exec('COMMIT');

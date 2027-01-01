@@ -1,5 +1,6 @@
 import { phoneSchema } from './phones.js';
 import { replySchema } from './github-replies.js';
+import { budgetSchema } from './budgets.js';
 import { mailboxSchema } from './mailbox.js';
 import { pairingSchema } from './pairing.js';
 import { loginSchema } from './github-login.js';
@@ -73,6 +74,7 @@ export async function migrate(db: pg.Pool) {
       CREATE INDEX IF NOT EXISTS jobs_runner_idx ON jobs(runner_id, status, created_at);
       CREATE INDEX IF NOT EXISTS events_project_idx ON events(project_id, id DESC);
     `);
+    await client.query(budgetSchema);
     await client.query(directorySchema);
     await client.query(loginSchema);
     await client.query(phoneSchema);

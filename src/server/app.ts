@@ -10,7 +10,7 @@ import express, { type ErrorRequestHandler, type Request, type Response } from '
 import { createHash, scryptSync, timingSafeEqual } from 'node:crypto';
 import type { Pool } from 'pg';
 import { z } from 'zod';
-import { hireProfile, staffAction, staffing, reviewer, id, message, projectSetup, runnerRegistration, townHallCursor, townHallMessage } from '../shared/protocol.js';
+import { budgetIncrease, hireProfile, staffAction, staffing, reviewer, id, message, projectSetup, runnerRegistration, townHallCursor, townHallMessage } from '../shared/protocol.js';
 import { HttpError, requireCondition } from './errors.js';
 import { transaction, type Database } from './db.js';
 import { LocalStore, localRunnerId } from './local-store.js';
@@ -100,8 +100,8 @@ export function createApp(db: Pool | LocalStore, options: Options) {
   });
   runner.post('/jobs/:id/heartbeat', async (req, res) => {
     const jobId = id.parse(req.params.id), { lease } = leaseBody.parse(req.body);
-    await asRunner(req, jobId, (db, runner) => workflow.heartbeat(db, runner, jobId, lease));
-    res.json({ ok: true });
+    const leaseSeconds = await asRunner(req, jobId, (db, runner) => workflow.heartbeat(db, runner, jobId, lease));
+    res.json({ ok: true, leaseSeconds });
   });
   runner.post('/jobs/:id/event', async (req, res) => {
     const jobId = id.parse(req.params.id);
@@ -299,6 +299,11 @@ export function createApp(db: Pool | LocalStore, options: Options) {
       requireCondition(setup.runnerIds.length === 1 && setup.runnerIds[0] === localRunnerId, 'Local Git projects use the built-in runner', 422);
     }
     await act(db => workflow.requestRevision(db, projectId, feedback, setup), { project: projectId });
+    res.json({ ok: true });
+  });
+  owner.post('/projects/:id/budget', async (req, res) => {
+    const projectId = id.parse(req.params.id), change = budgetIncrease.parse(req.body);
+    await act(db => workflow.raiseBudget(db, projectId, change), { project: projectId });
     res.json({ ok: true });
   });
   owner.post('/projects/:id/retry', async (req, res) => {

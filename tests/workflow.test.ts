@@ -109,7 +109,7 @@ test('two runners plan, recover a lease, verify Git work, and retry pull request
     assert.equal(login.status, 200);
     cookie = login.cookie!;
     async function enroll(name: string, publisher: boolean) {
-      const registration = { name, publisher, slots: 1, adapters: [{ name: 'reference', modes: agentModes }] };
+      const registration = { timed: true as const, name, publisher, slots: 1, adapters: [{ name: 'reference', modes: agentModes }] };
       let runner: { id: string; token: string };
       if (name === 'beta') {
         const { code, proof } = await ok('/runner/pair', registration);
@@ -130,7 +130,7 @@ test('two runners plan, recover a lease, verify Git work, and retry pull request
     }
     const alpha = await enroll('alpha', true), beta = await enroll('beta', false), isolated = await enroll('isolation', true);
     const setup: ProjectSetup = {
-      name: 'First project', repository: 'https://github.com/fixture/swarm', branch: 'main', objective: 'Deliver the reference example.',
+      limits: { attempts: 3, minutes: 20 }, name: 'First project', repository: 'https://github.com/fixture/swarm', branch: 'main', objective: 'Deliver the reference example.',
       constraints: '', runnerIds: [alpha.id, beta.id], lead: { runnerId: alpha.id, adapter: 'reference' }, publisherId: alpha.id,
     };
     const { id } = await ok<{ id: string }>('/projects', setup);
@@ -222,14 +222,26 @@ test('two runners plan, recover a lease, verify Git work, and retry pull request
     assert.equal((await phone('/logout', 'POST', ios, (await another.json()).credential, {})).status, 200);
     assert.deepEqual(await ok('/phones'), []);
     await run(alpha, 'delegate');
-    await run(beta, 'investigate');
-    await run(alpha, 'investigate');
+    // Both machines can see work, but only one attempt remains. The losing claim must be free.
+    const [a, b] = await Promise.all([claim(alpha), claim(beta)]);
+    assert.equal(Number(!!a) + Number(!!b), 1);
+    const reserved = a ?? b!;
+    assert.equal(reserved.job.mode, 'investigate');
+    assert.deepEqual((await view()).project.budget, { attempts: 3, minutes: 20, used: 3, held: 2 });
+    const change = { generation: 1, previous: 3, attempts: 9 };
+    assert.equal((await request(path + '/budget', change, alpha.token)).status, 401);
+    const answers = await Promise.all([request(path + '/budget', change), request(path + '/budget', change)]);
+    assert.deepEqual(answers.map(item => item.status).sort(), [200, 409]);
+    assert.ok((await complete(a ? alpha : beta, reserved)).ok);
+    if (!a) await run(alpha, 'investigate');
+    if (!b) await run(beta, 'investigate');
     await run(beta, 'investigate');
     await run(alpha, 'draft');
     await run(beta, 'critique');
     await run(alpha, 'revise');
     const review = await view();
     assert.equal(review.project.phase, 'review');
+    assert.equal(review.project.budget?.used, 8);
     assert.equal(review.revisions[0].plan.tasks.length, 3);
     assert.equal(await claim(alpha), null);
     assert.equal((await request(path + '/approve', { revisionId: randomUUID() })).status, 409);
@@ -303,6 +315,9 @@ test('two runners plan, recover a lease, verify Git work, and retry pull request
     assert.equal(await claim(alpha), null);
     const second = await next(beta, 'implement');
     await ok(manage, { type: 'pause', paused: false });
+    assert.equal(await claim(alpha), null);
+    assert.equal((await ok<CardSummary[]>('/board')).find(card => card.key.endsWith('/first'))?.state, 'budget');
+    await ok(path + '/budget', { generation: 1, previous: 9, attempts: 30 });
     const first = await next(alpha, 'implement');
     assert.ok(first.job.input.discussion?.some(post => post.kind === 'github'));
     assert.equal(first.job.input.task?.id, 'first');
@@ -381,6 +396,7 @@ test('two runners plan, recover a lease, verify Git work, and retry pull request
     assert.equal(delivered.project.phase, 'delivered');
     assert.equal(delivered.project.delivery?.url, 'https://github.com/fixture/swarm/pull/1');
     assert.equal(delivered.project.delivery?.base, advanced);
+    assert.equal(delivered.project.budget?.used, 12, 'count the lost lease but exclude repository inspection and delivery');
     assert.equal(JSON.parse(await readFile(pr, 'utf8')).length, 1);
     const integrationRef = 'refs/heads/swarm/' + id + '/1/integration';
     assert.match(await git(['--git-dir=' + remote, 'show', integrationRef + ':swarm-demo/handoff.txt']), /first, second/);
@@ -396,6 +412,8 @@ test('two runners plan, recover a lease, verify Git work, and retry pull request
     await run(beta, 'critique');
     await run(alpha, 'revise');
     const revisionId = (await view()).revisions[0].id;
+    assert.equal((await view()).project.budget?.used, 7);
+    assert.equal((await request(path + '/budget', { generation: 1, previous: 30, attempts: 40 })).status, 409);
     const mira = await ok<{ id: string }>('/employees', { name: 'Mira', title: 'Reviewer' });
     const reviewer = { runnerId: beta.id, adapter: 'reference', employeeId: mira.id };
     assert.equal((await request(path + '/approve', { revisionId, review: { ...reviewer, runnerId: isolated.id } })).status, 422);

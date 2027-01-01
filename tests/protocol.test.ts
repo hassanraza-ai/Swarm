@@ -63,7 +63,7 @@ test('runner CLI initializes, enrolls, and invokes the reference adapter', async
     assert.equal(enrolled.code, 0, enrolled.stderr);
     assert.deepEqual(enrollment, {
       code: enrollCode,
-      registration: { name: config.name, slots: 1, publisher: false,
+      registration: { timed: true, name: config.name, slots: 1, publisher: false,
         adapters: [{ name: 'reference', modes: ['delegate', 'investigate', 'draft', 'critique', 'revise', 'implement', 'review'] }] },
     });
     assert.deepEqual(JSON.parse(await readFile(configPath + '.credentials.json', 'utf8')), { ...registration, server: origin });

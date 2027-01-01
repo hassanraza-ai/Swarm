@@ -10,6 +10,7 @@ export interface ProjectSummary {
   repository: string;
   phase: Phase;
   packagePath?: string;
+  budget?: { attempts: number; minutes: number; used: number; held: number };
   blocker?: { label: string; count: number; affected: number; employeeId?: string; taskKey?: string };
   updatedAt: string;
 }

@@ -1,3 +1,4 @@
+import { BudgetFields, RunBudget } from './budget.js';
 import { CompanyBoard } from './company.js';
 import { TaskPanel } from './task-panel.js';
 import { Review } from './review.js';
@@ -110,6 +111,7 @@ function SetupFields({ runners, workspace, setup, onSubmit, busy }: {
       branch: String(data.get('branch')).trim(), objective: String(data.get('objective')),
       constraints: String(data.get('constraints')), runnerIds: eligible.map(runner => runner.id),
       lead: { runnerId, adapter }, publisherId: publisherValue,
+      limits: { attempts: Number(data.get('attempts')), minutes: Number(data.get('minutes')) },
     }, setup ? String(data.get('feedback')) : undefined);
   }
   return <form className="form" onSubmit={submit}>
@@ -130,11 +132,12 @@ function SetupFields({ runners, workspace, setup, onSubmit, busy }: {
       placeholder="What should the agents deliver?"/></label>
     <label>Constraints<textarea name="constraints" rows={2} defaultValue={setup?.constraints}
       placeholder="Project rules, dependencies, or scope limits"/></label>
+    <BudgetFields limits={setup?.limits}/>
     <fieldset><legend>Eligible runners</legend>
       {active.length ? <div className="choices">{active.map(runner => <label key={runner.id} className="choice">
         <input type="checkbox" checked={local || selected.includes(runner.id)} disabled={local}
           onChange={event => setSelected(current => event.target.checked ? [...current, runner.id] : current.filter(id => id !== runner.id))}/>
-        <span>{runner.name}<small>{online(runner) ? 'Online' : 'Offline'}</small></span>
+        <span>{runner.name}<small>{online(runner) ? 'Online' : 'Offline'}{!runner.timed && ' · Update and pair again for timed runs'}</small></span>
       </label>)}</div> : <p className="muted">Enroll a runner before creating a project.</p>}
     </fieldset>
     <div className="form-grid">
@@ -263,6 +266,8 @@ function ProjectPage({ view, runners, workspace, refresh, room, updateRoom, empl
     <nav className="section-tabs" aria-label="Project sections">{sections.map(tab =>
       <button key={tab} aria-current={tab === section ? 'page' : undefined} onClick={() => setSection(tab)}>{tab}</button>)}</nav>
     <ErrorNotice>{error}</ErrorNotice>
+    {(project.budget?.held || section === 'Overview') ? <RunBudget project={project} busy={busy}
+      increase={change => void action('budget', change)}/> : null}
     {project.question && <section className="panel decision"><h2>Decision needed</h2><p>{project.question.prompt}</p>
       <div className="inline wrap">{project.question.options.map(option => <Button key={option} secondary
         onClick={() => setAnswer(option)}>{option}</Button>)}</div>

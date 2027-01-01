@@ -1,3 +1,4 @@
+import { deadlineFor, projectWithUsage, reserve, usage, withinBudget } from './budgets.js';
 import { dependants } from '../shared/cards.js';
 import { threads, recordReceipt, queueThreads } from './mailbox.js';
 import type { Destination } from './github-issues.js';
@@ -6,7 +7,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { QueryResultRow } from 'pg';
 import type { Database } from './db.js';
 import { z } from 'zod';
-import { completionSchemas, jobInput, type Agent, type AgentMode, type Commit, type JobInput,
+import { completionSchemas, jobInput, type BudgetIncrease, type Agent, type AgentMode, type Commit, type JobInput,
   type Mode, type Staffing, type Reviewer, type Plan, type ProjectSetup, type Question, type Registration, type RunnerJob, type TownHallMessage } from '../shared/protocol.js';
 import type { JobView, Phase, ProjectSummary, ProjectView, RunnerView } from '../shared/views.js';
 import { requireCondition } from './errors.js';
@@ -16,6 +17,7 @@ export const hash = (value: string) => createHash('sha256').update(value).digest
 export const token = () => randomBytes(32).toString('base64url');
 
 interface Project extends QueryResultRow {
+  used: string | number; waiting: string | number;
   id: string; setup: ProjectSetup; phase: Phase; generation: number; base: string | null;
   question: Question | null; question_job: string | null; feedback: string | null;
   delivery: ProjectView['project']['delivery']; updated_at: Date;
@@ -35,11 +37,11 @@ interface Revision extends QueryResultRow {
 type Reader = Database;
 
 function projectSummary(p: Project) {
-  return { id: p.id, name: p.setup.name, repository: p.setup.repository, phase: p.phase,
+  return { budget: usage(p), id: p.id, name: p.setup.name, repository: p.setup.repository, phase: p.phase,
     updatedAt: p.updated_at.toISOString() };
 }
 export async function projects(db: Reader): Promise<ProjectSummary[]> {
-  const { rows } = await db.query<Project>('SELECT * FROM projects ORDER BY updated_at DESC, id');
+  const { rows } = await db.query<Project>(projectWithUsage + ' ORDER BY p.updated_at DESC, p.id');
   if (!rows.some(project => project.phase === 'blocked')) return rows.map(projectSummary);
   const failures = await db.query<{ project_id: string; label: string; task_id: string | null; employee: string | null }>(`
     SELECT j.project_id,j.label,j.task_id,j.input->'employee'->>'id' AS employee
@@ -66,7 +68,7 @@ export async function runners(db: Reader): Promise<RunnerView[]> {
   return rows.map(r => ({ ...r.registration, id: r.id, revoked: r.revoked, lastSeen: r.last_seen.toISOString() }));
 }
 async function project(db: Reader, id: string) {
-  const { rows: [row] } = await db.query<Project>('SELECT * FROM projects WHERE id=$1', [id]);
+  const { rows: [row] } = await db.query<Project>(projectWithUsage + ' WHERE p.id=$1', [id]);
   requireCondition(row, 'Project not found', 404);
   return row;
 }
@@ -143,6 +145,8 @@ function canRun(roster: RunnerView[], assignment: Agent, mode: AgentMode) {
 }
 async function checkSetup(db: Reader, setup: ProjectSetup) {
   const roster = await eligible(db, setup);
+  requireCondition(!setup.limits || roster.every(runner => runner.timed),
+    'Update and pair every selected runner to use time limits.', 422);
   requireCondition(['delegate', 'draft', 'revise'].every(mode => canRun(roster, setup.lead, mode as AgentMode)),
     'Choose an eligible lead adapter that supports delegation, drafting, and revision', 422);
   requireCondition(roster.some(r => r.id === setup.publisherId && r.publisher), 'Choose an eligible publishing runner', 422);
@@ -210,8 +214,20 @@ export async function createProject(db: Database, setup: ProjectSetup, id = rand
   await db.query("INSERT INTO projects(id,setup,phase) VALUES($1,$2,'planning')", [id, setup]);
   const p = await project(db, id);
   await activity(db, p, 'Project objective: ' + setup.objective + (setup.constraints ? '\nConstraints: ' + setup.constraints : ''));
+  if (setup.limits) await activity(db, p, 'Owner allowed ' + setup.limits.attempts + ' agent attempts of ' + setup.limits.minutes + ' minutes each');
   await enqueue(db, p, 'inspect', 'Record repository revision', setup.lead.runnerId, null);
   return id;
+}
+
+export async function raiseBudget(db: Database, projectId: string, change: BudgetIncrease) {
+  const p = await project(db, projectId);
+  const limits = p.setup.limits;
+  requireCondition(limits && p.generation === change.generation && limits.attempts === change.previous &&
+    !['cancelled', 'delivered', 'verifying'].includes(p.phase), 'Run or budget changed. Review the current limits.');
+  requireCondition(change.attempts > limits.attempts, 'The new attempt limit must be higher.', 422);
+  const setup = { ...p.setup, limits: { ...limits, attempts: change.attempts } };
+  await db.query('UPDATE projects SET setup=$2 WHERE id=$1', [projectId, setup]);
+  await activity(db, p, 'Owner raised the agent attempt limit from ' + limits.attempts + ' to ' + change.attempts);
 }
 
 async function reviewQuestion(db: Database, p: Project, j: Job, question: Question) {
@@ -234,6 +250,7 @@ export async function requestRevision(db: Database, projectId: string, feedback:
   const p = await project(db, projectId);
   requireCondition(['review', 'blocked', 'cancelled', 'owner_input', 'delivered'].includes(p.phase), 'Cancel active work before requesting a revision');
   if (setup) {
+    requireCondition(!p.setup.limits || setup.limits, 'Retain agent limits when revising a bounded run.', 422);
     requireCondition(setup.repository === p.setup.repository && setup.branch === p.setup.branch,
       'Create a separate project for a different repository or branch', 422);
     await checkSetup(db, setup);
@@ -249,10 +266,19 @@ export async function requestRevision(db: Database, projectId: string, feedback:
   if (setup && (p.setup.objective !== setup.objective || p.setup.constraints !== setup.constraints)) {
     await activity(db, current, 'Project objective: ' + setup.objective + (setup.constraints ? '\nConstraints: ' + setup.constraints : ''));
   }
+  const limits = current.setup.limits;
+  if (limits) await activity(db, current, 'Owner allowed ' + limits.attempts + ' agent attempts of ' + limits.minutes + ' minutes each');
   await enqueue(db, current, 'inspect', 'Record repository revision', current.setup.lead.runnerId, null);
 }
 export async function requeueLocalAttempts(db: Database, projectId: string, runnerId: string) {
   const p = await project(db, projectId);
+  if (p.setup.limits) {
+    for (const j of await jobs(db, p)) {
+      if (j.runner_id === runnerId && j.status === 'running' && (await deadlineFor(db, p, j) ?? Infinity) <= Date.now()) {
+        await fail(db, p, j, 'Agent time limit reached. Review progress before retrying.');
+      }
+    }
+  }
   const { rows } = await db.query<{ label: string }>(`
     UPDATE jobs SET status='queued',lease_hash=NULL,lease_until=NULL
     WHERE project_id=$1 AND generation=$2 AND runner_id=$3 AND status='running'
@@ -380,6 +406,10 @@ export async function reap(db: Database) {
   `);
   for (const j of rows) {
     const p = await project(db, j.project_id);
+    if (j.status === 'running' && (await deadlineFor(db, p, j) ?? Infinity) <= Date.now()) {
+      await fail(db, p, j, 'Agent time limit reached. Review progress before retrying.');
+      continue;
+    }
     const next = await replacement(db, p, j);
     if (j.losses >= 1 || (next === j.runner_id && (await runners(db)).find(r => r.id === next)?.revoked)) {
       await fail(db, p, j, 'Runner disconnected or was revoked. Retry or revise the runner assignment.');
@@ -428,6 +458,7 @@ export async function claim(db: Database, runner: Runner, limit = runner.registr
           SELECT 1 FROM jobs f WHERE f.project_id=p.id AND f.generation=p.generation
             AND f.status='failed' AND f.mode IN ('implement','review')
         )))
+      AND ${withinBudget}
       AND NOT EXISTS (SELECT 1 FROM employee_pauses ep
         WHERE CAST(ep.employee_id AS TEXT)=j.input->'employee'->>'id')
       AND (SELECT count(*) FROM jobs WHERE runner_id=$1 AND status='running') < $2
@@ -438,9 +469,11 @@ export async function claim(db: Database, runner: Runner, limit = runner.registr
   const p = await project(db, j.project_id);
   requireCondition(p.setup.runnerIds.includes(runner.id), 'Runner is outside the project scope', 403);
   const lease = token();
+  const start = Date.now();
+  const deadline = await reserve(db, p, j, start);
   await db.query(`
     UPDATE jobs SET status='running',attempt=attempt+1,lease_hash=$2,lease_until=$3 WHERE id=$1
-  `, [j.id, hash(lease), new Date(Date.now() + leaseSeconds * 1000).toISOString()]);
+  `, [j.id, hash(lease), new Date(Math.min(start + leaseSeconds * 1000, deadline ?? Infinity)).toISOString()]);
   await activity(db, p, runner.registration.name + ' started ' + j.label);
   const { name, repository, branch, objective, constraints } = p.setup;
   return { lease, leaseSeconds, job: {
@@ -457,12 +490,19 @@ export async function leasedJob(db: Database, runner: Runner, jobId: string, lea
       AND lease_hash=$3 AND lease_until>now() AND j.status='running' AND j.generation=p.generation
   `, [jobId, runner.id, hash(lease)]);
   requireCondition(j, 'This attempt no longer owns the job');
-  return { j, p: await project(db, j.project_id) };
+  const p = await project(db, j.project_id);
+  const deadline = await deadlineFor(db, p, j);
+  requireCondition(!deadline || deadline > Date.now(), 'Agent time limit reached');
+  return { j, p, deadline };
 }
 export async function heartbeat(db: Database, runner: Runner, jobId: string, lease: string) {
-  await leasedJob(db, runner, jobId, lease);
-  await db.query("UPDATE jobs SET lease_until=$2 WHERE id=$1", [jobId, new Date(Date.now() + leaseSeconds * 1000).toISOString()]);
+  const { deadline } = await leasedJob(db, runner, jobId, lease);
+  const now = Date.now();
+  const until = Math.min(now + leaseSeconds * 1000, deadline ?? Infinity);
+  requireCondition(until > now, 'Agent time limit reached');
+  await db.query("UPDATE jobs SET lease_until=$2 WHERE id=$1", [jobId, new Date(until).toISOString()]);
   await db.query('UPDATE runners SET last_seen=now() WHERE id=$1', [runner.id]);
+  return (until - now) / 1000;
 }
 export async function complete(db: Database, runner: Runner, jobId: string, lease: string,
   completion: { ok: true; result: unknown } | { ok: false; error: string }) {

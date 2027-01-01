@@ -188,3 +188,13 @@ The employee directory stays with the workspace. A portable project includes the
 2. In **People**, hire a reviewer. Leave that employee off all implementation roles. In the approval dialog, choose the reviewer, computer and adapter. Use a different computer for independent device testing. A shared PC uses a new checkout and a separate adapter invocation. Both still share a host trust boundary.
 3. Review the possible extra provider calls. For each task, the owner can authorize up to three reviews and two additional implementations. Retries after disconnection or operational errors can increase calls. No monetary cap is enforced by this option.
 4. Follow the task link to read the evidence for each submission. The coordinator holds dependencies and GitHub result comments until acceptance. If two repairs fail, choose **Request revision**. A changed target base before publication also requires a new plan for reviewed runs.
+
+## Set a run budget
+
+New plans created from the app start with editable limits of 40 agent attempts and 30 minutes per attempt. Choose smaller values to review activity sooner. Select only updated runners. A remote runner paired before time limits were introduced must be updated and paired again. Existing unbounded runs retain their behavior. Older API clients that omit `limits` when creating a project still create unbounded runs.
+
+**What counts.** Every adapter claim spends one slot, including lead questions, investigations, critiques, reviews, repairs, retries and lost leases. The coordinator reserves it before handing work to a runner. Repository inspection and final integration checks do not invoke an agent adapter and have no limit from this setting. A new planning run starts a fresh allowance. The approval dialog estimates the minimum further attempts for a plan. The reference workflow with one question and no independent task review normally needs 11 attempts.
+
+**When work stops.** A full budget holds queued agent assignments. Other rooms continue. Open the alert at HQ or go to the project's Overview, set a new total and confirm the increase. Each change is recorded and applies only to the displayed run and previous limit. A timed-out attempt needs a manual retry. The runner stops work slightly before the deadline to allow process cleanup. A job already sent to a remote provider may still consume resources there.
+
+**Provider charges.** One agent attempt can issue many model requests. These limits do not cap tokens or money. Provider cost is unknown. Set spending limits with your provider before using metered accounts. Use the reference adapter for an offline demonstration.

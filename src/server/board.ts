@@ -1,9 +1,10 @@
+import { hasAttempts } from './budgets.js';
 import { summarizeCard, taskCards } from '../shared/cards.js';
 import type { Employee, Plan } from '../shared/protocol.js';
 import type { JobView, Phase, ThreadView } from '../shared/views.js';
 import type { Database } from './db.js';
 
-type Revision = { project_id: string; id: string; number: number; plan: Plan; approved: boolean; phase: Phase };
+type Revision = { project_id: string; id: string; number: number; plan: Plan; approved: boolean; limited: number; phase: Phase };
 type Work = { project_id: string } & Pick<JobView, 'mode' | 'status' | 'taskId' | 'runnerId' | 'attempt'>;
 type Receipt = { project_id: string } & Pick<ThreadView, 'taskId' | 'state'>;
 type Person = { revision_id: string; id: string; roleId: string; name: string; title: string };
@@ -12,7 +13,7 @@ type Person = { revision_id: string; id: string; roleId: string; name: string; t
 // discussions, project paths and acceptance text stay out of the company feed.
 export async function companyBoard(db: Database, employees: Employee[]) {
   const { rows: plans } = await db.query<Revision>(`
-    SELECT r.project_id,r.id,r.number,r.plan,r.approved,p.phase FROM revisions r
+    SELECT r.project_id,r.id,r.number,r.plan,r.approved,p.phase,CASE WHEN ${hasAttempts} THEN 0 ELSE 1 END AS limited FROM revisions r
     JOIN projects p ON p.id=r.project_id AND p.generation=r.generation
     ORDER BY p.updated_at DESC,r.id`);
   if (!plans.length) return [];
@@ -33,5 +34,5 @@ export async function companyBoard(db: Database, employees: Employee[]) {
   return plans.flatMap(plan => taskCards(plan.project_id, plan.phase, plan,
     jobs.filter(job => job.project_id === plan.project_id),
     staff.filter(person => person.revision_id === plan.id),
-    threads.filter(row => row.project_id === plan.project_id), employees, reviewers.find(person => person.revision_id === plan.id)).map(summarizeCard));
+    threads.filter(row => row.project_id === plan.project_id), employees, reviewers.find(person => person.revision_id === plan.id), !!plan.limited).map(summarizeCard));
 }

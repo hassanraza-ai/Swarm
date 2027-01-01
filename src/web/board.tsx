@@ -4,7 +4,7 @@ export const columns = [
   ['Pending', ['proposed', 'waiting', 'cancelled', 'publishing']],
   ['Ready', ['ready', 'queued']],
   ['In progress', ['running']],
-  ['Blocked', ['failed', 'held', 'paused']],
+  ['Blocked', ['failed', 'held', 'paused', 'budget']],
   ['Implemented', ['done']],
 ] as const;
 

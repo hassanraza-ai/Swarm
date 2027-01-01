@@ -7,7 +7,7 @@ type Receipt = Pick<ThreadView, 'taskId' | 'state'>;
 
 export function taskCards<J extends Work>(projectId: string, phase: Phase, revision: Revision,
   jobs: J[], assignments: ProjectView['assignments'], threads: Receipt[] = [], employees: Employee[] = [],
-  reviewer?: { id: string; name: string }) {
+  reviewer?: { id: string; name: string }, limited = false) {
   const { plan } = revision;
   const work = new Map(jobs.filter(job => job.mode === 'implement').map(job => [job.taskId, job]));
   for (const job of jobs) {
@@ -27,6 +27,7 @@ export function taskCards<J extends Work>(projectId: string, phase: Phase, revis
       : phase === 'cancelled' || job?.status === 'cancelled' ? 'cancelled'
       : !revision.approved ? 'proposed'
       : job?.status === 'running' ? 'running'
+      : limited && job?.status === 'queued' ? 'budget'
       : employee?.paused ? 'paused'
       : blocked.has(task.id) ? 'held'
       : waiting.length ? 'waiting'
@@ -49,7 +50,7 @@ export function roomCards(view: ProjectView, employees: Employee[] = []) {
   const { id, generation, phase } = view.project;
   const revision = view.revisions.find(item => item.generation === generation);
   return revision ? taskCards(id, phase, revision, view.jobs.filter(job => job.generation === generation),
-    view.assignments, view.threads, employees, view.reviewer) : [];
+    view.assignments, view.threads, employees, view.reviewer, !!view.project.budget?.held) : [];
 }
 
 export function summarizeCard({ task, job, ...summary }: ReturnType<typeof taskCards>[number]) {

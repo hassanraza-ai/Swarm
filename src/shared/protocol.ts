@@ -21,7 +21,12 @@ export const agent = z.object({ runnerId: id, adapter: key });
 export type Agent = z.infer<typeof agent>;
 
 const storedRepository = z.union([repository, z.literal('local')]);
+const attempts = z.number().int().min(1).max(10000);
+export const runLimits = z.object({ attempts, minutes: z.number().int().min(1).max(1440) });
+export const budgetIncrease = z.object({ generation: z.number().int().positive(), previous: attempts, attempts });
+export type BudgetIncrease = z.infer<typeof budgetIncrease>;
 export const projectSetup = z.object({
+  limits: runLimits.optional(),
   name, repository: storedRepository, branch, objective: message, constraints: z.string().max(16_000),
   runnerIds: z.array(id).min(1).max(40), lead: agent, publisherId: id,
 });
@@ -140,6 +145,7 @@ export const adapterEvent = z.discriminatedUnion('type', [
   z.object({ type: z.literal('result'), result: z.json() }),
 ]);
 export const runnerRegistration = z.object({
+  timed: z.literal(true).optional(),
   name, slots: z.number().int().min(1).max(16), publisher: z.boolean(),
   adapters: z.array(capability).min(1).max(24),
 }).refine(value => new Set(value.adapters.map(item => item.name)).size === value.adapters.length,
