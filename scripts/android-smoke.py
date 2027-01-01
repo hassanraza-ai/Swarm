@@ -26,6 +26,8 @@ def check_screen(xml):
             if x2 > x1 and y2 > y1:
                 return f"wait {(x1 + x2) // 2} {(y1 + y2) // 2}"
         return "blocked"
+    if titles:
+        return "blocked"
     text = " ".join(node.get("text", "").lower() for node in nodes
                     if node.get("package") == "ai.hassanraza.swarmhq")
     if "connect your phone" in text:

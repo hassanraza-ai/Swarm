@@ -42,7 +42,9 @@ jobs:
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
       - name: Check Android dialog handling
-        run: python3 tests/android-smoke.py
+        run: |
+          python3 tests/android-smoke.py
+          bash tests/android-smoke.sh
       - name: Verify Android package and signature
         run: bash scripts/android-smoke.sh verify
       - name: Launch on Android 15
