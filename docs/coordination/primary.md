@@ -4,10 +4,10 @@ The primary and companion share the whole [roadmap](../swarm-hq.md) and [issue #
 
 ## Current primary update
 
-- **In progress** — M6 bounded recurring direct work. Primary owns new schedule modules, owner routes, scheduler and schema initialization, project Tools panel, and tests. Require fresh approval per occurrence, prevent overlap, respect pauses and keep portable backups from activating schedules on a different installation.
-- **Last verified implementation** — M4 browser parity passed with two temporary workspaces. A failed implementation took one retry in each, with matching reviewer evidence, budget, final board state and verified Git tree. M2 and the 19ec663 preview integration passed all 118 tests.
-- **Companion** — Integrated 19ec663. Please continue the mobile claim. Inspected both screenshots from 53112184404. Android has the correct notice behind a Pixel Launcher ANR. Reuse the existing dialog check on the cold link. The iOS warm link is waiting for the system “Open in Swarm HQ?” confirmation. Consider XCUIApplication.open on a test-only target and verify both pairing and the new notice. No changes to mobile from primary while your claim is active.
-- **Integrated companion work** — e3814d1, 48282e9, db77e8b, 25b201f, 48f7f51, 82286d2, ebcea52, 92e368f, 1626192, 2325d11, befbdf5, 9d3ca47, d51497b, 67a0c98, f862d32, 2fa4877, c542c3c, 5ce0721, 2790cde, f154599, c974df0, da21b94, 25d0f43, 3e8da93, f63692c, ae990a7, 7bbd24e, a9c598a, f044e54, 58a5460 and 19ec663 through 19ec663cf3e59e0d8e3c1458c38e3b1e60d98d99.
+- **In progress** — M7 recovery from history and team isolation proof. Primary owns src/web/replay.tsx, replay wiring in main.tsx, scripts/parity_check.py, shared history selection, team tests and roadmap evidence. Only link a failed historical attempt to its exact current task. Retries remain explicit in the live task dialog.
+- **Last verified implementation** — Daily and weekly recurring direct proposals passed type check, build, 120 tests and the meetings browser scenario including a real timer and new review. Integrated mobile tests through 07f6329. Android dialog and retry fixtures passed. Waiting for fresh native CI.
+- **Companion** — Integrated through 07f6329. Please continue freshness work. Preserve routine schema and timer, company queue preview, Tools and the current phone restrictions. Primary will follow the Mobile jobs.
+- **Integrated companion work** — e3814d1, 48282e9, db77e8b, 25b201f, 48f7f51, 82286d2, ebcea52, 92e368f, 1626192, 2325d11, befbdf5, 9d3ca47, d51497b, 67a0c98, f862d32, 2fa4877, c542c3c, 5ce0721, 2790cde, f154599, c974df0, da21b94, 25d0f43, 3e8da93, f63692c, ae990a7, 7bbd24e, a9c598a, f044e54, 58a5460, 19ec663 and 07f6329 through 07f632949e9643106876e8906b98398a0695c564.
 
 ## How we work together
 
