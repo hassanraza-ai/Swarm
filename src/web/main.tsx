@@ -1,3 +1,4 @@
+import { PhoneReminder, usePhoneReminder } from './phone-reminder.js';
 import { usePhoneTask, IncomingTask } from './phone-task.js';
 import { Replay } from './replay.js';
 import { Headquarters } from './headquarters.js';
@@ -522,7 +523,9 @@ function App() {
     ]), ([projects, runners, workspace, employees]) => {
       syncTabs(workspace.githubLogin ? 'github/' + workspace.githubLogin : workspace.local ? 'local' : 'owner', projects);
       setEmployees(employees); setProjects(projects); setRunners(runners); setWorkspace(workspace); setAuth('in');
+      acceptReminder();
     }, error => { if (error instanceof ApiError && error.status === 401) signOut(); });
+  const acceptReminder = usePhoneReminder(auth === 'out', refresh, () => navigate('/'));
   const activeTab = tabs.find(tab => tab.id === selected);
   const room = auth === 'in' && !newProject && !openProject ? activeTab?.id : undefined;
   const projectPoll = usePoll(room, 2500, signal => api<ProjectView>('/projects/' + room, undefined, signal),
@@ -640,8 +643,10 @@ function App() {
                 updateRoom(id, { section, filter: '', traceKey: undefined });
                 navigate('/projects/' + id + (key ? '#task/' + key : ''));
               }}/>
+              {native && <PhoneReminder stale={workspaceStale}/>}
               {workspace.control && !workspace.control.paused && <DispatchControl state={workspace.control} refresh={refresh}/>}
             </Headquarters> : <>
+              {native && <PhoneReminder stale={workspaceStale}/>}
               {workspace.control && !workspace.control.paused && <DispatchControl state={workspace.control} refresh={refresh}/>}
               <section className="panel empty"><div className="empty-icon"><Mark/></div><h2>Start your first project</h2>
                 <p>{workspace.local ? 'Create a .swarm project to start recording its history.' : 'Connect a runner, then bring in a GitHub repository for your agents to plan and deliver.'}</p>

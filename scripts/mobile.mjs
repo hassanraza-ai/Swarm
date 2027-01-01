@@ -9,7 +9,11 @@ execFileSync(process.execPath, [cap, existsSync(platform) ? 'sync' : 'add', plat
 const edit = (file, change) => writeFileSync(file, change(readFileSync(file, 'utf8')));
 const app = platform === 'android' ? 'android/app/src/main/assets' : 'ios/App/App';
 const csp = "default-src 'self'; connect-src https:; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; object-src 'none'; form-action 'none'";
-edit(app + '/public/index.html', html => html.replace('<head>', '<head>\n    <meta http-equiv="Content-Security-Policy" content="' + csp + '">'));
+// Leave a visible recovery path if the bundled JavaScript never starts.
+// React replaces the entire placeholder on its first render.
+const placeholder = '<div id="root"><main class="login"><section class="login-card">' +
+  '<h1>Starting Swarm HQ</h1><p>If this screen stays open, <a href="/">reload the app</a>.</p></section></main></div>';
+edit(app + '/public/index.html', html => html.replace('<div id="root"></div>', placeholder).replace('<head>', '<head>\n    <meta http-equiv="Content-Security-Policy" content="' + csp + '">'));
 if (platform === 'android') {
   const main = 'android/app/src/main';
   copyFileSync('public/swarm-512.png', main + '/res/drawable/swarm.png');
@@ -27,8 +31,18 @@ if (platform === 'android') {
             </intent-filter>
         </activity>`);
   });
+  // This is a low-priority reminder. Do not ask for Android exact alarms.
+  edit(main + '/AndroidManifest.xml', xml => {
+    if (xml.includes('android.permission.SCHEDULE_EXACT_ALARM')) return xml;
+    if (!xml.includes('xmlns:tools=')) xml = xml.replace('<manifest ', '<manifest xmlns:tools="http://schemas.android.com/tools" ');
+    return xml.replace('</manifest>', '    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" tools:node="remove"/>\n</manifest>');
+  });
   edit(main + '/res/values/styles.xml', xml => xml.replace('@drawable/splash', '#162421'));
 } else {
+  const plugins = JSON.parse(readFileSync(app + '/capacitor.config.json', 'utf8')).packageClassList;
+  for (const plugin of ['SecureStorage', 'AppPlugin', 'LocalNotificationsPlugin']) {
+    if (!plugins?.includes(plugin)) throw new Error('Missing iOS plugin ' + plugin);
+  }
   edit(app + '/Info.plist', plist => {
     if (plist.includes('<string>swarmhq</string>')) return plist;
     if (plist.includes('<key>CFBundleURLTypes</key>') || !plist.includes('<dict>')) {
