@@ -167,7 +167,9 @@ npm run build
 npm test
 ```
 
-The local package workflow runs with the default tests. Set `SWARM_TEST_DATABASE_URL` to a local test PostgreSQL connection to enable the additional hosted workflow test, which creates and removes a temporary schema. This test uses local Git repositories and a GitHub CLI fixture.
+The local package workflow runs with the default tests. Set `SWARM_TEST_DATABASE_URL` to a local test PostgreSQL connection to enable the shared workflow and restart tests. Each creates and removes a temporary schema. The workflow test uses local Git repositories and a GitHub CLI fixture.
+
+To run the restart test alone after `npm run build`, use `npx --no-install tsx --test tests/handoff-restart.test.ts` with that database variable set. The test seeds 100 projects at the point of result publication. A real Node worker exits after its first simulated remote write. The test advances claim timestamps, starts two replacement processes and returns a stale response. Every other simulated POST loses its response. The test expects one comment, one release and one queued delivery per project, each retaining its decision and commit. It does not publish branches, create real pull requests or exercise separate machines.
 
 See [the adapter protocol](adapter.md) to connect another agent tool.
 
