@@ -266,6 +266,8 @@ function ProjectPage({ view, runners, workspace, refresh, room, updateRoom, empl
     } catch (error) { setError(errorText(error)); }
     finally { setBusy(false); }
   }
+  const taskDesks = section === 'Tasks' ? desksFor(view, runners, Date.now(), employees) : [];
+  const taskStates = new Map(taskDesks.flatMap(desk => desk.cards.map(card => [card.task.id, card.state] as const)));
   const jobsOf = (list: JobView[]) => list.length ? list.map(job => <JobRow key={job.id} job={job}
     runner={runners.find(runner => runner.id === job.runnerId)}
     canRetry={!busy && project.phase === 'blocked' && job.status === 'failed' && !(job.mode === 'review' && job.result) && job.generation === project.generation}
@@ -277,6 +279,10 @@ function ProjectPage({ view, runners, workspace, refresh, room, updateRoom, empl
       <Status phase={project.phase}/>
     </header>
     <TaskPanel view={view} employees={employees} runners={runners} busy={busy}
+      trace={traceKey => {
+        updateRoom({ section: 'Tasks', traceKey });
+        requestAnimationFrame(() => document.getElementById('team-board-title')?.focus());
+      }}
       retry={(jobId, attempt) => void action('retry', { jobId, attempt })}
       focus={desk => updateRoom({ section: 'Office', desk, zoomed: true })} discuss={() => setSection('Town Hall')}/>
     <nav className="section-tabs" aria-label="Project sections">{sections.map(tab =>
@@ -384,14 +390,15 @@ function ProjectPage({ view, runners, workspace, refresh, room, updateRoom, empl
           <li key={index}><code>{check.executable} {check.args.map(arg => JSON.stringify(arg)).join(' ')}</code></li>)}</ul>
       </details>)}
     </div>}
-    {section === 'Tasks' && <TeamBoard desks={desksFor(view, runners, Date.now(), employees)} role={room.filter}
+    {section === 'Tasks' && <TeamBoard desks={taskDesks} role={room.filter}
+      traceKey={room.traceKey} trace={traceKey => updateRoom({ traceKey })} stale={stale}
       filter={filter => updateRoom({ filter })} focus={desk => updateRoom({ desk, section: 'Office', zoomed: true })}/>}
     {section === 'Tasks' && <section className="panel"><h2>Execution tasks</h2>
       {revision ? revision.plan.tasks.map(task => {
         const history = jobs.filter(job => job.taskId === task.id);
         return history.length ? <div key={task.id}>{jobsOf(history)}</div> : <div key={task.id} className="job-info">
           <span className="job-dot"/><div><strong>{task.title}</strong>
-          <p>{revision.approved ? 'Waiting for dependencies' : 'Waiting for approval'}</p></div></div>;
+          <p><span className={'card-state ' + taskStates.get(task.id)}>{taskStates.get(task.id)}</span></p></div></div>;
       }) : <p className="muted">Tasks appear once the lead proposes a plan.</p>}
       {jobs.some(job => job.mode === 'deliver') && <><h3>Delivery</h3>{jobsOf(jobs.filter(job => job.mode === 'deliver'))}</>}
     </section>}
@@ -448,7 +455,7 @@ function App() {
   const newProject = path === '/projects/new';
   const openProject = path === '/projects/open';
   function openCard(card: CardSummary) {
-    updateRoom(card.projectId, { section: 'Tasks', filter: '', desk: card.desk });
+    updateRoom(card.projectId, { section: 'Tasks', filter: '', traceKey: undefined, desk: card.desk });
     navigate('/projects/' + card.projectId + '#task/' + card.key);
   }
   function navigate(path: string) {
@@ -568,7 +575,7 @@ function App() {
             {workspace.control && !workspace.control.paused && <DispatchControl state={workspace.control} refresh={refresh}/>}
             {!!projects.length && <>
               <Inbox projects={projects} employees={employees} open={(id, section, key) => {
-                updateRoom(id, { section, filter: '' });
+                updateRoom(id, { section, filter: '', traceKey: undefined });
                 navigate('/projects/' + id + (key ? '#task/' + key : ''));
               }}/>
               <h2 className="rooms-title">Project rooms</h2>

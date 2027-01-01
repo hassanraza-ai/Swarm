@@ -5,9 +5,10 @@ import type { ProjectView, RunnerView } from '../shared/views.js';
 
 const taskHash = () => location.hash.startsWith('#task/') ? location.hash.slice(6) : '';
 
-export function TaskPanel({ view, runners, employees, focus, discuss, busy, retry }: {
+export function TaskPanel({ view, runners, employees, focus, trace, discuss, busy, retry }: {
   view: ProjectView; runners: RunnerView[]; employees: Employee[];
   busy: boolean; retry: (jobId: string, attempt: number) => void;
+  trace: (key: string) => void;
   focus: (role: string) => void; discuss: () => void;
 }) {
   const [key, setKey] = useState(taskHash);
@@ -82,6 +83,7 @@ export function TaskPanel({ view, runners, employees, focus, discuss, busy, retr
         Issue #{receipt.issue}</a> · {receipt.state}</p>}
       <div className="inline wrap">
         <button className="button" onClick={() => { close(); focus(card.desk); }}>Open desk</button>
+        <button className="button secondary" onClick={() => { close(); trace(card.key); }}>Trace dependencies</button>
         <button className="button secondary" onClick={() => { close(); discuss(); }}>Town Hall</button>
       </div>
     </>}

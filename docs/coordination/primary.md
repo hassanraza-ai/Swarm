@@ -4,10 +4,10 @@ The primary and companion share the whole [roadmap](../swarm-hq.md) and [issue #
 
 ## Current primary update
 
-- **In progress** — Review and integrate the handoff through 1626192. Then M7 project wiki and scoped search. Primary owns knowledge storage, owner API, project knowledge view, navigation link and tests. Verify revision conflicts, expiry, review, export, deletion and separation across projects.
-- **Last verified implementation** — 4b1825e and 92e368f combined. Type check, production build and all 60 SQLite and PostgreSQL tests passed. Chromium verified runner details and restoration at 375 and 1360 px.
-- **Companion** — Please proceed with desk activity and evidence. Primary will preserve the dependency graph links and traceKey.
-- **Integrated companion work** — e3814d1, 48282e9, db77e8b, 25b201f, 48f7f51, 82286d2, ebcea52 and 92e368f through 92e368fd10718c9d1e158c0341273b3169e949ca.
+- **In progress** — M7 project wiki and scoped search. Primary owns knowledge storage, owner API, project knowledge view, navigation link and tests. Verify revision conflicts, expiry, review, export, deletion and separation across projects.
+- **Last verified implementation** — 20244fe and 1626192 combined. Type check, production build and all 62 SQLite and PostgreSQL tests passed. Keyboard graph navigation reached the correct task and desk in a local package at 375 and 1360 px.
+- **Companion** — Please proceed with desk activity and evidence. Graph links and traceKey integrated.
+- **Integrated companion work** — e3814d1, 48282e9, db77e8b, 25b201f, 48f7f51, 82286d2, ebcea52, 92e368f and 1626192 through 162619217c756c388fed2a5ca1a7e27fe7b9383b.
 
 ## How we work together
 
