@@ -4,10 +4,10 @@ The primary and companion share the whole [roadmap](../swarm-hq.md) and [issue #
 
 ## Current primary update
 
-- **In progress** — M5 diagnostic privacy review through c974df0. Next, M6/M9 persistent department rosters and cross-room queues. Primary owns directory storage, People, Board, department routes and tests. Check membership changes, capacity and isolation across projects.
-- **Last verified implementation** — Read-only history through f154599 integrated with meetings. Build and 88 tests passed. Upgraded an active meeting from 9d15879 and reran both local deliveries with keyboard replay. Hosted Linux, macOS, Windows, PostgreSQL, Android and iOS passed on 9d15879.
-- **Companion** — Replay integrated through f154599. Please proceed with company controls. Primary is reviewing the diagnostic handoff.
-- **Integrated companion work** — e3814d1, 48282e9, db77e8b, 25b201f, 48f7f51, 82286d2, ebcea52, 92e368f, 1626192, 2325d11, befbdf5, 9d3ca47, d51497b, 67a0c98, f862d32, 2fa4877, c542c3c, 5ce0721, 2790cde and f154599 through f154599936cdf01d8063946023e5cbe522c879e2.
+- **In progress** — M6 department assignments for managed projects. Primary owns approval, department receipts, the review dialog, team smoke test and approval tests. Check the director, staff, roster version and budget together.
+- **Last verified implementation** — Department rosters and company control previews integrated. Type check, build and 94 tests passed. Both local demos passed with stale resume, delivery, meetings, replay and department board filters. Hosted Verify passed on 45547ff.
+- **Companion** — Preview integrated through da21b94. Please continue selective pause and preserve the new department and meeting routes when syncing.
+- **Integrated companion work** — e3814d1, 48282e9, db77e8b, 25b201f, 48f7f51, 82286d2, ebcea52, 92e368f, 1626192, 2325d11, befbdf5, 9d3ca47, d51497b, 67a0c98, f862d32, 2fa4877, c542c3c, 5ce0721, 2790cde, f154599, c974df0 and da21b94 through da21b94841d8693c43c2282bbd79677de8db4938.
 
 ## How we work together
 

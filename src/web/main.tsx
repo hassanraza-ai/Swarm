@@ -471,6 +471,7 @@ function App() {
   const [path, setPath] = useState(location.pathname);
   const [highlight, chooseRoom] = useState('');
   const [employeeFilter, filterEmployee] = useState('');
+  const [department, setDepartment] = useState('');
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const [runners, setRunners] = useState<RunnerView[]>([]);
   const [workspace, setWorkspace] = useState<WorkspaceSettings>({ local: false, signIn: true });
@@ -499,7 +500,7 @@ function App() {
   }, []);
   function signOut() {
     setAuth('out');
-    clearTabs(); chooseRoom(''); filterEmployee(''); setEmployees([]);
+    clearTabs(); chooseRoom(''); filterEmployee(''); setDepartment(''); setEmployees([]);
     setProjects([]); setRunners([]); setView(null);
     setWorkspace({ local: false, signIn: true });
     setError('');
@@ -545,7 +546,7 @@ function App() {
     <aside className="sidebar"><div className="brand"><Mark/><span>Swarm<small>Agent workspace</small></span></div>
       <button className={'nav-link ' + (path === '/' ? 'current' : '')} onClick={() => navigate('/')}><span aria-hidden="true">▦</span> HQ</button>
       <button className={'nav-link ' + (path === '/board' ? 'current' : '')}
-        onClick={() => { filterEmployee(''); navigate('/board'); }}><span aria-hidden="true">▥</span> Board</button>
+        onClick={() => { filterEmployee(''); setDepartment(''); navigate('/board'); }}><span aria-hidden="true">▥</span> Board</button>
       <button className={'nav-link ' + (path === '/runners' ? 'current' : '')} onClick={() => navigate('/runners')}><span aria-hidden="true">◉</span> Runners
         <small>{runners.filter(online).length}</small></button>
       <button className={'nav-link ' + (path === '/employees' ? 'current' : '')} onClick={() => navigate('/employees')}>
@@ -573,8 +574,8 @@ function App() {
           hold={workspace.githubHold} destination={workspace.mailbox} refresh={refresh}/>}
         {workspace.control?.paused && <DispatchControl state={workspace.control} refresh={refresh}/>}
         {path === '/board' ? <CompanyBoard projects={projects} employees={employees} runners={runners}
-          employee={employeeFilter} select={filterEmployee} open={openCard}/> : path === '/employees' ? <People computers={runners} employees={employees} refresh={refresh}
-          queue={id => { filterEmployee(id); navigate('/board'); }} hire={async profile => {
+          department={department} selectDepartment={setDepartment} employee={employeeFilter} select={filterEmployee} open={openCard}/> : path === '/employees' ? <People computers={runners} employees={employees} refresh={refresh}
+          queue={(id, group) => { filterEmployee(id); setDepartment(group ?? ''); navigate('/board'); }} hire={async profile => {
           const employee = await api<Employee>('/employees', profile);
           setEmployees(list => [...list.filter(item => item.id !== employee.id), employee]);
         }}/> : path === '/runners' ? <RunnerPage runners={runners} workspace={workspace} refresh={refresh}/> : openProject && workspace.local ? <>

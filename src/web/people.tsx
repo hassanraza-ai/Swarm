@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react';
 import type { RunnerView } from '../shared/views.js';
+import { Departments } from './departments.js';
 import { Permissions } from './permissions.js';
 import { api, native } from './mobile.js';
 import type { Employee, Hire, StaffAction } from '../shared/protocol.js';
 
 type Entry = { id: string; action: string; recordedAt: string };
 
-function Employment({ person, employees, refresh, computers }: {
-  computers: RunnerView[];
+function Employment({ person, employees, refresh, computers, rosterVersion }: {
+  computers: RunnerView[]; rosterVersion: number;
   person: Employee; employees: Employee[]; refresh: () => Promise<void>;
 }) {
   const [busy, setBusy] = useState(false);
@@ -20,7 +21,7 @@ function Employment({ person, employees, refresh, computers }: {
     void api<Entry[]>(path + '/history').then(events => { if (active) setEntries(events); },
       () => { if (active) setError('Could not read employee history.'); });
     return () => { active = false; };
-  }, [path, person.paused, person.managerId, revision]);
+  }, [path, person.paused, person.managerId, revision, rosterVersion]);
   async function change(action: StaffAction) {
     setBusy(true);
     setError('');
@@ -54,8 +55,9 @@ function Employment({ person, employees, refresh, computers }: {
 
 export function People({ employees, hire, refresh, queue, computers }: {
   computers: RunnerView[];
-  employees: Employee[]; hire: (profile: Hire) => Promise<void>; queue: (id: string) => void; refresh: () => Promise<void>;
+  employees: Employee[]; hire: (profile: Hire) => Promise<void>; queue: (id: string, department?: string) => void; refresh: () => Promise<void>;
 }) {
+  const [rosterVersion, changed] = useState(0);
   const [selected, select] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -78,7 +80,7 @@ export function People({ employees, hire, refresh, queue, computers }: {
             </button>
             {selected === employee.id && <>
               <button className="text-link" onClick={() => queue(employee.id)}>View assignments across rooms →</button>
-              <Employment computers={computers} person={employee} employees={employees} refresh={refresh}/>
+              <Employment rosterVersion={rosterVersion} computers={computers} person={employee} employees={employees} refresh={refresh}/>
             </>}
           </div>;
         })}
@@ -109,5 +111,6 @@ export function People({ employees, hire, refresh, queue, computers }: {
         </form>
       </section>
     </div>
+    <Departments employees={employees} queue={id => queue('', id)} changed={() => changed(v => v + 1)}/>
   </>;
 }

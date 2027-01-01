@@ -326,6 +326,14 @@ ul { padding-left: 1.2rem; }
 .directory-row .hall-person span small { display: block; }
 .employment { background: #f0f5ed; padding: 14px; border-radius: 10px; margin-bottom: 14px; }
 .employment p { font-size: .86rem; }
+.departments { margin-top: 16px; }
+.departments .form { margin-bottom: 18px; max-width: 780px; }
+.departments .section-head { flex-wrap: wrap; }
+.departments .job h3 { margin-top: 0; }
+.departments .job p { margin: .3rem 0 .7rem; }
+.departments .choice { overflow-wrap: anywhere; }
+.departments .choice input { flex-shrink: 0; }
+.departments .form > *, .departments select { min-width: 0; }
 .board-filters { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
 .board-filters label { flex: 1 1 175px; min-width: 0; }
 .board-filters select { width: 100%; }

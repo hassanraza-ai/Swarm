@@ -24,6 +24,43 @@ from playwright.sync_api import expect, sync_playwright
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def exercise_department(page, url, api, width, worker, reviewer):
+    page.goto(url + "/employees")
+    panel = page.locator(".departments")
+    if width == 375:
+        panel.get_by_role("button", name="New department").click()
+        panel.get_by_label("Department name").fill("Platform")
+        panel.get_by_label("Director").select_option(reviewer)
+        panel.get_by_role("checkbox", name="Sam · Developer").check()
+    else:
+        panel.get_by_role("button", name="Edit roster").click()
+        panel.get_by_label("Director").select_option(worker)
+        panel.get_by_role("checkbox", name="Ava · Reviewer").uncheck()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+    with page.expect_response(lambda r: r.url.endswith("/departments") and r.request.method == "POST") as saved:
+        panel.get_by_role("button", name="Save department").click()
+    assert saved.value.ok, saved.value.text()
+    roster = api("departments")[0]
+    assert roster["director"] == (reviewer if width == 375 else worker)
+    assert len(roster["members"]) == (2 if width == 375 else 1)
+    panel.get_by_role("button", name="Open department board").click()
+    expect(page.get_by_role("combobox", name="Department", exact=True)).to_have_value(roster["id"])
+    expect(page.locator(".board .card-title")).to_have_count(1 if width == 375 else 2)
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+    page.get_by_role("combobox", name="Project", exact=True).select_option(label="Direct demo 375")
+    expect(page.locator(".board .card-title")).to_have_count(1)
+    expect(page.locator(".board .card-title")).to_have_text("Direct demo 375")
+    if width != 375:
+        page.goto(url + "/employees")
+        panel.get_by_role("button", name="Edit roster").click()
+        page.once("dialog", lambda dialog: dialog.accept())
+        with page.expect_response(lambda r: r.url.endswith("/departments") and r.request.method == "POST") as archive:
+            panel.get_by_role("button", name="Archive department").click()
+        assert archive.value.ok and not api("departments")
+        assert len(api("board")) == 2
+    print(width, "department roster and project filters passed")
+
+
 def exercise_meeting(page, api, path):
     page.get_by_role("button", name="Town Hall", exact=True).click()
     panel = page.locator("details.meetings")
@@ -226,6 +263,7 @@ def exercise(page, url, api, width, paths, runner, worker, reviewer, meetings):
         page.wait_for_url(paths[size])
         page.get_by_role("dialog", name=f"Direct demo {size}").wait_for()
         dialog.get_by_role("button", name="Close", exact=True).click()
+    exercise_department(page, url, api, width, worker, reviewer)
     assert not errors, errors
     print(width, modes, project["delivery"]["sha"])
 

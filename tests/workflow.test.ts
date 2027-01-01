@@ -213,6 +213,18 @@ test('two runners plan, recover a lease, verify Git work, and retry pull request
       assert.equal((await phone(route, 'POST', android, credential, {})).status, 403);
     }
     const { id: employeeId } = await ok<{ id: string }>('/employees', { name: 'Sam', title: 'Engineer' });
+    const structure = { name: 'Design', director: employeeId, members: [employeeId] };
+    const group = await ok('/departments', { type: 'create', roster: structure });
+    const phoneGroups = await phone('/departments', 'GET', android, credential);
+    assert.deepEqual(await phoneGroups.json(), [{ ...structure, ...group }]);
+    assert.equal((await phone('/departments', 'POST', ios, credential, { type: 'archive', ...group })).status, 403);
+    const reviseRoster = (name: string) => request('/departments',
+      { type: 'edit', ...group, roster: { ...structure, name } });
+    const competing = await Promise.all([reviseRoster('Web'), reviseRoster('Mobile')]);
+    assert.deepEqual(competing.map(r => r.status).sort(), [200, 409]);
+    assert.equal((await request('/departments', { type: 'archive', ...group })).status, 409);
+    await ok('/departments', { type: 'archive', id: group.id, version: 2 });
+    assert.deepEqual(await ok('/departments'), []);
     const commandSetup = { ...setup, runnerIds: [isolated.id], lead: { ...setup.lead, runnerId: isolated.id },
       publisherId: isolated.id, direct: { employeeId, acceptance: ['Check export'],
       check: { executable: 'npm', args: ['test'] } } };
@@ -263,6 +275,8 @@ test('two runners plan, recover a lease, verify Git work, and retry pull request
     assert.equal(archived.checkpoints[archived.events[0].frame!].phase, 'cancelled');
     assert.doesNotMatch(JSON.stringify(archived), /Review evidence|Confirm|Time limit/);
     assert.equal((await phone('/team-templates', 'GET', android, credential)).status, 403);
+    assert.equal((await phone(path + '/history', 'GET', ios, credential)).status, 200);
+    assert.equal((await phone(path + '/history', 'POST', android, credential, {})).status, 403);
     assert.equal((await phone('/company/control', 'GET', android, credential)).status, 200);
     assert.equal((await phone('/team-templates', 'POST', ios, credential, {})).status, 403);
     const settings = await (await phone('/workspace', 'GET', ios, credential)).json();

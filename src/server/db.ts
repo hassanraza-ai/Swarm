@@ -1,4 +1,5 @@
 import { historySchema, withCheckpoints } from './history.js';
+import { departmentSchema } from './departments.js';
 import { templateSchema } from './teams.js';
 import { accessSchema } from './github-access.js';
 import { phoneSchema } from './phones.js';
@@ -87,7 +88,7 @@ export async function migrate(db: pg.Pool) {
     await client.query(budgetSchema);
     await client.query(knowledgeSchema);
     await client.query(transferSchema);
-    await client.query(directorySchema + templateSchema);
+    await client.query(directorySchema + templateSchema + departmentSchema);
     await client.query(loginSchema);
     await client.query(phoneSchema);
     await client.query(pairingSchema);

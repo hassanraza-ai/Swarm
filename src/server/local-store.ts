@@ -1,6 +1,7 @@
 import { affectedRooms } from './impact.js';
 import type { RoomImpact } from '../shared/impact.js';
 import { historySchema, withCheckpoints } from './history.js';
+import { departmentSchema } from './departments.js';
 import { templateSchema } from './teams.js';
 import { companyBoard } from './board.js';
 import { controlSchema, control, countWork, pausedFor, previewControl, type ControlChange } from './control.js';
@@ -178,7 +179,7 @@ export class LocalStore {
         CREATE TABLE IF NOT EXISTS packages(id TEXT PRIMARY KEY, path TEXT NOT NULL UNIQUE);
       `);
       db.exec(controlSchema);
-      db.exec(directorySchema + templateSchema);
+      db.exec(directorySchema + templateSchema + departmentSchema);
       db.exec(loginSchema);
       db.exec(pairingSchema);
       const saved = db.prepare('SELECT path FROM packages').all().map(row => String(row.path));

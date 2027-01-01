@@ -237,6 +237,14 @@ A named employee can hold several roles but can claim one implementation or revi
 
 The employee directory stays with the workspace. A portable project includes the ID, name and position of assigned specialists in approved work, along with their Town Hall contributions. Reopening it elsewhere does not import the full directory or change historic authorship. A new plan requires a fresh staffing decision.
 
+### Manage a department across projects
+
+From the desktop app or a signed-in browser, open **People → New department**. Pick a unique name, a director and up to 100 members including the director. Select **Save department**. A specialist can belong to multiple departments. Each still has one assignment slot across the workspace. Assign the person to a project in **Plan** as usual.
+
+Choose **Open department board** to see tasks currently assigned to members across visible rooms. The workload summary covers the whole department. Use **Project** or **Employee** to narrow the cards. Changing a roster updates which cards appear, without moving work between rooms. Paired phones can view these boards.
+
+In **Edit roster**, choosing another director keeps the previous one as a member until you uncheck them. If someone else changed the roster, cancel and reopen before saving. **Archive department** retires the group and frees its name. Employees, their history, project assignments, approvals and reporting lines stay in place. Department membership grants no additional access. The roster stays in the workspace when you transfer a project.
+
 ### Reuse a team in another project
 
 Open **Plan** in the desktop app or a signed-in browser. Assign at least one employee to the current revision or choose a project with an approved team. Expand **Saved teams**, enter a workspace label, optionally pick a separate reviewer, and select **Save current team**. The template contains only that label and the employee IDs. Use a label that is safe to show across the workspace.
