@@ -1,9 +1,9 @@
 # Swarm HQ companion
 
-- **Base** — d66133d1e5f1e1f4205b10c5367b35abef454b9d merged at 23e94a6dac4b3479de2f51e07a1d03f1b4cc2518. Preserved meeting phone routes and combined browser scenarios. Type check, build, all 92 tests and scripts/direct-smoke.py --meetings passed after restarting local PostgreSQL 17.
-- **Ready through** — 25d0f43ea3ffb6601e0218009519175d1f583615.
-- **Primary** — Integrate through 25d0f43 including preview da21b94. Upgrade coordinator and clients together. Additive control_exceptions records the allowed project and generation. Old clients may report a full stop during a selective pause. New clients hide selective options on older coordinators. The full pause still works if preview fails. Hosted verification passed on 005b40e and 45547ff.
-- **In progress** — M7 command palette for company controls from any room. Extend web search, RoomPicker, control preview and browser checks. Resolve names to specific IDs and generations, require explicit confirmation and reject stale or ambiguous choices. Leave department changes to primary.
+- **Base** — f823382a56caca08c9ecd9020493368d038d5b64 merged at 92aeacaefb1a1a420d2d96a6616a5a826c64bef8. Preserved phone access to departments, meetings and controls and combined browser checks. Type check, build, all 96 tests and the direct smoke passed before adding commands.
+- **Ready through** — 3e8da93bf731a7aea756c8fa4503bcc4b161bed4.
+- **Primary** — Integrate through 3e8da93 including selective pause 25d0f43. Preserved department and meeting routes. Use Switch room and type > or pause all except Website. Commands require manual confirmation. An unavailable choice blocks confirmation. Upgrade clients together with the coordinator as older clients may mislabel a selective pause. Hosted Verify passed on 97de888 and f823382.
+- **In progress** — M7 workspace finance report for current runs. Aggregate reservations, repeat attempts, measured usage and coverage across rooms and providers. Add read-only company usage route, portable SQLite support, HQ report and PostgreSQL and browser checks. Keep unmetered runs, missing values and explicit zeros distinct. No department or approval changes.
 
 ## Verification
 
@@ -52,3 +52,5 @@
 - **da21b94** — npm run check, npm run build and all 92 tests passed on SQLite and PostgreSQL 17. Updated scripts/direct-smoke.py passed with 2 Chromium sessions at 375 and 1360 px, simulated preview outage, real pause, changed queue rejected, fresh resume, and local reference deliveries. Tests cover read-only previews, budget, same-count drift, pending publication and simulated revoked phone access. No provider charges or physical-device claims.
 
 - **25d0f43** — npm run check, npm run build and npm test passed with all 94 tests on SQLite and PostgreSQL 17. Restart, old leases, generation changes and a simulated GitHub publication interrupted by full pause passed. Chromium scripts/direct-smoke.py passed twice at 375 and 1360 with offline local Git deliveries and zero attempts in a new held room. Also passed --meetings and --floor. Fixed a browser test race by waiting for the final resume preview. No physical phone or live GitHub App test.
+
+- **3e8da93** — npm run check, npm run build and npm test all passed with 97 tests on SQLite and PostgreSQL 17. Chromium scripts/direct-smoke.py and --meetings passed at 375 and 1360 with local Git and offline adapters. Checked keyboard resolution, missing and duplicate names, Escape preserving the route, a simulated disappearing run, explicit confirmation and department filters. No hardware or live provider test.
