@@ -161,14 +161,30 @@ test('a computer pause fences leases across packages, token rotation and selecti
       inspect.job.id, inspect.lease, { ok: true, result: { sha: 'a'.repeat(40) } }));
     const job = await store.claim(token);
     assert.ok(job && job.job.mode === 'delegate');
-    await store.createProject({ ...setup, name: 'Accounts' });
-    const pause = { version: 0, paused: true }, resume = { version: 1, paused: false };
+    const original = await store.previewRunner(localRunnerId);
+    assert.equal(original.active, 1);
+    assert.equal(original.queued, 0);
+    assert.equal(original.rooms[0].jobs[0].id, job.job.id);
+    assert.deepEqual(original.rooms[0].budget, { ...setup.limits, used: 1 });
+    assert.ok(!JSON.stringify(original).includes(job.lease));
+    const accounts = await store.createProject({ ...setup, name: 'Accounts' });
+    await assert.rejects(store.changeRunner(localRunnerId, { version: 0, paused: true, preview: original.preview }),
+      /affected work changed/);
+    const plan = await store.previewRunner(localRunnerId);
+    assert.equal(plan.queued, 1);
+    assert.equal(plan.paused, false);
+    const pause = { version: 0, paused: true, preview: plan.preview }, resume = { version: 1, paused: false };
     assert.deepEqual(await store.changeRunner(localRunnerId, pause), { version: 1, paused: true });
     await assert.rejects(store.changeRunner(localRunnerId, pause), /changed/);
-    await assert.rejects(store.changeRunner(localRunnerId, resume), /outstanding/);
+    const held = await store.previewRunner(localRunnerId);
+    await assert.rejects(store.changeRunner(localRunnerId, { ...resume, preview: held.preview }), /outstanding/);
     assert.equal(await store.claim(token), null);
     await store.company({ version: 0, paused: true, keep: { id: project, generation: 1 },
       preview: (await store.previewCompany()).preview });
+    const selective = await store.previewRunner(localRunnerId);
+    assert.equal(selective.rooms.find(room => room.id === accounts)?.companyHold, true);
+    assert.equal(selective.rooms.find(room => room.id === project)?.companyHold, false);
+    await assert.rejects(store.changeRunner(localRunnerId, { ...resume, preview: held.preview }), /affected work changed/);
     const heartbeat = () => store.transaction({ project }, async db =>
       workflow.heartbeat(db, await workflow.identifyRunner(db, token), job.job.id, job.lease));
     await assert.rejects(heartbeat(), /Computer paused/);
@@ -178,12 +194,17 @@ test('a computer pause fences leases across packages, token rotation and selecti
     await store.sweep();
     assert.equal((await store.company()).queued, 2);
     assert.equal((await store.detail(project)).project.budget?.used, 1);
+    const ready = await store.previewRunner(localRunnerId);
+    assert.equal(ready.active, 0);
+    assert.equal(ready.queued, 2);
     await store.stop();
     store = await LocalStore.open(root);
     token = await store.setLocalRunner(registration);
     assert.deepEqual((await store.transaction('catalog', workflow.runners))[0].control, { version: 1, paused: true });
     assert.equal(await store.claim(token), null);
-    assert.deepEqual(await store.changeRunner(localRunnerId, resume), { version: 2, paused: false });
+    assert.deepEqual(await store.previewRunner(localRunnerId), ready);
+    assert.deepEqual(await store.changeRunner(localRunnerId, { ...resume, preview: ready.preview }),
+      { version: 2, paused: false });
     await assert.rejects(store.changeRunner(localRunnerId, pause), /changed/);
     const next = await store.claim(token);
     assert.equal(next?.job.id, job.job.id);

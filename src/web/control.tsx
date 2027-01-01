@@ -7,13 +7,16 @@ import { createReader } from './poll.js';
 
 type Controls = { state: CompanyControl; refresh: () => Promise<void> };
 
-function Room({ room, exempt }: { room: RoomImpact; exempt: boolean }) {
+export function Room({ room, exempt, companyHold, stopping }: {
+  room: RoomImpact; exempt?: boolean; companyHold?: boolean; stopping?: boolean;
+}) {
   const { jobs, threads, budget } = room;
   const running = jobs.filter(job => job.status === 'running').length;
   const inFlight = threads.filter(thread => thread.state === 'working').length;
   return <details open={running > 0 || inFlight > 0}>
     <summary>
-      {room.name}{exempt && ' · Stays active'} <small>Run {room.generation} · {running} running · {jobs.length - running} queued
+      {room.name}{exempt && ' · Stays active'}{companyHold && ' · Company hold'}
+      <small>Run {room.generation} · {room.id.slice(0, 8)} · {running} {stopping ? 'awaiting stop' : 'running'} · {jobs.length - running} queued
         {!!threads.length && ' · ' + threads.length + ' GitHub'}</small>
     </summary>
     {jobs.some(job => job.adapter) && <p>{budget
@@ -21,7 +24,9 @@ function Room({ room, exempt }: { room: RoomImpact; exempt: boolean }) {
       : 'No attempt limit on this run'}</p>}
     {jobs.map(job => <div key={job.id} className="impact-job">
       <div>{job.label}<small>{job.employee && job.employee + ' · '}{job.adapter ?? 'Runner'} · PC {job.runnerId.slice(0, 8)}</small></div>
-      <div><span className={'card-state ' + job.status}>{job.status}</span>
+      <div>{stopping && job.status === 'running'
+        ? <span className="card-state held">Stop requested</span>
+        : <span className={'card-state ' + job.status}>{job.status}</span>}
         {job.attempt > 0 && <small>{job.status === 'running' ? 'Attempt ' + job.attempt : 'Retry pending'}</small>}</div>
     </div>)}
     {threads.map(thread => <div className="impact-job" key={thread.id}>
