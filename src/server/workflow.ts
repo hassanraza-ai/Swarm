@@ -1,3 +1,4 @@
+import { readPolicy, restriction, authorizeAssignment } from './employee-access.js';
 import { lastTransfer } from './transfers.js';
 import type { TransferSource, TransferOptions, TransferRequest } from '../shared/protocol.js';
 import { isDeepStrictEqual } from 'node:util';
@@ -157,6 +158,7 @@ async function checkSetup(db: Reader, setup: ProjectSetup) {
     requireCondition(canRun(roster, setup.lead, 'implement'), 'Choose an eligible implementation adapter', 422);
     const employee = (await directory(db)).find(person => person.id === setup.direct?.employeeId);
     requireCondition(employee && !employee.paused, 'Choose an active employee for this assignment', 422);
+    await authorizeAssignment(db, employee.id, setup, 'implement', setup.lead.runnerId);
   } else {
     requireCondition(['delegate', 'draft', 'revise'].every(mode => canRun(roster, setup.lead, mode as AgentMode)),
       'Choose an eligible lead adapter that supports delegation, drafting, and revision', 422);
@@ -429,9 +431,14 @@ export async function approve(db: Database, projectId: string, revisionId: strin
     const person = (await directory(db)).find(item => item.id === review.employeeId);
     requireCondition(person && !person.paused, 'Choose an available reviewer', 422);
     requireCondition(!staffing.some(item => item.employeeId === person.id), 'The reviewer cannot implement this plan', 422);
+    await authorizeAssignment(db, person.id, p.setup, 'review', review.runnerId);
     await db.query('INSERT INTO reviewers(revision_id,employee_id,name,title,runner_id,adapter) VALUES($1,$2,$3,$4,$5,$6)',
       [revisionId, person.id, person.name, person.title, review.runnerId, review.adapter]);
     await activity(db, p, 'Owner requested independent review by ' + person.name + ' with up to two repairs per task');
+  }
+  for (const { employeeId, roleId } of staffing) {
+    const role = revision.plan.roles.find(item => item.id === roleId);
+    if (role) await authorizeAssignment(db, employeeId, p.setup, 'implement', role.agent.runnerId);
   }
   await assignPeople(db, revisionId, revision.plan, staffing);
   if (dest) {
@@ -463,7 +470,10 @@ async function replacement(db: Database, p: Project, job: Job) {
   const prior = roster.find(r => r.id === job.runner_id);
   if (!prior || !unchangedProvider(p, prior.id, prior, job)) return job.runner_id;
   const expected = prior.adapters.find(a => a.name === job.adapter)!.manifest;
-  return roster.find(r => r.id !== job.runner_id && !r.revoked && p.setup.runnerIds.includes(r.id) &&
+  const person = job.input.employee;
+  const policy = person ? await readPolicy(db, person.id) : null;
+  return roster.find(r => (!person || !restriction(policy, p.setup, job.mode, r.id)) &&
+    r.id !== job.runner_id && !r.revoked && p.setup.runnerIds.includes(r.id) &&
     Date.now() - Date.parse(r.lastSeen) < 60_000 && unchangedProvider(p, r.id, r, job) &&
     isDeepStrictEqual(r.adapters.find(a => a.name === job.adapter)?.manifest, expected))?.id ?? job.runner_id;
 }
@@ -514,7 +524,10 @@ async function transferContext(db: Database, projectId: string, source: Transfer
   const prior = await lastTransfer(db, job.id);
   const roster = await eligible(db, p.setup);
   const destinations: TransferOptions['destinations'] = [];
+  const person = job.input.employee;
+  const policy = person ? await readPolicy(db, person.id) : null;
   for (const runner of roster) {
+    if (person && restriction(policy, p.setup, job.mode, runner.id)) continue;
     if (Date.now() - Date.parse(runner.lastSeen) >= 60_000) continue;
     for (const { name: adapter, manifest } of runner.adapters) {
       if (!manifest || (runner.id === job.runner_id && adapter === job.adapter)) continue;
@@ -559,6 +572,7 @@ export async function retry(db: Database, projectId: string, jobId: string, atte
   const roster = await eligible(db, p.setup);
   const next = roster.some(r => r.id === j.runner_id) ? j.runner_id : await replacement(db, p, j);
   requireCondition(roster.some(r => r.id === next), 'This job needs an eligible runner. Revise the project to change the runner.');
+  if (j.input.employee) await authorizeAssignment(db, j.input.employee.id, p.setup, j.mode, next);
   await db.query("UPDATE jobs SET status='queued',runner_id=$2,error=NULL,losses=0 WHERE id=$1", [j.id, next]);
   if (!all.some(other => other.id !== j.id && other.status === 'failed')) {
     await setPhase(db, p, ['implement', 'review'].includes(j.mode) ? 'executing' : j.mode === 'deliver' ? 'verifying' : 'planning');
@@ -597,6 +611,13 @@ export async function claim(db: Database, runner: Runner, limit = runner.registr
   if (!j) return null;
   const p = await project(db, j.project_id);
   requireCondition(p.setup.runnerIds.includes(runner.id), 'Runner is outside the project scope', 403);
+  if (j.input.employee) {
+    const reason = restriction(await readPolicy(db, j.input.employee.id), p.setup, j.mode, runner.id);
+    if (reason) {
+      await fail(db, p, j, reason);
+      return null;
+    }
+  }
   if (j.adapter && !unchangedProvider(p, runner.id, runner.registration, j)) {
     await fail(db, p, j, 'Adapter capabilities changed. Restore the provider configuration or revise the project.');
     return null;

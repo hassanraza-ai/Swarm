@@ -1,14 +1,18 @@
 import { useEffect, useState } from 'react';
-import { api } from './mobile.js';
+import type { RunnerView } from '../shared/views.js';
+import { Permissions } from './permissions.js';
+import { api, native } from './mobile.js';
 import type { Employee, Hire, StaffAction } from '../shared/protocol.js';
 
 type Entry = { id: string; action: string; recordedAt: string };
 
-function Employment({ person, employees, refresh }: {
+function Employment({ person, employees, refresh, computers }: {
+  computers: RunnerView[];
   person: Employee; employees: Employee[]; refresh: () => Promise<void>;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [revision, setRevision] = useState(0);
   const [entries, setEntries] = useState<Entry[]>();
   const path = '/employees/' + person.id;
   useEffect(() => {
@@ -16,7 +20,7 @@ function Employment({ person, employees, refresh }: {
     void api<Entry[]>(path + '/history').then(events => { if (active) setEntries(events); },
       () => { if (active) setError('Could not read employee history.'); });
     return () => { active = false; };
-  }, [path, person.paused, person.managerId]);
+  }, [path, person.paused, person.managerId, revision]);
   async function change(action: StaffAction) {
     setBusy(true);
     setError('');
@@ -41,13 +45,15 @@ function Employment({ person, employees, refresh }: {
       {person.paused ? 'Resume assignments' : 'Pause assignments'}
     </button>
     {error && <p className="error" role="alert">{error}</p>}
+    {!native && <Permissions employee={person.id} computers={computers} onSave={() => setRevision(value => value + 1)}/>}
     {!!entries?.length && <details><summary>Recent changes</summary>
       {entries.map(entry => <p key={entry.id}>{entry.action} · {new Date(entry.recordedAt).toLocaleString()}</p>)}
     </details>}
   </div>;
 }
 
-export function People({ employees, hire, refresh, queue }: {
+export function People({ employees, hire, refresh, queue, computers }: {
+  computers: RunnerView[];
   employees: Employee[]; hire: (profile: Hire) => Promise<void>; queue: (id: string) => void; refresh: () => Promise<void>;
 }) {
   const [selected, select] = useState('');
@@ -72,7 +78,7 @@ export function People({ employees, hire, refresh, queue }: {
             </button>
             {selected === employee.id && <>
               <button className="text-link" onClick={() => queue(employee.id)}>View assignments across rooms →</button>
-              <Employment person={employee} employees={employees} refresh={refresh}/>
+              <Employment computers={computers} person={employee} employees={employees} refresh={refresh}/>
             </>}
           </div>;
         })}

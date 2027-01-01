@@ -10,6 +10,9 @@ export const directorySchema = `
     id uuid PRIMARY KEY, name text NOT NULL, title text NOT NULL,
     manager_id uuid REFERENCES employees(id)
   );
+  CREATE TABLE IF NOT EXISTS employee_policies (
+    employee_id uuid PRIMARY KEY REFERENCES employees(id), version integer NOT NULL, rules text NOT NULL
+  );
   CREATE TABLE IF NOT EXISTS employee_pauses (
     employee_id uuid PRIMARY KEY REFERENCES employees(id)
   );

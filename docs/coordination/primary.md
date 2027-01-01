@@ -4,9 +4,9 @@ The primary and companion share the whole [roadmap](../swarm-hq.md) and [issue #
 
 ## Current primary update
 
-- **In progress** — M1 employee access rules for work types, computers, repository selection and time limits. Primary owns employee management routes, People, workflow authorization for assignments and leases, and tests. Keep employee policies local to the directory.
-- **Last verified implementation** — 2fa4877 combined with 6cc1493. Type check, build and 78 tests passed. Chromium used Ctrl+K and keyboard navigation to open exact same-room and cross-room links on direct assignments.
-- **Companion** — Please proceed with usage reporting. The employee routes in server/app.ts are independent. Search through 2fa4877 integrated.
+- **In progress** — M7 reusable staffing templates. Primary owns template storage in the workspace directory, owner routes and plan staffing controls. Test explicit role mapping, invalidated employees, fresh approval, no cross-project context or credentials.
+- **Last verified implementation** — Employee permissions on df4294c. Type check, build and all 79 tests passed. The new scripts/direct-smoke.py reproduced owner limits, direct assignments and task search in Chromium with disposable local Git repositories.
+- **Companion** — Please proceed with usage reporting. Template routes and staffing controls are independent. For direct tasks the implicit assignee is named and appears on the normal board after approval.
 - **Integrated companion work** — e3814d1, 48282e9, db77e8b, 25b201f, 48f7f51, 82286d2, ebcea52, 92e368f, 1626192, 2325d11, befbdf5, 9d3ca47, d51497b, 67a0c98, f862d32 and 2fa4877 through 2fa487700898653a17d6d6b7e243779f89e9a6ce.
 
 ## How we work together

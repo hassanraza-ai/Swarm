@@ -184,6 +184,8 @@ The local package workflow runs with the default tests. Set `SWARM_TEST_DATABASE
 
 To run the restart test alone after `npm run build`, use `npx --no-install tsx --test tests/handoff-restart.test.ts` with that database variable set. The test seeds 100 projects at the point of result publication. A real Node worker exits after its first simulated remote write. The test advances claim timestamps, starts two replacement processes and returns a stale response. Every other simulated POST loses its response. The test expects one comment, one release and one queued delivery per project, each retaining its decision and commit. It does not publish branches, create real pull requests or exercise separate machines.
 
+To check the production UI locally, run `npm run build` and install Python Playwright and its Chromium browser. Run `python3 scripts/direct-smoke.py` for a disposable local Git workflow with employee permissions, direct assignments, optional review, verification and keyboard search. Run `python3 scripts/office-smoke.py` for a simulated office with forced graphics loss. Set `CHROMIUM` to use an existing Chromium executable. These scripts do not contact live providers.
+
 See [the adapter protocol](adapter.md) to connect another agent tool.
 
 ## Switch rooms on a PC or phone
@@ -214,6 +216,19 @@ Choose **People**, enter an employee's name and position, and select an existing
 A named employee can hold several roles but can claim one implementation or review job at a time across all projects on the same coordinator. Queued jobs for other employees can still run. The approved role selects the computer and adapter. Reporting lines describe the organization and confer no additional tool permissions.
 
 The employee directory stays with the workspace. A portable project includes the ID, name and position of assigned specialists in approved work, along with their Town Hall contributions. Reopening it elsewhere does not import the full directory or change historic authorship. A new plan requires a fresh staffing decision.
+
+### Limit employee assignments
+
+Open **People** in the desktop app or signed-in browser, select an employee, and expand **Assignment permissions**. Existing and new employees initially follow the approved project scope. To narrow it, choose allowed work types, set a maximum duration per attempt, or restrict the repositories and computers. Choose **Save permissions**. If another owner session saved a change in the meantime, reopen the employee and review that change first.
+
+- Clear **Implement tasks** for a review-only employee. Reviewers still need a separate identity from the implementers on the plan.
+- Clear **Any eligible project computer** to pick specific registered computers by name and ID. An empty selection blocks all computers. A replacement machine needs its own enrollment and selection.
+- Clear **Any GitHub repository in an approved project** to enter exact GitHub repository URLs, one per line. An empty list blocks GitHub work. The separate **Local repositories** setting applies to all local projects, including local imports.
+- A maximum time requires a timed project with a limit at or below the employee limit. Lower the project limit before requesting approval.
+
+The coordinator checks the current permissions before assigning named employees, authorizing transfers, retrying work or issuing a lease. A newly disallowed queued job blocks without using another attempt. Update permissions or revise the plan before retrying. Running attempts can finish. Use **Pause all rooms** to interrupt work. Permissions remain with this workspace. A transferred package can show the original authors but needs matching local employee records or a new assignment before issuing more work to them.
+
+These rules govern named implementation and review assignments. They do not sandbox tools, restrict individual files, cap charges or apply to unnamed plan roles, planning or final verification. Use trusted runners and project settings for those controls.
 
 ## Require independent task review
 

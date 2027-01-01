@@ -9,6 +9,8 @@ import { hire, manageEmployee } from '../src/server/employees.js';
 import * as workflow from '../src/server/workflow.js';
 import { manifest } from '../src/runner/config.js';
 import { projectSetup, type Registration } from '../src/shared/protocol.js';
+import { readPolicy, savePolicy, restriction } from '../src/server/employee-access.js';
+import { standardPolicy, employeePolicy } from '../src/shared/employee-policy.js';
 import { desksFor } from '../src/web/desks.js';
 
 const writer = { name: 'writer', builtin: 'reference' } as const;
@@ -85,7 +87,30 @@ test('a direct task binds the approved scope, provider and employee across revis
     const second = await inspect();
     assert.equal(second.number, 2);
     await assert.rejects(approve(first.id), /no longer/);
+    const allow = (version: number, implement: boolean) => store.transaction('catalog', db => savePolicy(db, employee.id, {
+      version, rules: { ...standardPolicy.rules, minutes: 5, implement, computers: [localRunnerId] },
+    }));
+    const policy = await allow(0, false);
+    await assert.rejects(approve(second.id), /type of work/);
+    await assert.rejects(allow(0, true), /permissions changed/);
+    await allow(policy.version, true);
     await approve(second.id);
+    // Narrow permissions while the task is queued. No lease or spend is allowed.
+    const denied = await allow(2, false);
+    await store.stop();
+    store = await LocalStore.open(root);
+    token = await store.setLocalRunner(registration);
+    assert.deepEqual(await store.transaction('catalog', db => readPolicy(db, employee.id)), denied);
+    assert.equal(await store.claim(token), null);
+    const blocked = await store.detail(project);
+    assert.equal(blocked.project.budget?.used, 0);
+    assert.equal(blocked.project.phase, 'blocked');
+    const job = blocked.jobs.find(job => job.status === 'failed')!;
+    assert.match(job.error!, /type of work/);
+    const retry = () => store.transaction({ project }, db => workflow.retry(db, project, job.id, 0));
+    await assert.rejects(retry(), /type of work/);
+    await allow(3, true);
+    await retry();
     const item = await store.claim(token);
     assert.ok(item && item.job.mode === 'implement');
     assert.equal(item.job.input.employee?.id, employee.id);
@@ -101,4 +126,22 @@ test('a direct task binds the approved scope, provider and employee across revis
     await store.stop();
     await rm(root, { recursive: true, force: true, maxRetries: 3 });
   }
+});
+
+test('employee restrictions intersect computer, repository, work type and attempt duration', () => {
+  const repo = 'https://github.com/fixture/room';
+  const remote = { ...brief, repository: repo };
+  const policy = employeePolicy.parse({ version: 2, rules: {
+    implement: false, review: true, local: false, repositories: [repo + '.git'], computers: [localRunnerId], minutes: 5,
+  } });
+  const denied = (setup: typeof brief) => restriction(policy, setup, 'review', localRunnerId);
+  assert.equal(denied({ ...remote, repository: 'https://github.com/Fixture/ROOM' }), undefined);
+  assert.match(denied(brief)!, /repository/);
+  assert.match(denied({ ...remote, repository: repo + '-private' })!, /repository/);
+  assert.match(denied({ ...remote, limits: { attempts: 1, minutes: 6 } })!, /time limit/);
+  assert.match(restriction(policy, { ...remote, limits: undefined }, 'review', localRunnerId)!, /time limit/);
+  assert.match(restriction(policy, remote, 'implement', localRunnerId)!, /type of work/);
+  assert.match(restriction(policy, remote, 'review', randomUUID())!, /computer/);
+  assert.match(restriction(null, remote, 'review', localRunnerId)!, /unavailable/);
+  assert.equal(employeePolicy.safeParse({ ...policy, rules: { ...policy.rules, repositories: [repo + '/issues'] } }).success, false);
 });

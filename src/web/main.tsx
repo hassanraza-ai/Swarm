@@ -557,7 +557,7 @@ function App() {
           hold={workspace.githubHold} destination={workspace.mailbox} refresh={refresh}/>}
         {workspace.control?.paused && <DispatchControl state={workspace.control} refresh={refresh}/>}
         {path === '/board' ? <CompanyBoard projects={projects} employees={employees} runners={runners}
-          employee={employeeFilter} select={filterEmployee} open={openCard}/> : path === '/employees' ? <People employees={employees} refresh={refresh}
+          employee={employeeFilter} select={filterEmployee} open={openCard}/> : path === '/employees' ? <People computers={runners} employees={employees} refresh={refresh}
           queue={id => { filterEmployee(id); navigate('/board'); }} hire={async profile => {
           const employee = await api<Employee>('/employees', profile);
           setEmployees(list => [...list.filter(item => item.id !== employee.id), employee]);
