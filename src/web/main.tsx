@@ -1,3 +1,4 @@
+import { Knowledge } from './knowledge.js';
 import { usePoll } from './poll.js';
 import type { CardSummary } from '../shared/cards.js';
 import { GitHubHold, type Hold } from './github-hold.js';
@@ -285,7 +286,7 @@ function ProjectPage({ view, runners, workspace, refresh, room, updateRoom, empl
       }}
       retry={(jobId, attempt) => void action('retry', { jobId, attempt })}
       focus={desk => updateRoom({ section: 'Office', desk, zoomed: true })} discuss={() => setSection('Town Hall')}/>
-    <nav className="section-tabs" aria-label="Project sections">{sections.map(tab =>
+    <nav className="section-tabs" aria-label="Project sections">{sections.filter(tab => !native || tab !== 'Wiki').map(tab =>
       <button key={tab} aria-current={tab === section ? 'page' : undefined} onClick={() => setSection(tab)}>{tab}</button>)}</nav>
     <ErrorNotice>{error}</ErrorNotice>
     {(project.budget?.held || section === 'Overview') ? <RunBudget project={project} busy={busy}
@@ -327,6 +328,7 @@ function ProjectPage({ view, runners, workspace, refresh, room, updateRoom, empl
       selected={room.desk}
       zoomed={!!room.zoomed} angle={room.angle ?? 1} camera={updateRoom}
       select={(desk, zoomed = !!room.zoomed) => updateRoom({ desk, zoomed })} tasks={() => setSection('Tasks')} discuss={() => setSection('Town Hall')}/>}
+    {section === 'Wiki' && !native && <Knowledge project={project}/>}
     {section === 'Team' && <Team project={project} plan={displayPlan} runners={runners}/>}
     {section === 'Tools' && <Tools project={project} runners={runners}/>}
     {section === 'Overview' && <div className="columns"><div className="stack">

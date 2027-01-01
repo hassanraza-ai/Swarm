@@ -2,7 +2,7 @@ import type { Employee, Staffing } from '../shared/protocol.js';
 import { useEffect, useRef, useState } from 'react';
 import type { ProjectSummary } from '../shared/views.js';
 
-export const sections = ['Town Hall', 'Office', 'Overview', 'Plan', 'Tasks', 'Team', 'Tools', 'Activity'] as const;
+export const sections = ['Town Hall', 'Office', 'Overview', 'Plan', 'Tasks', 'Team', 'Tools', 'Wiki', 'Activity'] as const;
 export type RoomState = {
   section: typeof sections[number];
   desk?: string;

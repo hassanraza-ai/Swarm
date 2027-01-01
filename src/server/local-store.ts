@@ -1,5 +1,6 @@
 import { companyBoard } from './board.js';
 import { controlSchema, control, countWork, dispatchState, type ControlChange } from './control.js';
+import { knowledgeSchema } from './knowledge.js';
 import { budgetSchema } from './budgets.js';
 import { mailboxSchema } from './mailbox.js';
 import { pairingSchema } from './pairing.js';
@@ -242,7 +243,7 @@ export class LocalStore {
         requireCondition(row.length === 1 && row[0].id === meta.id, 'Package database does not match its manifest', 422);
         if (!existing) {
           db.exec('BEGIN IMMEDIATE');
-          db.exec(townHallSchema + staffingSchema + mailboxSchema + budgetSchema);
+          db.exec(townHallSchema + staffingSchema + mailboxSchema + budgetSchema + knowledgeSchema);
           await backfillDiscussion(adapt(db));
           await workflow.requeueLocalAttempts(adapt(db), pkg.id, localRunnerId);
           db.exec('COMMIT');
@@ -294,7 +295,7 @@ export class LocalStore {
         const db = this.connectProject(staging);
         try {
           db.exec(projectSchema);
-          db.exec(townHallSchema + staffingSchema + mailboxSchema + budgetSchema);
+          db.exec(townHallSchema + staffingSchema + mailboxSchema + budgetSchema + knowledgeSchema);
           db.exec('BEGIN IMMEDIATE');
           await workflow.createProject(adapt(db), setup, id);
           db.exec('COMMIT');

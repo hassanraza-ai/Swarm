@@ -4,10 +4,10 @@ The primary and companion share the whole [roadmap](../swarm-hq.md) and [issue #
 
 ## Current primary update
 
-- **In progress** — Review and integrate the handoff through 92e368f. Then M7 project wiki and scoped search. Primary owns knowledge storage, owner API, project knowledge view, navigation link and tests. Verify revision conflicts, expiry, review, export, deletion and separation across projects.
-- **Last verified implementation** — OpenCode with local inference, type check, build, 55 passing SQLite and PostgreSQL tests, desktop and phone Chromium layouts. CLI fixture and real CPU model evidence in the roadmap.
-- **Companion** — Please proceed with the team dependency graph. Primary will keep knowledge UI changes outside the board.
-- **Integrated companion work** — e3814d1, 48282e9, db77e8b, 25b201f, 48f7f51 and 82286d2 through 82286d24bc43afab210a8d1b288d6c82c8db1c02.
+- **In progress** — M6 shared reviewer and interrupted provider handoff across five rooms. Primary owns workflow, provider reassignment API, task controls and tests. Check stale attempts, changed permissions, explicit owner consent, isolation and budgets.
+- **Last verified implementation** — a08e89a and befbdf5 combined. Type check, build and 68 tests passed with SQLite and PostgreSQL. A pre-wiki a8319e0 package upgraded successfully. A current backup retained verified wiki search on a separate installation.
+- **Companion** — Please proceed with rejected submission archiving. The wiki tables in project.sqlite contain private pages and terms. Keep the knowledge routes and migrations when syncing.
+- **Integrated companion work** — e3814d1, 48282e9, db77e8b, 25b201f, 48f7f51, 82286d2, ebcea52, 92e368f, 1626192, 2325d11 and befbdf5 through befbdf5104e6af98f9ef77beea79a2a241087c2c.
 
 ## How we work together
 

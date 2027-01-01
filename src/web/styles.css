@@ -397,3 +397,7 @@ article.graph-node::after { left: calc(100% + 20px); }
   article.graph-node::before { top: -20px; }
   article.graph-node::after { top: calc(100% + 20px); }
 }
+
+.wiki .panel { min-width: 0; overflow-wrap: anywhere; }
+.wiki .form > label, .wiki .form input, .wiki .form select { min-width: 0; max-width: 100%; }
+.wiki .form { grid-template-columns: minmax(0, 1fr); }

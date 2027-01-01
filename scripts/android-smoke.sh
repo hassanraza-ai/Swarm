@@ -52,16 +52,33 @@ if ! grep -q Success install.log; then
 fi
 stage='app launch'
 adb shell am start -W -n ai.hassanraza.swarmhq/.MainActivity
+waited=0
 for i in {1..12}; do
   sleep 3
   adb exec-out screencap -p > android-launch.png
+  # Look for a system dialog before trusting OCR of a screen behind it.
+  adb shell rm -f /sdcard/screen.xml
+  if adb shell uiautomator dump /sdcard/screen.xml &&
+     screen=$(adb exec-out cat /sdcard/screen.xml | python3 scripts/android-smoke.py); then
+    if [[ "$screen" =~ ^wait\ ([0-9]+)\ ([0-9]+)$ ]]; then
+      if (( waited )); then
+        echo 'Pixel Launcher is still unresponsive after waiting once.'
+        break
+      fi
+      echo 'Pixel Launcher stalled. Choosing Wait once and checking a fresh screen.'
+      adb shell input tap "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}"
+      waited=1
+      continue
+    elif [[ "$screen" == blocked ]]; then
+      echo 'Unexpected Android error dialog. Leaving it visible for inspection.'
+      break
+    elif [[ "$screen" == pairing-screen ]]; then
+      echo 'The Android accessibility tree contains the Swarm pairing screen.'
+      exit 0
+    fi
+  fi
   if tesseract android-launch.png stdout 2>/dev/null | grep -i 'Connect your phone' >/dev/null; then
     echo 'The Android WebView rendered the Swarm pairing screen.'
-    exit 0
-  fi
-  if adb shell uiautomator dump /sdcard/screen.xml &&
-     adb exec-out cat /sdcard/screen.xml | grep -i 'Connect your phone' >/dev/null; then
-    echo 'The Android accessibility tree contains the Swarm pairing screen.'
     exit 0
   fi
 done

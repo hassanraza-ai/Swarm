@@ -1,4 +1,5 @@
 import { accessHold, restoreAccess } from './github-access.js';
+import { wikiChange, wikiSearch, changePage, searchPages } from './knowledge.js';
 import { control } from './control.js';
 import { companyBoard } from './board.js';
 import { managePhones, mountPhones } from './phones.js';
@@ -285,6 +286,15 @@ export function createApp(db: Pool | LocalStore, options: Options) {
       if (view.threads?.length) view.threads = await handoffStatus(db, view.project);
       return view;
     }));
+  });
+  owner.post('/projects/:id/wiki/search', async (req, res) => {
+    const project = id.parse(req.params.id), search = wikiSearch.parse(req.body);
+    res.json(await act(db => searchPages(db, project, search), { project }));
+  });
+  owner.post('/projects/:id/wiki', async (req, res) => {
+    const project = id.parse(req.params.id), change = wikiChange.parse(req.body);
+    const actor = res.locals.githubLogin ? '@' + res.locals.githubLogin : 'Workspace owner';
+    res.json(await act(db => changePage(db, project, actor, change), { project }));
   });
   owner.post('/projects/:id/town-hall', async (req, res) => {
     const projectId = id.parse(req.params.id);

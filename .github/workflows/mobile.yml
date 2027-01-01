@@ -31,6 +31,8 @@ jobs:
           name: swarm-android-debug
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+      - name: Check Android dialog handling
+        run: python3 tests/android-smoke.py
       - name: Verify Android package and signature
         run: bash scripts/android-smoke.sh verify
       - name: Launch on Android 15
