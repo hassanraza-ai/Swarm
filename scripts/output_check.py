@@ -59,3 +59,54 @@ def exercise_outputs(page, url, api, width, view):
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
     assert api(path)["project"]["delivery"] == project["delivery"]
     print(width, "verified agent source, acceptance, content digest, download and dataset revision")
+
+
+def exercise_routine(page, url, api, width, view):
+    from datetime import datetime, timedelta, timezone
+
+    path = "projects/" + view["project"]["id"]
+    endpoint = path + "/routine"
+    assert not api(endpoint)["eligible"]
+    api(path + "/apply", {})
+    page.goto(url + "/" + path)
+    page.get_by_role("button", name="Tools", exact=True).press("Enter")
+    panel = page.get_by_role("region", name="Recurring work")
+    date = datetime.now(timezone.utc) + timedelta(days=2)
+    panel.get_by_label("First proposal (UTC)").fill(date.strftime("%Y-%m-%dT%H:%M"))
+    panel.get_by_role("combobox", name="Repeat").select_option("1")
+    panel.get_by_label("Number of proposals").fill("3")
+    expect(panel).to_contain_text("First proposal in your time zone")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+    panel.get_by_role("button", name="Schedule proposals").press("Enter")
+    expect(panel).to_contain_text("Daily · 3 remaining")
+    saved = api(endpoint)["routine"]
+    assert saved["due"] == date.strftime("%Y-%m-%dT%H:%M:00.000Z")
+    page.reload()
+    page.get_by_role("button", name="Tools", exact=True).press("Enter")
+    expect(panel).to_contain_text("Daily · 3 remaining")
+    panel.get_by_role("button", name="Stop future proposals").press("Enter")
+    expect(panel).to_contain_text("Future proposals are off.")
+    assert api(endpoint)["routine"]["state"] == "stopped"
+    assert api(path)["project"]["generation"] == 1
+    print(width, "scheduled three UTC proposals, reloaded and stopped with no new assignment")
+    if width == 1360:
+        # Use seconds through the API to exercise the real server timer without
+        # waiting for a minute boundary. The browser must switch to run two.
+        import time
+
+        due = datetime.now(timezone.utc) + timedelta(seconds=3)
+        api(endpoint, dict(action="schedule", generation=1, version=api(endpoint)["routine"]["version"],
+                           days=7, remaining=1, due=due.isoformat().replace("+00:00", "Z"), confirm=True))
+        for _ in range(110):
+            fresh = api(path)
+            if fresh["project"]["phase"] == "review":
+                break
+            time.sleep(.5)
+        assert fresh["project"]["generation"] == 2 and fresh["project"]["phase"] == "review"
+        assert fresh["project"]["budget"]["used"] == 0 and not fresh["revisions"][0]["approved"]
+        assert [j["mode"] for j in fresh["jobs"] if j["generation"] == 2] == ["inspect"]
+        assert api(endpoint)["routine"]["state"] == "finished"
+        expect(page.get_by_role("heading", name="Revision 2 is ready for review")).to_be_visible(timeout=12000)
+        page.get_by_role("button", name="View plan", exact=True).press("Enter")
+        expect(page.get_by_role("button", name="Review and start")).to_be_visible(timeout=12000)
+        print(width, "live timer prepared a fresh proposal without starting an implementation")

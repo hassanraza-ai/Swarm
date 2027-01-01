@@ -1,3 +1,4 @@
+import { advanceRoutine, dueProjects } from './routines.js';
 import { ingestReply, scanReplies } from './github-replies.js';
 import { githubIssues, issueSettings } from './github-issues.js';
 import { flushPublication } from './mailbox.js';
@@ -93,7 +94,26 @@ const sweep = setInterval(() => {
   (local ? local.sweep() : transaction(pool, reap)).catch(error => console.error('Lease sweep failed', error));
 }, 10_000);
 sweep.unref();
+let preparing = false;
+const routines = setInterval(async () => {
+  if (preparing || shutdown.signal.aborted) return;
+  preparing = true;
+  const now = Date.now();
+  try {
+    if (local) await local.prepareRoutines(now);
+    else {
+      const due = await transaction(pool, db => dueProjects(db, now));
+      for (const project of due) {
+        if (shutdown.signal.aborted) break;
+        await transaction(pool, db => advanceRoutine(db, project, false, now));
+      }
+    }
+  } catch { console.error('Could not prepare recurring proposals. Check the workspace.'); }
+  finally { preparing = false; }
+}, 30_000);
+routines.unref();
 function stop() {
+  clearInterval(routines);
   if (shutdown.signal.aborted) return;
   clearInterval(sweep);
   clearInterval(scanner);

@@ -330,7 +330,7 @@ export async function answer(db: Database, projectId: string, questionJob: strin
   await enqueue(db, p, j.mode, j.label, j.runner_id, j.adapter, j.input);
   await activity(db, p, 'Owner answered the planning question');
 }
-export async function requestRevision(db: Database, projectId: string, feedback: string, setup?: ProjectSetup) {
+export async function requestRevision(db: Database, projectId: string, feedback: string, setup?: ProjectSetup, scheduled = false) {
   const p = await project(db, projectId);
   requireCondition(['review', 'blocked', 'cancelled', 'owner_input', 'delivered'].includes(p.phase), 'Cancel active work before requesting a revision');
   requireCondition(!p.setup.direct || setup, 'Provide the revised assignment or a managed project brief.', 422);
@@ -347,7 +347,7 @@ export async function requestRevision(db: Database, projectId: string, feedback:
     feedback=$2,question=NULL,question_job=NULL,delivery=NULL,setup=COALESCE($3,setup) WHERE id=$1
   `, [p.id, feedback, setup ?? null]);
   const current = await project(db, p.id);
-  await activity(db, current, 'Owner requested a revised plan: ' + feedback);
+  await activity(db, current, scheduled ? feedback + ' · awaiting a new approval' : 'Owner requested a revised plan: ' + feedback);
   if (setup && (p.setup.objective !== setup.objective || p.setup.constraints !== setup.constraints)) {
     await activity(db, current, 'Project objective: ' + setup.objective + (setup.constraints ? '\nConstraints: ' + setup.constraints : ''));
   }
