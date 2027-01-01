@@ -112,6 +112,10 @@ test('a shared desk shows the other room without replacing its own queue or anim
   equal(desk([other]).state, 'Checking assignment');
   view.jobs[1] = { ...job, status: 'queued' };
   equal(desk([other]).state, 'Booked elsewhere');
+  const { currentCards } = await import('../src/web/company.js');
+  const bookings = (generation: number) => currentCards([{ id: other.projectId, generation }], [{ ...other, generation: 1 }]);
+  equal(desk(bookings(2).cards!).booking, undefined);
+  equal(desk(bookings(1).cards!).state, 'Booked elsewhere');
   equal(desk([other]).contact?.id, remote.id);
   equal(desk([other]).booking?.key, 'revision/csv');
   equal(desk([other]).cards[0].key, own.key);

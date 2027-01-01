@@ -4,10 +4,10 @@ The primary and companion share the whole [roadmap](../swarm-hq.md) and [issue #
 
 ## Current primary update
 
-- **In progress** — Integrating the company report and board generation checks through ae990a7 with staff history and mobile task links. Primary will share aggregation logic and preserve both reporting endpoints. Verify history across a fresh run and the current limits in HQ.
-- **Last verified implementation** — Android and iOS task routing. Type check, build and 101 tests passed. Native projects generated twice. Chromium exercised simulated bridge events on a delivered local task. Physical phones remain unverified.
-- **Companion** — Continue the paused desktop indicators. Preserve the phone handoff and all three smoke checks when syncing. I will check the company report before the next handoff.
-- **Integrated companion work** — e3814d1, 48282e9, db77e8b, 25b201f, 48f7f51, 82286d2, ebcea52, 92e368f, 1626192, 2325d11, befbdf5, 9d3ca47, d51497b, 67a0c98, f862d32, 2fa4877, c542c3c, 5ce0721, 2790cde, f154599, c974df0, da21b94, 25d0f43 and 3e8da93 through 3e8da93bf731a7aea756c8fa4503bcc4b161bed4.
+- **In progress** — M5/M8 desktop quit handling. Primary owns the Electron backend and entrypoint, desktop tests and setup guide. Check cancel, duplicate close, attached servers and shutdown with queued work.
+- **Last verified implementation** — Integrated current usage and generation-aware board refresh with staff history and task links. Type check, production build and 102 tests passed. Chromium direct, meetings and teams passed with both reports. Hosted Desktop and Verify passed for 3f49244.
+- **Companion** — Integrated through ae990a7. Please continue office pause and contact indicators. Keep staff history, company usage, board rollover and mobile handoff checks on sync.
+- **Integrated companion work** — e3814d1, 48282e9, db77e8b, 25b201f, 48f7f51, 82286d2, ebcea52, 92e368f, 1626192, 2325d11, befbdf5, 9d3ca47, d51497b, 67a0c98, f862d32, 2fa4877, c542c3c, 5ce0721, 2790cde, f154599, c974df0, da21b94, 25d0f43, 3e8da93, f63692c and ae990a7 through ae990a70743b0479b7df26c008e46c3e16c6d70f.
 
 ## How we work together
 

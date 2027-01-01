@@ -63,3 +63,26 @@ test('the floor shows active desks only for the run exempted from a company paus
   projects[0].generation++;
   deepStrictEqual(visible().map(room => room.staffed.length), [0, 0]);
 });
+
+test('independent room and board polls never attribute another run to this floor, booking or search result', async () => {
+  const { currentCards } = await import('../src/web/company.js');
+  const { searchRooms } = await import('../src/web/search.js');
+  const projects = [{ ...project, generation: 2 }, { ...project, id: 'web', generation: 1 }];
+  const unchanged = { ...card, projectId: 'web', generation: 1, employeeId: 'other', title: 'Publish help' };
+  for (const generation of [1, 3]) {
+    const board = [{ ...card, generation }, unchanged, { ...card, projectId: 'gone' }];
+    const { cards, syncing } = currentCards(projects, board);
+    deepStrictEqual(cards, [unchanged]);
+    deepStrictEqual([...syncing], ['docs']);
+    const rooms = floorRooms(['docs', 'web'], projects, cards, [computer], false, now);
+    deepStrictEqual(rooms.map(r => r.staffed.length), [0, 1]);
+    equal(searchRooms(projects, cards!, 'export').total, 0);
+    equal(searchRooms(projects, cards!, 'publish').total, 1);
+    const aligned = currentCards(projects, [{ ...card, generation: 2 }, unchanged]);
+    equal(aligned.syncing.size, 0);
+    equal(searchRooms(projects, aligned.cards!, 'export').total, 1);
+    equal(board.length, 3);
+  }
+  equal(currentCards(projects).cards, undefined);
+  deepStrictEqual(currentCards(projects, [card]).cards, [card]);
+});

@@ -15,7 +15,7 @@ import * as workflow from '../src/server/workflow.js';
 import { manifest } from '../src/runner/config.js';
 import { agentModes, type Registration, type RunnerJob, type TransferSource } from '../src/shared/protocol.js';
 import { runUsage } from '../src/server/usage.js';
-import type { ProjectView, RunUsage } from '../src/shared/views.js';
+import type { CompanyUsage, ProjectView, RunUsage } from '../src/shared/views.js';
 
 const reference = { name: 'demo', builtin: 'reference' } as const;
 const local = { name: 'coder', builtin: 'opencode', model: 'test', port: 8080, maxRequests: 3 } as const;
@@ -211,9 +211,22 @@ test('one reviewer spans five rooms, loses a lease and switches providers withou
     const report: RunUsage = await send(usage, undefined);
     assert.deepEqual(await send('phone/' + usage, undefined, 200,
       { ...phone, Authorization: 'Bearer ' + credential }), report);
+    const mobile = { ...phone, Authorization: 'Bearer ' + credential };
+    await send('company/usage', undefined, 401, auth(target));
+    const finance: CompanyUsage = await send('company/usage', undefined);
+    assert.deepEqual(await send('phone/company/usage', undefined, 200, mobile), finance);
+    await send('phone/company/usage', {}, 403, mobile);
+    assert.equal(finance.used, 42);
+    assert.equal(finance.repeats, 1);
+    assert.deepEqual(finance.rooms.map(room => room.used), [10, 8, 8, 8, 8]);
+    assert.deepEqual(finance.providers.map(row => [row.provider, row.used, row.repeats]),
+      [['reference', 41, 0], ['opencode', 1, 1]]);
+    assert.equal(finance.employees.find(group => group.employeeId === person.id)?.used, 2);
+    assert.doesNotMatch(JSON.stringify(finance), /Room boundary|Review CSV|Columns verified|manifest|lease|input|fixture|adapter/);
     const [paired] = await send('phones', undefined);
     await send('phones/' + paired.id + '/revoke', {});
     await send('phone/' + usage, undefined, 401, { ...phone, Authorization: 'Bearer ' + credential });
+    await send('phone/company/usage', undefined, 401, mobile);
     assert.equal(report.total, 10);
     assert.equal(report.pages, 2);
     assert.equal(report.attempts.length, 8);
@@ -226,6 +239,10 @@ test('one reviewer spans five rooms, loses a lease and switches providers withou
     assert.equal(report.groups.find(group => group.runnerId === target)?.provider, 'opencode');
     const observed = { tokens: { value: 125, reports: 1 }, requests: { value: 2, reports: 1 } };
     assert.deepEqual(report.groups.find(group => group.runnerId === target)?.metrics, observed);
+    assert.deepEqual(finance.metrics, observed);
+    assert.deepEqual(finance.providers[1].metrics, observed);
+    assert.deepEqual(finance.rooms[0].metrics, observed);
+    assert.deepEqual(finance.employees.find(row => row.employeeId === person.id)?.metrics, observed);
     assert.deepEqual(reviews[0].metrics, observed);
     assert.equal(reviews[1].metrics, undefined);
     assert.equal(report.groups.reduce((sum, group) => sum + group.repeats, 0), 1);

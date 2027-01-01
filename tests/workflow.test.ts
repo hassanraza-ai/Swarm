@@ -560,6 +560,7 @@ test('two runners plan, recover a lease, verify Git work, and retry pull request
     assert.equal(moved?.runnerId, (await view()).jobs.find(row => row.id === first.job.id)?.runnerId);
     assert.equal(moved?.employeeId, hire.id);
     assert.equal(moved?.attempt, 2);
+    assert.equal(moved?.generation, review.project.generation);
     assert.equal((await request(jobPath(first, 'complete'), { lease: first.lease, ok: true, result: {} }, alpha.token)).status, 409);
     const afterRetry = await complete(beta, reassigned);
     assert.ok(afterRetry.ok, afterRetry.ok ? undefined : afterRetry.error);

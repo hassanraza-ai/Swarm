@@ -15,7 +15,7 @@ export function Headquarters({ projects, order, runners, phases, selected, choos
 }) {
   const display = useOfficeMode();
   const labels = useRef<(HTMLButtonElement | null)[]>([]);
-  const { cards, error } = useCompanyCards();
+  const { cards, error, syncing } = useCompanyCards(projects);
   const unavailable = stale || !!error;
   const rooms = floorRooms(order, projects, unavailable ? undefined : cards, runners, paused, Date.now(), keep);
   if (!rooms.length) return null;
@@ -68,6 +68,7 @@ export function Headquarters({ projects, order, runners, phases, selected, choos
         </header>
         {unavailable ? <p role="status">Room activity unavailable. Retrying…</p>
           : !cards ? <p role="status">Checking assignments…</p>
+          : syncing.has(project.id) ? <p role="status">Updating tasks for this run…</p>
           : !tasks.length ? <p>No tasks in this run yet.</p> : <>
             <div className="room-totals">
               <progress max={tasks.length} value={done} aria-label="Completed tasks"/>

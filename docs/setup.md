@@ -316,6 +316,14 @@ New plans created from the app start with editable limits of 40 agent attempts a
 
 **Provider charges.** One agent attempt can issue many model requests. These limits do not cap tokens or money. Total cost is unknown. Claude Code can report an estimate for a successful attempt in the activity log. Set spending limits with your provider before using metered accounts. Use the reference adapter for an offline demonstration.
 
+## Compare company usage
+
+Open **Headquarters → Company usage** in the app, browser or on a paired phone. The report reads the latest run in each room, including delivered and cancelled work. Starting a new revision replaces that room’s contribution. Rooms without an attempt ledger are listed separately from tracked rooms that have used zero attempts.
+
+Choose **Rooms** and select a name to inspect the budget in its Overview. Use **Providers** to see where attempts ran, including the original provider and the destination of a transfer. **Employees** groups jobs by assigned employee ID and shows the current directory name. Planning and other roles without an employee have their own row. Each view groups the same attempts. Adding the three views together would count each attempt three times.
+
+A repeat is another attempt on the same job. For example, a lost lease and a successful retry consume two attempts for one job. Measurement coverage tells you how many attempts reported a value. If one of ten reported USD 0, the remaining nine costs are unknown. This report cannot establish actual charges or historical spending across revisions.
+
 ## Pause all rooms
 
 From any room, open **Switch room** and select **Company commands** or type `>`. Enter `> pause all rooms`, `> resume` or `pause all except Website`. Use a project name or part of its ID to narrow the list. If names repeat, check the run number and project ID, then use the arrow keys and Enter to choose one. Each command opens a preview. Escape returns to your room without changing dispatch.

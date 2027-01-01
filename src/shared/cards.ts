@@ -56,4 +56,5 @@ export function roomCards(view: ProjectView, employees: Employee[] = []) {
 export function summarizeCard({ task, job, ...summary }: ReturnType<typeof taskCards>[number]) {
   return { ...summary, roleId: task.role, title: task.title, attempt: job?.attempt ?? 0 };
 }
-export type CardSummary = ReturnType<typeof summarizeCard>;
+// Legacy coordinators and summaries built directly from a room lack this field.
+export type CardSummary = ReturnType<typeof summarizeCard> & { generation?: number };

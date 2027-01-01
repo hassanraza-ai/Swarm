@@ -11,6 +11,7 @@ import type { CardSummary } from '../shared/cards.js';
 import { GitHubHold, type Hold } from './github-hold.js';
 import { Handoffs } from './handoffs.js';
 import { AdapterDetails, ProviderNotice } from './adapter-details.js';
+import { CompanyReport } from './finance.js';
 import { DispatchControl } from './control.js';
 import { BudgetFields, RunBudget } from './budget.js';
 import { CompanyBoard, useCompanyCards } from './company.js';
@@ -252,9 +253,8 @@ function ProjectPage({ view, runners, workspace, refresh, room, updateRoom, empl
   const revision = revisions.find(item => item.generation === project.generation);
   const { section } = room;
   const track = section === 'Office' && projects.length > 1 && !!(view.assignments?.length || view.reviewer);
-  const { cards, error: boardError } = useCompanyCards(track);
-  const visibleRooms = new Set(projects.map(project => project.id));
-  const bookings = track && !boardError ? cards?.filter(card => visibleRooms.has(card.projectId)) : undefined;
+  const { cards, error: boardError, syncing } = useCompanyCards(projects, track);
+  const bookings = track && !boardError ? cards : undefined;
   const [consent, setConsent] = useState<{ revision: string; repository: string; repositoryId: number }>();
   const confirmedMailbox = consent && consent.revision === revision?.id &&
     consent.repository === workspace.mailbox?.repository && consent.repositoryId === workspace.mailbox.repositoryId
@@ -344,7 +344,8 @@ function ProjectPage({ view, runners, workspace, refresh, room, updateRoom, empl
     {!!view.threads?.length && <Handoffs threads={view.threads} busy={busy || !!workspace.githubHold}
       recover={(id, recoveryId, confirmedAbsent) => void action('threads/' + id + '/recover', { recoveryId, confirmedAbsent })}/>}
     {section === 'Office' && <Office desks={desksFor(view, runners, Date.now(), employees, bookings, stale)}
-      projects={projects} open={open} notice={track && boardError ? 'Cross-room status unavailable. Retrying…' : ''}
+      projects={projects} open={open} notice={track && boardError ? 'Cross-room status unavailable. Retrying…'
+        : syncing.size ? 'Updating bookings for changed runs…' : ''}
       selected={room.desk}
       zoomed={!!room.zoomed} angle={room.angle ?? 1} camera={updateRoom}
       select={(desk, zoomed = !!room.zoomed) => updateRoom({ desk, zoomed })} tasks={() => setSection('Tasks')} discuss={() => setSection('Town Hall')}/>}
@@ -619,6 +620,10 @@ function App() {
           : <p className="muted">Loading project…</p> : <>
             <header className="page-title"><div><h1>Headquarters</h1><p>Manage teams and decisions across project rooms.</p></div>
               <div className="inline wrap">{workspace.local && <Button secondary onClick={() => navigate('/projects/open')}>Open .swarm project</Button>}
+                {!!projects.length && <CompanyReport employees={employees} open={id => {
+                  updateRoom(id, { section: 'Overview' });
+                  navigate('/projects/' + id);
+                }}/>}
                 {!!projects.length && <Button onClick={() => document.getElementById('attention')?.focus()}>
                   View decisions ({attention(projects).length})
                 </Button>}</div></header>

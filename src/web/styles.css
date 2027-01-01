@@ -587,3 +587,9 @@ article.graph-node::after { left: calc(100% + 20px); }
 .staff-usage { min-width: 0; overflow-wrap: anywhere; }
 .staff-usage select { width: 100%; }
 .staff-totals { display: grid; gap: 4px; margin-top: 6px; }
+
+.finance .attempt-groups li { grid-template-columns: minmax(0,1fr) auto; align-content: start; align-items: center; }
+.finance .attempt-groups button { text-align: left; white-space: normal; overflow-wrap: anywhere; min-height: 44px; }
+.finance progress { grid-column: 1 / -1; width: 100%; }
+.finance-metrics { margin: 12px 0; }
+.finance-metrics small { margin-block: 6px; font-size: 1rem; }

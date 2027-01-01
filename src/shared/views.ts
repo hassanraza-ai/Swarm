@@ -97,3 +97,15 @@ export interface RunUsage {
     startedAt: string; deadline: string; metrics?: ReportedUsage;
   })[];
 }
+
+export interface UsageTotals {
+  used: number;
+  repeats: number;
+  metrics?: ReportedUsage;
+}
+
+export interface CompanyUsage extends UsageTotals {
+  rooms: (UsageTotals & { id: string; name: string; generation: number; limit: number | null })[];
+  providers: (UsageTotals & { provider: AdapterManifest['provider'] | null })[];
+  employees: (UsageTotals & { employeeId: string | null })[];
+}
