@@ -5,17 +5,21 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import pg from 'pg';
+import { manifest } from '../src/runner/config.js';
+import { changePage } from '../src/server/knowledge.js';
+import { changeSharing, readSharing } from '../src/server/wiki-grants.js';
 import { migrate, transaction, type Database } from '../src/server/db.js';
 import { hire } from '../src/server/employees.js';
 import { LocalStore, localRunnerId } from '../src/server/local-store.js';
 import * as workflow from '../src/server/workflow.js';
-import { directStaffing } from '../src/shared/comparison.js';
+import { comparisonHold, directStaffing } from '../src/shared/comparison.js';
 import { projectSetup, type ProjectSetup, type Registration } from '../src/shared/protocol.js';
 
+const processManifest = manifest({ name: 'offline', command: process.execPath, args: [], modes: ['implement', 'review'] });
 const registration: Registration = {
   name: 'Computer', slots: 2, publisher: true, timed: true,
-  adapters: [{ name: 'first', modes: ['implement'] }, { name: 'second', modes: ['implement'] },
-    { name: 'judge', modes: ['review'] }],
+  adapters: [{ name: 'first', modes: ['implement'], manifest: processManifest }, { name: 'second', modes: ['implement'], manifest: processManifest },
+    { name: 'judge', modes: ['review'], manifest: processManifest }],
 };
 const agent = (adapter: string) => ({ runnerId: localRunnerId, adapter });
 const base = 'e'.repeat(40);
@@ -33,7 +37,7 @@ async function scenario(run: Run, token: string, create: (setup: ProjectSetup) =
     runnerIds: [localRunnerId], publisherId: localRunnerId, direct, limits: { attempts: 4, minutes: 2 } });
   const id = await create(setup);
   const runner = (db: Database) => workflow.identifyRunner(db, token);
-  const claim = () => run(async db => workflow.claim(db, await runner(db)));
+  const claim = () => run(async db => workflow.claim(db, await runner(db), undefined, undefined, !!restart));
   const next = async (mode: string) => {
     const item = await claim();
     assert.ok(item);
@@ -46,6 +50,14 @@ async function scenario(run: Run, token: string, create: (setup: ProjectSetup) =
   const view = () => run(db => workflow.details(db, id));
   await finish(await next('inspect'), { sha: base });
   const revision = (await view()).revisions[0];
+  if (!restart) {
+    // A blocked room makes the shared board query all blockers. This proposal
+    // must stay in review without inheriting another room's comparison hold.
+    await run(async db => {
+      await db.query("INSERT INTO projects(id,setup,phase) VALUES($1,$2,'blocked')", [randomUUID(), setup]);
+      assert.equal((await workflow.projects(db)).find(room => room.id === id)?.blocker, undefined);
+    });
+  }
   assert.deepEqual(revision.plan.tasks.map(t => t.acceptance), [direct.acceptance, direct.acceptance]);
   const people = directStaffing(direct);
   await assert.rejects(run(db => workflow.approve(db, id, revision.id, people)), /independent evaluator/);
@@ -55,12 +67,23 @@ async function scenario(run: Run, token: string, create: (setup: ProjectSetup) =
   assert.equal(await claim(), null);
   await run(db => workflow.postOwnerMessage(db, id, { text: 'Unrelated room note', replyTo: null }));
   await run(db => workflow.approve(db, id, revision.id, people, undefined, evaluator));
+  const privateNote = 'Private to candidate A ' + randomUUID();
+  await run(async db => {
+    const page = await changePage(db, id, 'Owner', { action: 'create', generation: 1, title: 'Reference',
+      source: 'Guide', body: privateNote, expiresAt: new Date(Date.now() + 86400000).toISOString() });
+    await changePage(db, id, 'Owner', { action: 'verify', generation: 1, id: page.id, revision: 1 });
+    const recipient = (await readSharing(db, id, !!restart)).recipients.find(person => person.employeeId === a.id);
+    assert.ok(recipient);
+    await changeSharing(db, id, !!restart, { action: 'share', job: recipient.job, scope: recipient.scope,
+      page: page.id, revision: 2, confirm: true });
+  });
   const workers = await Promise.all([next('implement'), next('implement')]);
   assert.equal(new Set(workers.map(w => w.job.input.employee?.id)).size, 2);
   assert.equal(await claim(), null);
   for (const item of workers.reverse()) {
     const job = item.job;
     assert.equal(job.project.base, base);
+    assert.equal(job.input.knowledge?.body, job.input.employee?.id === a.id ? privateNote : undefined);
     assert.equal(job.liveDiscussion, undefined);
     assert.equal(job.input.discussion, undefined);
     assert.deepEqual(job.input.commits, []);
@@ -77,6 +100,7 @@ async function scenario(run: Run, token: string, create: (setup: ProjectSetup) =
     const item = await next('review');
     const { input } = item.job;
     assert.equal(input.employee?.id, qa.id);
+    assert.equal(input.knowledge, undefined);
     assert.equal(input.discussion, undefined);
     assert.equal(input.submission?.task, input.task?.id);
     assert.equal(await claim(), null);
@@ -93,6 +117,7 @@ async function scenario(run: Run, token: string, create: (setup: ProjectSetup) =
     }
   }
   const final = await view();
+  assert.ok(!JSON.stringify(final).includes(privateNote));
   assert.equal(final.project.budget?.used, 4);
   assert.equal(final.jobs.filter(job => job.mode === 'implement').length, 2);
   if (outcome === 'a' || outcome === 'b') {
@@ -105,6 +130,8 @@ async function scenario(run: Run, token: string, create: (setup: ProjectSetup) =
   } else {
     assert.equal(final.project.phase, 'blocked');
     assert.match(final.events[0].message, /Comparison needs a decision/);
+    const rooms = await run(db => workflow.projects(db));
+    assert.equal(rooms.find(room => room.id === id)?.blocker?.label, comparisonHold);
     assert.equal(final.jobs.some(j => j.mode === 'deliver'), false);
     assert.equal(await claim(), null);
     await run(db => workflow.requestRevision(db, id, 'Resolve the comparison', setup));

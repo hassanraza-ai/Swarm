@@ -1,3 +1,4 @@
+import { Sharing } from './wiki-sharing.js';
 import { useEffect, useState } from 'react';
 import type { WikiDraft, WikiPage, WikiResults } from '../shared/knowledge.js';
 import type { ProjectView } from '../shared/views.js';
@@ -110,7 +111,7 @@ export function Knowledge({ project }: Pick<ProjectView, 'project'>) {
       <div className="section-head"><h2>Project wiki</h2>
         {!edit && <button className="button" disabled={!ready || busy} onClick={() => { setMessage(''); setEditingRun(project.generation); setEdit('new'); }}>New page</button>}
       </div>
-      <p>Verified pages for run {project.generation}. Pages stay in this project and are excluded from agent prompts.</p>
+      <p>Verified pages for run {project.generation}. Agents receive a page only when you share it with an assignment.</p>
       {!edit && <form className="form" onSubmit={event => {
         event.preventDefault();
         setMessage('');
@@ -134,6 +135,8 @@ export function Knowledge({ project }: Pick<ProjectView, 'project'>) {
       cancel={() => { setEdit(undefined); setMessage(''); }} busy={busy} blocked={!ready || editingRun !== project.generation}
       save={draft => void (edit === 'new' ? mutate('create', undefined, draft) : mutate('edit', edit, draft))}/>
     : ready && <>
+      <Sharing key={endpoint + '/' + project.generation} endpoint={endpoint + '/sharing'} generation={project.generation}
+        pages={pages.filter(p => p.status === 'verified' && Date.parse(p.expiresAt) > now)}/>
       {!pages.length && <p className="muted">No matching pages. Include proposals and old pages to review them.</p>}
       {pages.map(page => {
         const status = Date.parse(page.expiresAt) <= now ? 'expired' : page.status;

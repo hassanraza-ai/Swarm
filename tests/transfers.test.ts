@@ -206,6 +206,22 @@ test('one reviewer spans five rooms, loses a lease and switches providers withou
     await pool.query('UPDATE runners SET registration=$1,revoked=true WHERE id=$2', [other, target]);
     await send(path, choice, 409);
     await pool.query('UPDATE runners SET revoked=false WHERE id=$1', [target]);
+    const wiki = route + '/wiki', sharing = wiki + '/sharing';
+    await send(sharing, undefined, 401, auth(target));
+    await send('phone/' + sharing, undefined, 403, { ...phone, Authorization: 'Bearer ' + credential });
+    const { id: page } = await send(wiki, { action: 'create', generation: 1, title: 'Reviewer notes',
+      body: 'Confidential review marker', source: 'Checklist', expiresAt: new Date(Date.now() + 3600000).toISOString() });
+    await send(wiki, { action: 'verify', id: page, revision: 1, generation: 1 });
+    const [recipient] = (await send(sharing, undefined)).recipients;
+    assert.equal(recipient.submission, first.sha);
+    assert.equal(recipient.attempt, 2);
+    const access = { job: recipient.job, scope: recipient.scope, action: 'share', page, revision: 2, confirm: true };
+    await send(sharing, access, 401, auth(first.id));
+    await send('phone/' + sharing, access, 403, { ...phone, Authorization: 'Bearer ' + credential });
+    await send('projects/' + rooms[(index + 1) % 5].project + '/wiki/sharing', access, 409);
+    const [shared] = (await send(sharing, access)).recipients;
+    assert.equal(shared.pending.active, true);
+    await send(sharing, access, 409);
     // Nine slots already spent. A transfer must not refund the lost one.
     const race = await Promise.all([1, 2].map(() => fetch(endpoint + path, { method: 'POST', body: JSON.stringify(choice),
       headers: { Origin: origin, Cookie: cookie, 'Content-Type': 'application/json' } })));
@@ -216,6 +232,11 @@ test('one reviewer spans five rooms, loses a lease and switches providers withou
     const moved = { ...source, from: { runnerId: target, adapter: local.name } };
     await send(path, { ...moved, confirmed: true, version: 1, to: { ...first.lead, manifest: manifest(reference) } });
     await send(path, choice, 409);
+    // A round trip to the approved runner cannot restore the original grant.
+    const [returned] = (await send(sharing, undefined)).recipients;
+    assert.equal(returned.runnerId, first.id);
+    assert.equal(returned.pending.active, false);
+    await send(sharing, { ...access, scope: shared.scope }, 409);
     await send(path, { ...choice, version: 2 });
     const current: ProjectView = await send(route, undefined);
     assert.equal(current.project.budget?.held, 1);
@@ -227,6 +248,7 @@ test('one reviewer spans five rooms, loses a lease and switches providers withou
     await send(route + '/budget', { generation: 1, previous: 9, attempts: 10 });
     const retry = await claim(target);
     assert.ok(retry && retry.job.mode === 'review');
+    assert.equal(retry.job.input.knowledge, undefined);
     assert.equal(retry.job.id, lost.job.id);
     assert.equal(retry.job.attempt, 2);
     assert.equal(retry.job.input.employee?.id, person.id);

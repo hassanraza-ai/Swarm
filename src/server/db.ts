@@ -1,3 +1,4 @@
+import { wikiGrantSchema } from './wiki-grants.js';
 import { routineSchema } from './routines.js';
 import { deliverableSchema } from './deliverables.js';
 import { runnerControlSchema } from './runner-control.js';
@@ -93,6 +94,7 @@ export async function migrate(db: pg.Pool) {
     await client.query(knowledgeSchema);
     await client.query(deliverableSchema);
     await client.query(routineSchema);
+    await client.query(wikiGrantSchema);
     await client.query(transferSchema);
     await client.query(directorySchema + templateSchema + departmentSchema);
     await client.query(loginSchema);

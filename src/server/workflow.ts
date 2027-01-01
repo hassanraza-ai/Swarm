@@ -1,3 +1,4 @@
+import { takeWikiGrant } from './wiki-grants.js';
 import { runnerPaused, runnerState, type RunnerControl } from './runner-control.js';
 import type { DepartmentApproval } from '../shared/departments.js';
 import { assignDepartment, departmentReceipts } from './departments.js';
@@ -68,7 +69,7 @@ export async function projects(db: Reader): Promise<ProjectSummary[]> {
   return rows.map(p => {
     const summary = projectSummary(p);
     const failed = failures.rows.filter(row => row.project_id === p.id);
-    if (!failed.length) return p.setup.direct?.compare
+    if (!failed.length) return p.phase === 'blocked' && p.setup.direct?.compare
       ? { ...summary, blocker: { label: comparisonHold, count: 1, affected: 0 } } : summary;
     const revision = active.rows.find(row => row.project_id === p.id);
     const taskIds = failed.flatMap(row => row.task_id ? [row.task_id] : []);
@@ -677,7 +678,7 @@ export async function retry(db: Database, projectId: string, jobId: string, atte
 }
 
 const leaseSeconds = 60;
-export async function claim(db: Database, runner: Runner, limit = runner.registration.slots, busy?: Set<string>): Promise<{ job: RunnerJob; lease: string; leaseSeconds: number } | null> {
+export async function claim(db: Database, runner: Runner, limit = runner.registration.slots, busy?: Set<string>, local = false): Promise<{ job: RunnerJob; lease: string; leaseSeconds: number } | null> {
   await db.query('UPDATE runners SET last_seen=now() WHERE id=$1', [runner.id]);
   await reap(db);
   if (await runnerPaused(db, runner.id)) return null;
@@ -720,6 +721,8 @@ export async function claim(db: Database, runner: Runner, limit = runner.registr
   const isolated = !!p.setup.direct?.compare;
   const plan = j.input.plan;
   const input = isolated && plan && j.task_id ? { ...j.input, plan: candidatePlan(plan, j.task_id) } : j.input;
+  const knowledge = j.adapter && j.input.employee && (j.mode === 'implement' || j.mode === 'review')
+    ? await takeWikiGrant(db, p.id, j.id, local) : undefined;
   const lease = token();
   const start = Date.now();
   const deadline = await reserve(db, p, j, start);
@@ -733,8 +736,9 @@ export async function claim(db: Database, runner: Runner, limit = runner.registr
     ...(expectedManifest ? { expectedManifest } : {}),
     ...(!isolated && j.adapter && expectedManifest?.discussion !== 'snapshot' ? { liveDiscussion: true as const } : {}),
     project: { id: p.id, generation: p.generation, base: p.base, name, repository, branch, objective, constraints },
-    input: jobInput.parse({ ...input, decisions: isolated ? [] : p.decisions,
-      ...(!isolated && j.adapter ? { discussion: await posts(db, p.id, 24) } : {}) }),
+    input: { ...jobInput.parse({ ...input, decisions: isolated ? [] : p.decisions,
+      discussion: !isolated && j.adapter ? await posts(db, p.id, 24) : undefined }),
+      ...(knowledge ? { knowledge } : {}) },
   } };
 }
 export async function leasedJob(db: Database, runner: Runner, jobId: string, lease: string) {

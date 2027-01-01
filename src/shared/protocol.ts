@@ -185,9 +185,15 @@ export const jobInput = z.object({
   commits: z.array(commitSchema).default([]),
 });
 export type JobInput = z.input<typeof jobInput>;
+// Only the coordinator can attach a page at lease time. Stored job inputs
+// deliberately omit this field, including when reading portable projects.
+export const taskReference = z.strictObject({
+  id, revision: z.number().int().positive(), title: z.string().max(140), source: z.string().max(500),
+  body: z.string().max(8000), owner: name, verifiedBy: name, verifiedAt: z.iso.datetime(), expiresAt: z.iso.datetime(),
+});
 export const runnerJob = z.object({
   version: z.literal(protocolVersion), id, attempt: z.number().int().positive(),
-  mode: z.enum(modes), label: name, project: contextSchema, input: jobInput,
+  mode: z.enum(modes), label: name, project: contextSchema, input: jobInput.extend({ knowledge: taskReference.optional() }),
   adapter: key.nullable(), expectedManifest: adapterManifest.optional(), liveDiscussion: z.literal(true).optional(),
 });
 export type RunnerJob = z.infer<typeof runnerJob>;

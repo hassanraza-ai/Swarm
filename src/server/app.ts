@@ -1,3 +1,4 @@
+import { readSharing, changeSharing, sharingChange } from './wiki-grants.js';
 import { changeRoutine, readRoutine, routineChange } from './routines.js';
 import { changeDeliverable, deliverableChange, deliverableQuery, readDeliverables } from './deliverables.js';
 import { changeRunner, previewRunner } from './runner-control.js';
@@ -391,6 +392,14 @@ export function createApp(db: Pool | LocalStore, options: Options) {
     const project = id.parse(req.params.id), change = deliverableChange.parse(req.body);
     const actor = res.locals.githubLogin ? '@' + res.locals.githubLogin : 'Workspace owner';
     res.json(await act(db => changeDeliverable(db, project, actor, change), { project }));
+  });
+  owner.get('/projects/:id/wiki/sharing', async (req, res) => {
+    const project = id.parse(req.params.id);
+    res.json(await act(db => readSharing(db, project, !!local), { project, readOnly: 'with-catalog' }));
+  });
+  owner.post('/projects/:id/wiki/sharing', async (req, res) => {
+    const project = id.parse(req.params.id), change = sharingChange.parse(req.body);
+    res.json(await act(db => changeSharing(db, project, !!local, change), { project }));
   });
   owner.post('/projects/:id/wiki/search', async (req, res) => {
     const project = id.parse(req.params.id), search = wikiSearch.parse(req.body);

@@ -376,7 +376,7 @@ Choose **Resume company** to review the queue. Check the snapshot before confirm
 
 ## Keep a project wiki
 
-Open a project in the desktop app or your signed-in browser and choose **Wiki**. The wiki starts with verified pages for the current run. Access follows the workspace’s existing single-owner model. A paired native phone or runner token cannot read or change wiki pages.
+Open a project in the desktop app or your signed-in browser and choose **Wiki**. The wiki starts with verified pages for the current run. Access follows the workspace’s existing single-owner model. A paired native phone or runner token cannot search or change the wiki. Only an owner can share a specific revision with an assignment.
 
 1. Choose **New page**. Write a short title, source reference and plain text, or start from an owner decision. Check the copied text before saving. The source is a label that you supply. The app never fetches it or treats it as permission to act.
 2. Set an expiry in your local time. New proposals start with a 30-day suggestion. **Save proposal** records the page in this project. A proposal has no effect on a plan or assignment.
@@ -387,6 +387,16 @@ Open a project in the desktop app or your signed-in browser and choose **Wiki**.
 
 Local pages and their index travel inside the package’s `project.sqlite`. Share the entire package only with people who may read all its pages, including drafts and expired entries. On the coordinator, the index and pages live in PostgreSQL. Neither storage mode automatically adds wiki content to job prompts, Town Hall, GitHub issues or generated handoff files. The index contains readable words. Keep credentials and private scratch material out of this wiki.
 
+## Share a page with one assignment
+
+1. In the owner browser or desktop app, choose **Wiki**. Search for a verified current page. Review the full text, source, author and expiry. Never include secrets or personal notes.
+2. Under **Share with one assignment**, select the page and a queued or retryable implementation or review. Only named employees with an approved provider and current permission qualify. If work starts too quickly, pause the computer before approving the plan. Resume it when ready.
+3. Check the task, employee, computer, adapter, provider and next attempt. For a review, check the submitted commit too. Choose **Share for one attempt** and confirm. This authorizes one page for the selected attempt. It does not start work, retry a failure or increase a budget.
+4. To withdraw permission before the claim, choose **Revoke sharing**. Editing, deleting or expiring the page, revising the plan, changing employee permissions or transferring the job invalidates consent. Reopening the local workspace also clears pending permissions. A later attempt needs a new choice.
+
+The coordinator attaches the verified text, source and review metadata as `input.knowledge` only when the selected runner claims the assignment. A committed claim consumes the permission even if the connection drops. The runner has no wiki search capability. Agent prompts label the page as untrusted reference material. Providers and trusted custom processes can retain or repeat what they receive. Revocation cannot erase an already issued copy. Review agent output before publication.
+
+Run `CHROMIUM=/path/to/chromium python3 scripts/direct-smoke.py --wiki` after building with Python Playwright available. The offline test passes a synthetic page across an actual local process boundary and checks that the independent review and generated handoff files exclude its body.
 
 ## Accept a project deliverable
 
