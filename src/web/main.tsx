@@ -1,3 +1,4 @@
+import { DirectFields, directInput } from './direct.js';
 import { ProjectTabs, useRoomTabs } from './tabs.js';
 import { Knowledge } from './knowledge.js';
 import { usePoll } from './poll.js';
@@ -94,10 +95,11 @@ function Login({ onLogin }: { onLogin: () => void }) {
   </section></main>;
 }
 
-function SetupFields({ runners, workspace, setup, onSubmit, busy }: {
-  runners: RunnerView[]; workspace: WorkspaceSettings; setup?: ProjectSetup;
+function SetupFields({ employees, runners, workspace, setup, onSubmit, busy }: {
+  employees: Employee[]; runners: RunnerView[]; workspace: WorkspaceSettings; setup?: ProjectSetup;
   onSubmit: (setup: ProjectSetup & { sourcePath?: string }, feedback?: string) => void; busy: boolean;
 }) {
+  const [direct, setDirect] = useState(!!setup?.direct);
   const [source, setSource] = useState(setup ? (setup.repository === 'local' ? 'new' : 'github') : workspace.local ? 'new' : 'github');
   const local = source !== 'github';
   const active = runners.filter(runner => !runner.revoked && (!local || runner.id === workspace.localRunnerId));
@@ -106,7 +108,7 @@ function SetupFields({ runners, workspace, setup, onSubmit, busy }: {
   const [publisher, setPublisher] = useState(setup?.publisherId ?? '');
   const eligible = active.filter(runner => local || selected.includes(runner.id));
   const leads = eligible.flatMap(runner => runner.adapters
-    .filter(adapter => ['delegate', 'draft', 'revise'].every(mode => (adapter.modes as string[]).includes(mode)))
+    .filter(adapter => direct ? adapter.modes.includes('implement') : ['delegate', 'draft', 'revise'].every(mode => (adapter.modes as string[]).includes(mode)))
     .map(adapter => ({ key: runner.id + ':' + adapter.name, label: runner.name + ' · ' + adapter.name })));
   const publishers = eligible.filter(runner => runner.publisher);
   const leadValue = leads.find(item => item.key === lead)?.key ?? leads[0]?.key ?? '';
@@ -120,12 +122,17 @@ function SetupFields({ runners, workspace, setup, onSubmit, busy }: {
       sourcePath: source === 'local' ? String(data.get('sourcePath')).trim() : undefined,
       branch: String(data.get('branch')).trim(), objective: String(data.get('objective')),
       constraints: String(data.get('constraints')), runnerIds: eligible.map(runner => runner.id),
-      lead: { runnerId, adapter }, publisherId: publisherValue,
+      lead: { runnerId, adapter }, publisherId: publisherValue, direct: direct ? directInput(data) : undefined,
       limits: { attempts: Number(data.get('attempts')), minutes: Number(data.get('minutes')) },
-    }, setup ? String(data.get('feedback')) : undefined);
+    }, setup ? direct ? 'Owner revised the direct assignment' : String(data.get('feedback')) : undefined);
   }
+  if (native && setup?.direct) return <p>Open this project in your signed-in browser to revise the assignment and verification command.</p>;
   return <form className="form" onSubmit={submit}>
-    {setup && <label>Planning instructions<textarea name="feedback" required placeholder="What should the agents do next?" rows={3}/></label>}
+    {!native && <label>Workflow<select value={direct ? 'direct' : 'managed'} onChange={event => setDirect(event.target.value === 'direct')}>
+      <option value="managed">Managed project</option>
+      <option value="direct">Direct assignment</option>
+    </select></label>}
+    {setup && !direct && <label>Planning instructions<textarea name="feedback" required placeholder="What should the agents do next?" rows={3}/></label>}
     <div className="form-grid"><label>Project name<input name="name" maxLength={100} required autoComplete="off"
       defaultValue={setup?.name} placeholder="Example app"/></label>
       <label>Target branch<input name="branch" maxLength={200} required readOnly={!!setup} defaultValue={setup?.branch ?? 'main'}/></label></div>
@@ -142,7 +149,8 @@ function SetupFields({ runners, workspace, setup, onSubmit, busy }: {
       placeholder="What should the agents deliver?"/></label>
     <label>Constraints<textarea name="constraints" rows={2} defaultValue={setup?.constraints}
       placeholder="Project rules, dependencies, or scope limits"/></label>
-    <BudgetFields limits={setup?.limits}/>
+    {direct && <DirectFields employees={employees} initial={setup?.direct}/>}
+    <BudgetFields key={String(direct)} limits={setup?.limits ?? (direct ? { attempts: 1, minutes: 30 } : undefined)}/>
     <fieldset><legend>Eligible runners</legend>
       {active.length ? <div className="choices">{active.map(runner => <label key={runner.id} className="choice">
         <input type="checkbox" checked={local || selected.includes(runner.id)} disabled={local}
@@ -151,8 +159,8 @@ function SetupFields({ runners, workspace, setup, onSubmit, busy }: {
       </label>)}</div> : <p className="muted">Enroll a runner before creating a project.</p>}
     </fieldset>
     <div className="form-grid">
-      <label>Lead agent<select value={leadValue} onChange={event => setLead(event.target.value)} required>
-        <option value="" disabled>Choose a lead adapter</option>
+      <label>{direct ? 'Implementation adapter' : 'Lead agent'}<select value={leadValue} onChange={event => setLead(event.target.value)} required>
+        <option value="" disabled>Choose an adapter</option>
         {leads.map(option => <option key={option.key} value={option.key}>{option.label}</option>)}
       </select></label>
       <label>{local ? 'Verification runner' : 'Publishing runner'}<select value={publisherValue} onChange={event => setPublisher(event.target.value)} required>
@@ -161,7 +169,8 @@ function SetupFields({ runners, workspace, setup, onSubmit, busy }: {
       </select></label>
     </div>
     <ProviderNotice runners={eligible}/>
-    <Button submit disabled={busy || !leadValue || !publisherValue}>{setup ? 'Start revised planning' : 'Start planning'}</Button>
+    <Button submit disabled={busy || !leadValue || !publisherValue || (direct && !employees.some(person => !person.paused))}>
+      {direct ? 'Prepare assignment' : setup ? 'Start revised planning' : 'Start planning'}</Button>
   </form>;
 }
 
@@ -244,7 +253,8 @@ function ProjectPage({ view, runners, workspace, refresh, room, updateRoom, empl
   const confirmedMailbox = consent && consent.revision === revision?.id &&
     consent.repository === workspace.mailbox?.repository && consent.repositoryId === workspace.mailbox.repositoryId
     ? workspace.mailbox : undefined;
-  const people = room.staffing?.revisionId === revision?.id ? room.staffing?.people ?? [] : [];
+  const people = project.setup.direct ? [{ roleId: 'assignee', employeeId: project.setup.direct.employeeId }]
+    : room.staffing?.revisionId === revision?.id ? room.staffing?.people ?? [] : [];
   const displayPlan = revision && {
     ...revision.plan, roles: revision.plan.roles.map(role => {
       const person = view.assignments?.find(item => item.roleId === role.id);
@@ -315,7 +325,7 @@ function ProjectPage({ view, runners, workspace, refresh, room, updateRoom, empl
             <Button disabled={busy} onClick={() => void action('apply')}>Apply to local branch</Button>}</>}
     </section>}
     {revising && <section className="panel"><h2>Request a revision</h2>
-      <SetupFields runners={runners} workspace={workspace} setup={project.setup} busy={busy}
+      <SetupFields employees={employees} runners={runners} workspace={workspace} setup={project.setup} busy={busy}
         onSubmit={(setup, feedback) => void action('revise', { setup, feedback })}/></section>}
     {section === 'Town Hall' && <TownHall room={room} updateRoom={updateRoom} view={view} plan={displayPlan} runners={runners}
       onTeam={() => setSection('Team')} onPost={async message => {
@@ -360,7 +370,7 @@ function ProjectPage({ view, runners, workspace, refresh, room, updateRoom, empl
       </section>
     </div></div>}
     {section === 'Plan' && <div className="stack">
-      {!revisions.length && <section className="panel"><h2>Execution plan</h2><p className="muted">The lead is preparing a plan for your review.</p></section>}
+      {!revisions.length && <section className="panel"><h2>Execution plan</h2><p className="muted">Preparing the work for your review.</p></section>}
       {revisions.map(item => <details className="panel plan" key={item.id} open={item.id === revision?.id}>
         <summary>Revision {item.number} · {item.approved ? 'Approved' : 'Proposed'}</summary>
         <p>{item.plan.summary}</p><h3>Teams and roles</h3>
@@ -370,7 +380,7 @@ function ProjectPage({ view, runners, workspace, refresh, room, updateRoom, empl
             {view.assignments?.find(person => person.roleId === role.id && item.id === revision?.id)?.name &&
               <strong> · {view.assignments.find(person => person.roleId === role.id)?.name}</strong>}
             {project.phase === 'review' && item.id === revision?.id && <label>Employee for {role.title}
-              <select disabled={busy} value={people.find(person => person.roleId === role.id)?.employeeId ?? ''}
+              <select disabled={busy || !!project.setup.direct} value={people.find(person => person.roleId === role.id)?.employeeId ?? ''}
                 onChange={event => {
                   const employeeId = event.target.value;
                   const rest = people.filter(person => person.roleId !== role.id);
@@ -402,7 +412,7 @@ function ProjectPage({ view, runners, workspace, refresh, room, updateRoom, empl
         return history.length ? <div key={task.id}>{jobsOf(history)}</div> : <div key={task.id} className="job-info">
           <span className="job-dot"/><div><strong>{task.title}</strong>
           <p><span className={'card-state ' + taskStates.get(task.id)}>{taskStates.get(task.id)}</span></p></div></div>;
-      }) : <p className="muted">Tasks appear once the lead proposes a plan.</p>}
+      }) : <p className="muted">Tasks appear when the plan is ready.</p>}
       {jobs.some(job => job.mode === 'deliver') && <><h3>Delivery</h3>{jobsOf(jobs.filter(job => job.mode === 'deliver'))}</>}
     </section>}
     {section === 'Activity' && <div className="stack">
@@ -559,9 +569,9 @@ function App() {
           }}><label>Project folder<input name="packagePath" required defaultValue={new URLSearchParams(location.search).get('path') ?? ''} placeholder="Absolute path to a .swarm folder"/></label>
             <Button submit disabled={busy}>Open project</Button></form></section>
         </> : newProject ? <>
-          <header className="page-title"><div><h1>New project</h1><p>Choose the source and who will plan and verify the work.</p></div></header>
+          <header className="page-title"><div><h1>New project</h1><p>Choose the source, who will work on it and how to verify the result.</p></div></header>
           <section className="panel form-panel"><h2>Project brief and runners</h2>
-            <SetupFields runners={runners} workspace={workspace} busy={busy} onSubmit={setup => {
+            <SetupFields employees={employees} runners={runners} workspace={workspace} busy={busy} onSubmit={setup => {
               setBusy(true); setError('');
               void api<{ id: string }>('/projects', setup).then(async ({ id }) => {
                 navigate('/projects/' + id); await refresh();

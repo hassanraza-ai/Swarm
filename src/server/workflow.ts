@@ -11,7 +11,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { QueryResultRow } from 'pg';
 import type { Database } from './db.js';
 import { z } from 'zod';
-import { projectSetup, completionSchemas, jobInput, type BudgetIncrease, type Agent, type AgentMode, type Commit, type JobInput,
+import { planSchema, projectSetup, completionSchemas, jobInput, type BudgetIncrease, type Agent, type AgentMode, type Commit, type JobInput,
   type Mode, type Staffing, type Reviewer, type Plan, type ProjectSetup, type Question, type Registration, type RunnerJob, type TownHallMessage } from '../shared/protocol.js';
 import type { JobView, Phase, ProjectSummary, ProjectView, RunnerView } from '../shared/views.js';
 import { requireCondition } from './errors.js';
@@ -151,12 +151,19 @@ async function checkSetup(db: Reader, setup: ProjectSetup) {
   const roster = await eligible(db, setup);
   requireCondition(!setup.limits || roster.every(runner => runner.timed),
     'Update and pair every selected runner to use time limits.', 422);
-  requireCondition(['delegate', 'draft', 'revise'].every(mode => canRun(roster, setup.lead, mode as AgentMode)),
-    'Choose an eligible lead adapter that supports delegation, drafting, and revision', 422);
   requireCondition(roster.some(r => r.id === setup.publisherId && r.publisher), 'Choose an eligible publishing runner', 422);
-  for (const mode of ['investigate', 'critique', 'implement'] as const) {
-    requireCondition(roster.some(r => r.adapters.some(a => a.modes.includes(mode))),
-      'An eligible adapter must support ' + mode, 422);
+  if (setup.direct) {
+    requireCondition(setup.limits, 'Set attempt and time limits for this assignment', 422);
+    requireCondition(canRun(roster, setup.lead, 'implement'), 'Choose an eligible implementation adapter', 422);
+    const employee = (await directory(db)).find(person => person.id === setup.direct?.employeeId);
+    requireCondition(employee && !employee.paused, 'Choose an active employee for this assignment', 422);
+  } else {
+    requireCondition(['delegate', 'draft', 'revise'].every(mode => canRun(roster, setup.lead, mode as AgentMode)),
+      'Choose an eligible lead adapter that supports delegation, drafting, and revision', 422);
+    for (const mode of ['investigate', 'critique', 'implement'] as const) {
+      requireCondition(roster.some(r => r.adapters.some(a => a.modes.includes(mode))),
+        'An eligible adapter must support ' + mode, 422);
+    }
   }
   // The coordinator takes the snapshot. Client input never supplies these permissions or budgets.
   return { ...setup, providers: roster.map(({ id, adapters }) => ({ id, adapters })) };
@@ -184,6 +191,28 @@ export function orderedTasks(plan: Plan) {
   }
   return sorted;
 }
+function directPlan(setup: ProjectSetup) {
+  const { direct, lead, name, objective } = setup;
+  requireCondition(direct, 'Direct assignment details are missing', 422);
+  return planSchema.parse({
+    summary: 'Direct assignment · ' + name,
+    teams: [{ id: 'direct', name: 'Direct assignment', mission: objective }],
+    roles: [{ id: 'assignee', title: 'Assignee', team: 'direct', agent: lead }],
+    tasks: [{ id: 'direct', title: name, instructions: objective, role: 'assignee',
+      dependsOn: [], acceptance: direct.acceptance }],
+    checks: [direct.check],
+  });
+}
+
+async function propose(db: Database, p: Project, plan: Plan) {
+  const [last] = await revisions(db, p);
+  const number = (last?.number ?? 0) + 1;
+  await db.query('INSERT INTO revisions(id,project_id,generation,number,plan) VALUES($1,$2,$3,$4,$5)',
+    [randomUUID(), p.id, p.generation, number, plan]);
+  await setPhase(db, p, 'review');
+  await activity(db, p, 'Revision ' + number + ' is ready for your approval');
+}
+
 function validatePlan(plan: Plan, roster: RunnerView[]) {
   const teams = new Set(plan.teams.map(team => team.id));
   const roles = new Set(plan.roles.map(role => role.id));
@@ -264,6 +293,7 @@ export async function answer(db: Database, projectId: string, questionJob: strin
 export async function requestRevision(db: Database, projectId: string, feedback: string, setup?: ProjectSetup) {
   const p = await project(db, projectId);
   requireCondition(['review', 'blocked', 'cancelled', 'owner_input', 'delivered'].includes(p.phase), 'Cancel active work before requesting a revision');
+  requireCondition(!p.setup.direct || setup, 'Provide the revised assignment or a managed project brief.', 422);
   if (setup) {
     requireCondition(!p.setup.limits || setup.limits, 'Retain agent limits when revising a bounded run.', 422);
     requireCondition(setup.repository === p.setup.repository && setup.branch === p.setup.branch,
@@ -382,7 +412,17 @@ export async function approve(db: Database, projectId: string, revisionId: strin
   const [revision] = await revisions(db, p);
   requireCondition(p.phase === 'review' && revision?.id === revisionId && revision.generation === p.generation,
     'This revision is no longer awaiting approval');
-  await checkSetup(db, p.setup);
+  const current = await checkSetup(db, p.setup);
+  if (p.setup.direct) {
+    requireCondition(isDeepStrictEqual(staffing, [{ roleId: 'assignee', employeeId: p.setup.direct.employeeId }]),
+      'Confirm the original assignee or revise the assignment.', 422);
+    requireCondition(isDeepStrictEqual(revision.plan, directPlan(p.setup)),
+      'Assignment scope changed. Request a new revision.');
+    const pinned = p.setup.providers;
+    requireCondition(pinned && pinned.length === current.providers.length &&
+      current.providers.every(provider => isDeepStrictEqual(pinned.find(item => item.id === provider.id), provider)),
+      'Eligible computers or providers changed. Request a new revision.');
+  }
   validatePlan(revision.plan, await eligible(db, p.setup));
   if (review) {
     requireCondition(canRun(await eligible(db, p.setup), review, 'review'), 'Select a review-capable computer in this project', 422);
@@ -612,6 +652,7 @@ export async function complete(db: Database, runner: Runner, jobId: string, leas
   if (j.mode === 'inspect') {
     const { sha } = completionSchemas.inspect.parse(result);
     await db.query('UPDATE projects SET base=$2 WHERE id=$1', [p.id, sha]);
+    if (p.setup.direct) return propose(db, p, directPlan(p.setup));
     const [previous] = await revisions(db, p);
     await lead(db, p, 'delegate', {
       plan: previous?.plan,
@@ -648,12 +689,7 @@ export async function complete(db: Database, runner: Runner, jobId: string, leas
       await enqueue(db, p, 'critique', 'Critique draft independently', critic.runner.id, critic.adapter.name,
         { plan, evidence: j.input.evidence });
     } else {
-      const [last] = await revisions(db, p);
-      const number = (last?.number ?? 0) + 1;
-      await db.query('INSERT INTO revisions(id,project_id,generation,number,plan) VALUES($1,$2,$3,$4,$5)',
-        [randomUUID(), p.id, p.generation, number, plan]);
-      await setPhase(db, p, 'review');
-      await activity(db, p, 'Revision ' + number + ' is ready for your approval');
+      await propose(db, p, plan);
     }
   } else if (j.mode === 'critique') {
     const evidence = await collectEvidence(db, p) ?? [];

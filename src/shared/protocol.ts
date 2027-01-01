@@ -74,7 +74,14 @@ const attempts = z.number().int().min(1).max(10000);
 export const runLimits = z.object({ attempts, minutes: z.number().int().min(1).max(1440) });
 export const budgetIncrease = z.object({ generation: z.number().int().positive(), previous: attempts, attempts });
 export type BudgetIncrease = z.infer<typeof budgetIncrease>;
+export const verificationCommand = z.object({
+  executable: z.string().min(1).max(200).regex(/^[A-Za-z0-9][A-Za-z0-9_.-]*$/),
+  args: z.array(z.string().max(1024)).max(64),
+});
 export const projectSetup = z.object({
+  direct: z.strictObject({
+    employeeId: id, acceptance: z.array(message).min(1).max(12), check: verificationCommand.strict(),
+  }).optional(),
   limits: runLimits.optional(),
   name, repository: storedRepository, branch, objective: message, constraints: z.string().max(16_000),
   runnerIds: z.array(id).min(1).max(40), lead: agent, publisherId: id,
@@ -88,10 +95,6 @@ export type ProjectContext = z.infer<typeof contextSchema>;
 export const question = z.object({ prompt: message, options: z.array(name).max(8) });
 const assignment = z.object({ focus: z.enum(['architecture', 'implementation', 'verification']), brief: message });
 const delegation = z.object({ investigations: z.array(assignment).max(3), question: question.nullable() });
-export const verificationCommand = z.object({
-  executable: z.string().min(1).max(200).regex(/^[A-Za-z0-9][A-Za-z0-9_.-]*$/),
-  args: z.array(z.string().max(1024)).max(64),
-});
 export const taskSchema = z.object({
   id: key, title: name, instructions: message, role: key,
   dependsOn: z.array(key).max(32), acceptance: z.array(message).min(1).max(12),

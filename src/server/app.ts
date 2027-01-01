@@ -276,6 +276,7 @@ export function createApp(db: Pool | LocalStore, options: Options) {
   });
   owner.post('/projects', async (req, res) => {
     const { sourcePath, ...setup } = projectSetup.extend({ sourcePath: z.string().trim().min(1).max(4096).optional() }).parse(req.body);
+    requireCondition(!res.locals.phone || !setup?.direct, 'Use a signed-in browser to set a verification command.', 403);
     requireCondition(local || (setup.repository !== 'local' && !sourcePath), 'A local source requires the local app', 422);
     const projectId = local ? await local.createProject(setup, sourcePath) : await act(db => workflow.createProject(db, setup));
     res.status(201).json({ id: projectId });
@@ -328,6 +329,7 @@ export function createApp(db: Pool | LocalStore, options: Options) {
   owner.post('/projects/:id/revise', async (req, res) => {
     const projectId = id.parse(req.params.id);
     const { feedback, setup } = z.object({ feedback: message, setup: projectSetup.optional() }).parse(req.body);
+    requireCondition(!res.locals.phone || !setup?.direct, 'Use a signed-in browser to set a verification command.', 403);
     if (local && setup?.repository === 'local') {
       requireCondition(setup.runnerIds.length === 1 && setup.runnerIds[0] === localRunnerId, 'Local Git projects use the built-in runner', 422);
     }

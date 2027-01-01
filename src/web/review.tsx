@@ -64,7 +64,7 @@ export function Review({ view, revision, runners, employees, staffing, mailbox, 
         {plan.tasks.map(task => {
           const role = plan.roles.find(item => item.id === task.role)!;
           const employee = employees.find(item => item.id === staffing.find(s => s.roleId === role.id)?.employeeId);
-          return <details key={task.id}><summary>{task.title}</summary>
+          return <details key={task.id} open={!!setup.direct}><summary>{task.title}</summary>
             <p>{employee?.name ?? role.title} · {runnerName(role.agent.runnerId)} · {role.agent.adapter}</p>
             <p>{task.instructions}</p>
             <ul>{task.acceptance.map((criterion, index) => <li key={index}>{criterion}</li>)}</ul>
