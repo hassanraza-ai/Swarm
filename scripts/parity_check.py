@@ -69,6 +69,22 @@ def exercise_parity(browser, url, api, runner, worker, reviewer, office):
     expect(dialog).to_contain_text("Sam")
     expect(dialog).to_contain_text("Attempt 1")
     assert page.url.endswith("/" + path + "#task/" + revision + "/direct"), page.url
+    if not office:
+        page.keyboard.press("Escape")
+        expect(dialog).to_have_count(0)
+        for target in [page.get_by_role("button", name="Activity", exact=True),
+                       page.get_by_role("button", name="Replay history")]:
+            tab_to(page, target)
+            page.keyboard.press("Enter")
+        history = page.get_by_role("dialog", name="Project replay")
+        expect(history.get_by_label("Recorded state")).to_contain_text("Attempt 1")
+        tab_to(page, history.get_by_role("link", name="Inspect current failure"))
+        page.keyboard.press("Enter")
+        expect(history).not_to_be_visible()
+        expect(dialog).to_contain_text("Blocked assignment")
+        assert page.url.endswith("#task/" + revision + "/direct")
+        assert not writes, writes
+        print("Recovered the current failure from replay without submitting a retry")
     retry = dialog.get_by_role("button", name="Retry assignment")
     if office:
         retry.click()

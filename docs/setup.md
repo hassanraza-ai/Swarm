@@ -231,6 +231,8 @@ Use **Earlier** and **Later** to browse previous records. Local packages include
 
 Open **Activity** and select **Replay history**. Use the slider, arrow keys or **Earlier** and **Later** to inspect recorded events. **Older page** loads the previous group of up to 24 events, including history beyond the 200 most recent entries. **Latest** returns to the newest committed event. Escape closes replay. No job is retried and no approval changes.
 
+For a blocked task, choose **Inspect current failure** to leave replay and open the live card. Swarm offers the link only while the recorded run, approved revision, base commit, task, job, computer, adapter and attempt still match a current failure. Check the error and remaining budget, then choose **Retry assignment** if appropriate. Opening the link does not submit a retry. If the attempt has moved on, review the current board.
+
 Each checkpoint captures the project phase, revision approval, jobs, assignment details, attempts and available commit IDs when an activity transaction commits. Messages recorded together share that final state. Older messages without a checkpoint remain readable. Replay cannot reconstruct an unrecorded state or restore a working tree. Checkpoints stay in the project database. The portable `history.jsonl` export remains a log of messages.
 
 ### Explore an office
