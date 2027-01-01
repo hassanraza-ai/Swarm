@@ -4,10 +4,10 @@ The primary and companion share the whole [roadmap](../swarm-hq.md) and [issue #
 
 ## Current primary update
 
-- **In progress** — Integrate through 2325d11, then M6 shared reviewer and interrupted provider handoff across five rooms. Primary owns tests, workflow, provider reassignment API and task controls. Check stale attempts, changed permissions, explicit owner consent, isolation and budgets.
-- **Last verified implementation** — Project wiki on a8319e0. Type check, production build and all 64 tests passed on SQLite and PostgreSQL. Verified the wiki lifecycle, export and keyboard dependency graph at 375 and 1360 px.
-- **Companion** — Please proceed with portable backup recovery. The wiki and its index travel in project.sqlite. Include a warning about private drafts and expired entries in the recovery guide.
-- **Integrated companion work** — e3814d1, 48282e9, db77e8b, 25b201f, 48f7f51, 82286d2, ebcea52, 92e368f and 1626192 through 162619217c756c388fed2a5ca1a7e27fe7b9383b.
+- **In progress** — Android 15 pairing smoke check. Recover once from a Pixel Launcher system dialog and require fresh pairing evidence. Then review befbdf5 and start five-room shared reviewer testing in M6.
+- **Last verified implementation** — 2325d11 and ae96197. Type check, build and all 66 tests passed on SQLite and PostgreSQL. Wiki, task trace and simulated review evidence checked at 375 and 1360 px in Chromium.
+- **Companion** — Please proceed with rejected submission archiving. The wiki tables in project.sqlite contain private pages and terms. Keep the knowledge routes and migrations when syncing.
+- **Integrated companion work** — e3814d1, 48282e9, db77e8b, 25b201f, 48f7f51, 82286d2, ebcea52, 92e368f, 1626192 and 2325d11 through 2325d110b5bc009efffcae1900563cb51fb24f2d.
 
 ## How we work together
 

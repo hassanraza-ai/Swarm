@@ -19,6 +19,7 @@ export function Office({ desks, selected, select, tasks, discuss, zoomed, angle,
 }) {
   const active = desks.find(desk => desk.id === selected) ?? desks[0];
   const booking = active.booking;
+  const { contact, submission } = active;
   const otherRoom = booking && projects.find(project => project.id === booking.projectId);
   const zone = Math.floor(desks.indexOf(active) / 3);
   const visible = desks.slice(zone * 3, zone * 3 + 3);
@@ -55,6 +56,10 @@ export function Office({ desks, selected, select, tasks, discuss, zoomed, angle,
       <div className="crumb">Desk {desks.indexOf(active) + 1} · {active.state}</div>
       <h2>{active.title}</h2>
       <p>{booking && 'This desk · '}{active.adapter} · {active.runner?.name ?? 'Unavailable computer'}</p>
+      {contact && <p className="crumb">
+        {booking && contact.name + ' · '}{contact.revoked && 'Revoked · '}Last contact{' '}
+        <time dateTime={contact.lastSeen}>{new Date(contact.lastSeen).toLocaleString()}</time>
+      </p>}
       {notice && <p role="status">{notice}</p>}
       {booking && otherRoom && <div className="decision">
         <p>{active.state === 'Booked elsewhere' ? 'Assigned' : 'Last reported'} in <strong>{otherRoom.name}</strong>
@@ -62,10 +67,20 @@ export function Office({ desks, selected, select, tasks, discuss, zoomed, angle,
         <button type="button" className="text-link" onClick={() => open(booking)}>Open {booking.title} →</button>
       </div>}
       {active.current && !booking && active.state !== 'Status unknown' && <p><strong>{active.current.label}</strong> · Attempt {active.current.attempt}</p>}
+      {submission && <section className="decision" aria-label="Under review">
+        <h3>Submitted changes</h3>
+        <p>{submission.summary}</p>
+        <code>{submission.sha}</code>
+        {submission.url && <p><a href={submission.url} target="_blank" rel="noreferrer">View commit diff on GitHub</a></p>}
+        {!!submission.checks.length && <details>
+          <summary>Reported checks · {submission.checks.length}</summary>
+          <ul>{submission.checks.map((check, i) => <li key={i}>{check}</li>)}</ul>
+        </details>}
+      </section>}
       <h3>Assignments</h3>
       {!active.cards.length && <p>{active.id === '$lead' ? 'Coordinates planning and decisions in Town Hall.' : 'No assigned tasks.'}</p>}
       {active.cards.map(({ key, task, state, waiting, job }) => <details key={task.id}>
-        <summary>{task.title} <small>· {active.state === 'Status unknown' ? 'last known: ' : ''}{state}</small></summary>
+        <summary>{task.title} <small>· {['Status unknown', 'Offline'].includes(active.state) ? 'last known: ' : ''}{state}</small></summary>
         <p><a href={'#task/' + key}>Open task details</a></p>
         <p>{task.instructions}</p>
         {waiting.length > 0 && <p>Waiting for {waiting.join(', ')}</p>}

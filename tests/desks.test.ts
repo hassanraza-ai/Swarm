@@ -88,7 +88,7 @@ test('the same card moves to a reviewer desk and returns to its developer after 
   view.jobs.push({ ...job, id: 'review', mode: 'review' });
   const desks = desksFor(view, [runner], 1);
   equal(desks[1].cards.length, 0);
-  equal(desks[3].state, 'Working');
+  equal(desks[3].state, 'Reviewing');
   equal(desks[3].cards[0].key, 'plan/write');
   equal(desks[3].cards[0].employeeId, 'mira');
   equal(desks[2].cards[0].state, 'waiting');
@@ -112,6 +112,7 @@ test('a shared desk shows the other room without replacing its own queue or anim
   equal(desk([other]).state, 'Checking assignment');
   view.jobs[1] = { ...job, status: 'queued' };
   equal(desk([other]).state, 'Booked elsewhere');
+  equal(desk([other]).contact?.id, remote.id);
   equal(desk([other]).booking?.key, 'revision/csv');
   equal(desk([other]).cards[0].key, own.key);
   equal(desk([other], { ...remote, revoked: true }).state, 'Lost contact');
@@ -181,4 +182,36 @@ test('a dense 32-task plan uses the shortest outstanding path and tracks the rev
   equal(target.before.length, 31);
   equal(target.causes.length, 1);
   deepStrictEqual(target.causes[0].map(card => card.desk), ['$reviewer', 'writer']);
+});
+
+test('review evidence comes from the submitted implementation in this run and goes away on loss of contact', () => {
+  const view = fixture();
+  view.reviewer = { id: 'mira', name: 'Mira', title: 'QA', ...agent };
+  view.project.repository = 'https://github.com/test/project.git';
+  const submission = { sha: 'a'.repeat(40), task: 'write', ref: 'project/write', summary: 'Add chapter', checks: ['npm test'] };
+  view.jobs[0] = { ...job, generation: 1, status: 'done', result: { ...submission, sha: 'b'.repeat(40) } };
+  view.jobs[1] = { ...job, status: 'done', result: submission };
+  view.jobs.push({ ...job, id: 'review', mode: 'review' });
+  const reviewer = (now = 1) => desksFor(view, [runner], now)[3];
+  equal(reviewer().state, 'Reviewing');
+  equal(reviewer().submission?.url, 'https://github.com/test/project/commit/' + submission.sha);
+  equal(reviewer(60_000).state, 'Offline');
+  equal(reviewer(60_000).contact?.lastSeen, runner.lastSeen);
+  equal(reviewer(60_000).submission, undefined);
+  view.project.repository = 'local';
+  equal(reviewer().submission?.url, undefined);
+  equal(reviewer().submission?.sha, submission.sha);
+  view.jobs[1].result = { ...submission, task: 'other' };
+  equal(reviewer().submission, undefined);
+  view.jobs[1].result = null;
+  equal(reviewer().submission, undefined);
+});
+
+test('only the implementing desk types, while a lead plans and another desk waits', () => {
+  const view = fixture();
+  view.jobs.push({ ...job, mode: 'draft', taskId: null });
+  const desks = desksFor(view, [runner], 1);
+  equal(desks[0].state, 'Planning');
+  equal(desks[1].state, 'Working');
+  equal(desks[2].state, 'Waiting');
 });

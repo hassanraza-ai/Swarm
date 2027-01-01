@@ -1,6 +1,15 @@
 import { roomCards, type CardSummary } from '../shared/cards.js';
-import type { Employee } from '../shared/protocol.js';
+import type { Commit, Employee } from '../shared/protocol.js';
 import type { ProjectView, RunnerView } from '../shared/views.js';
+
+function submittedWork(view: ProjectView, taskId: string) {
+  const { generation, repository } = view.project;
+  const output = view.jobs.find(job => job.generation === generation && job.taskId === taskId &&
+    job.mode === 'implement' && job.status === 'done')?.result as Commit | null;
+  if (!output || output.task !== taskId || !/^[0-9a-f]{40}$/.test(output.sha)) return;
+  const url = repository === 'local' ? undefined : repository.replace(/\.git$/, '') + '/commit/' + output.sha;
+  return { ...output, url };
+}
 
 export function desksFor(view: ProjectView, runners: RunnerView[], now = Date.now(), employees: Employee[] = [],
   company: CardSummary[] = [], stale = false) {
@@ -28,7 +37,7 @@ export function desksFor(view: ProjectView, runners: RunnerView[], now = Date.no
       : booking && current?.status === 'running' ? 'Checking assignment'
       : booking ? online(otherRunner) ? 'Booked elsewhere' : 'Lost contact'
       : !online(runner) ? 'Offline'
-      : current?.status === 'running' ? 'Working'
+      : current?.status === 'running' ? current.mode === 'review' ? 'Reviewing' : lead ? 'Planning' : 'Working'
       : assigned.some(job => job.status === 'failed') ? 'Blocked'
       : cards.some(card => card.state === 'budget') ? 'Budget hold'
       : cards.some(card => card.state === 'paused') ? 'Paused'
@@ -36,7 +45,9 @@ export function desksFor(view: ProjectView, runners: RunnerView[], now = Date.no
       : current ? 'Queued'
       : cards.some(card => card.state === 'waiting') ? 'Waiting'
       : revision && !revision.approved && project.phase === 'review' ? 'Plan review' : 'Idle';
-    return { id, booking, title: person ? person.name + ' · ' + title : title, state, cards, current, runner, adapter: current?.adapter ?? agent.adapter };
+    const submission = state === 'Reviewing' && current?.taskId ? submittedWork(view, current.taskId) : undefined;
+    const contact = booking ? otherRunner : runner;
+    return { id, booking, contact, submission, title: person ? person.name + ' · ' + title : title, state, cards, current, runner, adapter: current?.adapter ?? agent.adapter };
   });
 }
 export type Desk = ReturnType<typeof desksFor>[number];
