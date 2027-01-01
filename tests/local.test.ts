@@ -1,4 +1,5 @@
-import type { CardSummary } from '../src/shared/cards.js';
+import type { HistoryPage } from '../src/shared/history.js';
+import { roomCards, summarizeCard, type CardSummary } from '../src/shared/cards.js';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -177,7 +178,16 @@ test('a .swarm package carries source and planning history to a fresh installati
     assert.equal((await app.request(path + '/approve', { revisionId, people, review: { ...review, adapter: 'absent' } })).status, 422);
     await app.call(path + '/approve', { revisionId, people, review });
     assert.equal((await view()).assignments?.[0].name, 'Atlas');
-    const board = await app.call<CardSummary[]>('/board');
+    // The company board and the room/desk selectors must agree even as a
+    // task changes hands. Compare the JSON shape visible to each client.
+    async function compareBoards(detail: ProjectView) {
+      const company = (await app.call<CardSummary[]>('/board')).filter(card => card.projectId === id);
+      const room = roomCards(detail).map(card => ({ ...summarizeCard(card), generation: detail.project.generation }));
+      assert.deepEqual(company, JSON.parse(JSON.stringify(room)));
+      assert.equal(new Set(company.map(card => card.key)).size, company.length);
+      return company;
+    }
+    const board = await compareBoards(await view());
     assert.equal(board.length, 3);
     assert.equal(board.find(card => card.key === revisionId + '/first')?.employeeId, atlas.id);
     assert.ok(board.every(card => card.projectId === id && !('task' in card) && !('job' in card)));
@@ -300,7 +310,7 @@ test('a .swarm package carries source and planning history to a fresh installati
       await Promise.all(relays.map(relay => relay.close()));
     }
     assert.equal(firstTwo.find(job => job.id === interrupted.job.id)?.attempt, interrupted.job.attempt + 1);
-    const pendingReview = await app.call<CardSummary[]>('/board');
+    const pendingReview = await compareBoards(await view());
     assert.equal(pendingReview.filter(card => card.employeeId === mira.id && card.desk === '$reviewer').length, 2);
     assert.equal(pendingReview.find(card => card.key.endsWith('/handoff'))?.state, 'waiting');
     const check = await app.claim();
@@ -319,11 +329,18 @@ test('a .swarm package carries source and planning history to a fresh installati
     assert.ok(nextClaim);
     // The repair may already be eligible while the independent task awaits review.
     if (nextClaim.job.mode === 'review') await run('review', nextClaim);
+    const changedKey = revisionId + '/' + asking.job.input.task!.id;
+    const returned = (await compareBoards(await view())).find(card => card.key === changedKey);
+    assert.equal(returned?.desk, asking.job.input.task!.role);
+    assert.equal(returned?.state, nextClaim.job.mode === 'implement' ? 'running' : 'queued');
     const repair = await run('implement', nextClaim.job.mode === 'implement' ? nextClaim : undefined);
     if (nextClaim.job.mode === 'implement') await run('review');
     assert.equal(repair.id, asking.job.id);
     assert.equal(repair.attempt, asking.job.attempt + 1);
     assert.match(repair.input.repair!.assessment.criteria[0].evidence, /Restore the approved title/);
+    const resubmitted = (await compareBoards(await view())).find(card => card.key === changedKey);
+    assert.equal(resubmitted?.employeeId, mira.id);
+    assert.equal(resubmitted?.desk, '$reviewer');
     const repaired = await run('review');
     assert.notEqual(repaired.input.submission!.sha, repair.input.repair!.submission.sha);
     const dependent = await run('implement');
@@ -343,6 +360,10 @@ test('a .swarm package carries source and planning history to a fresh installati
     assert.equal(delivered.project.delivery?.url, null);
     assert.ok(delivered.project.delivery?.branch);
     assert.ok(delivered.discussion.some(post => post.kind === 'agent' && post.role === 'Writer 1' && post.author === 'Atlas' && post.text.includes('handoff.txt')));
+    const done = await compareBoards(delivered);
+    assert.deepEqual(done.map(card => card.key), board.map(card => card.key));
+    assert.ok(done.every(card => card.state === 'done'));
+    assert.equal(done.find(card => card.key === changedKey)?.attempt, repair.attempt);
     await app.call(path + '/apply', {});
     await app.call(path + '/apply', {});
     assert.equal((await view()).project.delivery?.applied, true);
@@ -360,6 +381,47 @@ test('a .swarm package carries source and planning history to a fresh installati
     assert.equal((await view()).project.generation, 2);
     assert.match(await readFile(join(copied, 'history.jsonl'), 'utf8'), /Deliver the portable notes fixture/);
     assert.match(await readFile(join(copied, 'START_HERE.md'), 'utf8'), /Plan a second run/);
+    // Cross a run boundary and replay the complete prior run. The declined
+    // commit remains in the record, but only the repair reaches delivery.
+    async function firstRun() {
+      const entries = [];
+      let before: string | undefined;
+      do {
+        const page: HistoryPage = await app.call(path + '/history' + (before ? '?before=' + before : ''));
+        for (const event of page.events) {
+          if (event.generation !== 1) continue;
+          assert.ok(event.frame && page.checkpoints[event.frame]);
+          entries.push({ event, frame: page.checkpoints[event.frame] });
+        }
+        before = page.before;
+      } while (before);
+      return entries.reverse();
+    }
+    const record = await firstRun();
+    assert.ok(record.length > 24);
+    assert.equal(new Set(record.map(item => item.event.id)).size, record.length);
+    const rejected = repair.input.repair!.submission;
+    const accepted = repaired.input.submission!;
+    const order = [
+      record.findIndex(({ frame }) => frame.jobs.some(job => job.mode === 'delegate' && job.status === 'done')),
+      record.findIndex(({ event }) => event.message === 'Owner approved revision ' + board[0].revision),
+      record.findIndex(({ event }) => event.message.startsWith('Mira rejected ' + rejected.task + ' at ' + rejected.sha.slice(0, 12))),
+      record.findIndex(({ event }) => event.message === 'Mira accepted ' + accepted.task + ' at ' + accepted.sha),
+      record.findIndex(({ event }) => event.message === 'Verified local branch is ready'),
+    ];
+    assert.ok(order.every((index, i) => index >= 0 && (!i || index > order[i - 1])), JSON.stringify(order));
+    const declined = record[order[2]].frame;
+    assert.equal(declined.jobs.find(job => job.id === repair.id)?.status, 'queued');
+    assert.equal(declined.jobs.find(job => job.id === repair.id)?.sha, null);
+    assert.ok(declined.jobs.some(job => job.mode === 'review' && job.employee === 'Mira' && job.sha === rejected.sha));
+    const final = record[order[4]].frame;
+    assert.equal(final.phase, 'delivered');
+    assert.equal(final.delivered, ref);
+    assert.equal(final.revision?.approved, true);
+    assert.equal(final.jobs.find(job => job.id === repair.id)?.sha, accepted.sha);
+    assert.equal(final.jobs.filter(job => job.mode === 'review' && job.status === 'done' && job.employee === 'Mira').length, 4);
+    assert.deepEqual(delivery.input.commits.filter(commit => commit.task === accepted.task).map(commit => commit.sha), [accepted.sha]);
+    assert.deepEqual([...new Set(record.map(({ frame }) => frame.delivered).filter(Boolean))], [ref]);
     const followUp = await view();
     await app.close();
     const next = await copyPackage('backup', copied, join(root, 'follow-up'));
@@ -383,6 +445,7 @@ test('a .swarm package carries source and planning history to a fresh installati
     assert.deepEqual(reopened.discussion, followUp.discussion);
     assert.deepEqual(reopened.jobs, followUp.jobs);
     assert.deepEqual(reopened.events, followUp.events);
+    assert.deepEqual(await firstRun(), record);
     assert.equal((await verifyBackup(backup)).digest, saved.digest);
     assert.equal((await verifyBackup(next.path)).digest, next.digest);
   } finally {
