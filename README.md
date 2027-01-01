@@ -20,9 +20,11 @@ in one `.swarm` folder. Hand the folder to a new installation or point a fresh
 agent at `START_HERE.md`. The next person or agent can see what changed, why,
 and where to resume.
 
-![Swarm dashboard showing a plan ready for review, with project status and a handoff path](docs/assets/swarm-overview.webp)
+![Headquarters showing four project rooms and five plans waiting for review](docs/assets/hq-floor.png)
 
 ## Manage work across rooms
+
+Select a room in **Headquarters** to see its active assignments, blocked tasks and progress. Use **Resume project** to return to its last section or **Open office** to visit the desks. Each zone holds four projects. Use **2D list** to navigate without WebGL. [Phone layout](docs/assets/hq-floor-mobile.png)
 
 ![Project room showing three named desks and the selected employee’s board](docs/assets/hq-names.png)
 
@@ -34,13 +36,13 @@ In **People**, hire employees and choose their managers. Assign them to roles du
 
 For independent review, choose **Review and start**, select a separate employee and a review computer, then confirm the revision. The task moves to the reviewer's desk until they accept it or request changes. The task panel keeps each verdict and commit. Swarm sends up to two repairs back to the developer before asking you for a new revision.
 
-In **Headquarters**, [pause the company](docs/setup.md#pause-all-rooms) to hold all rooms and interrupt active assignments. In **Overview**, track [agent attempts](docs/setup.md#set-a-run-budget) and approve a higher limit if needed. Provider cost remains unknown.
+In **Headquarters**, [pause the company](docs/setup.md#pause-all-rooms) to hold all rooms and interrupt active assignments. In **Overview**, track [agent attempts](docs/setup.md#set-a-run-budget) and approve a higher limit if needed. Reported usage shows coverage and separates provider estimates from unknown costs.
 
 ## What the workflow looks like
 
 | Step | What Swarm records | What you control |
 | --- | --- | --- |
-| **Town Hall** | Live questions, threaded replies, and agent updates by role | Talk with agents while they work and revisit the thread in the project package. |
+| **Town Hall** | Live questions, threaded replies, and agent updates by role | Talk with working agents or [hold a meeting](docs/setup.md#hold-a-project-meeting) with a deadline, limited rounds and a follow-up owner. |
 | **Plan** | Objective, findings, decisions, and the proposed task plan | Review the plan and decide when work starts. |
 | **Run** | Agent assignments and results from isolated Git worktrees | Work locally, or enroll runners for GitHub-backed projects. |
 | **Deliver** | Verification findings and a local integration branch or GitHub pull request | Apply or merge the result after reviewing the evidence. |

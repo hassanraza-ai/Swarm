@@ -245,6 +245,52 @@ test('a .swarm package carries source and planning history to a fresh installati
       assert.ok(replies.some(entry => entry.id === replyId && entry.replyTo === questionId && entry.jobId === answering.job.id));
       const liveView = await view();
       for (const job of [asking, answering]) assert.equal(liveView.jobs.find(row => row.id === job.job.id)?.status, 'running');
+      const meetings = path + '/meetings';
+      const role = asking.job.input.task!.role;
+      const start = { type: 'start', roles: [role, '$reviewer'], revisionId, previous: 0, agenda: 'Agree on passing signal',
+        artifact: 'Signal and justification', minutes: 5, rounds: 2 };
+      for (const invalid of [{ roles: ['invented'] }, { roles: [role, role] }, { minutes: 61 }, { rounds: 4 },
+        { artifact: '  ' }, { minutes: 0 }, { agenda: '' }, { roles: [] }]) {
+        assert.equal((await app.request(meetings, { ...start, ...invalid })).status, 422);
+      }
+      await app.call(meetings, start);
+      assert.equal((await app.request(meetings, start)).status, 409);
+      const opened = (await view()).meetings![0];
+      assert.equal(opened.state, 'open');
+      const root = opened.rounds[0].postId;
+      assert.equal((await app.request('/projects/' + otherId + '/meetings/1')).status, 404);
+      const input = { text: 'Use GREEN-LIGHT.', replyTo: root };
+      assert.equal((await reviewer('/post', input)).status, 403);
+      assert.equal((await app.request(path + '/town-hall', input)).status, 403);
+      const post = (await mcp('tools/call', { name: 'post_message', arguments: input })).structuredContent;
+      assert.equal((await scout('/post', input)).status, 409);
+      assert.equal((await scout('/post', { ...input, replyTo: post.id })).status, 409);
+      const next = { type: 'next', meetingId: opened.id, version: opened.version, prompt: 'Which file?' };
+      assert.equal((await app.request(meetings, next)).status, 409);
+      await app.call(meetings, { ...next, version: 2 });
+      assert.equal((await scout('/post', input)).status, 409);
+      const second = (await view()).meetings![0];
+      assert.equal(second.rounds[0].replies[0].jobId, asking.job.id);
+      assert.equal(second.rounds[0].replies[0].role, role);
+      assert.equal(second.deadline, opened.deadline);
+      assert.equal((await app.request(meetings, { ...next, version: 3 })).status, 409);
+      const current = second.rounds[1].postId;
+      assert.equal((await scout('/post', { text: 'Use handoff.txt', replyTo: current })).status, 201);
+      const finish = { type: 'decide', meetingId: opened.id, version: 4, task: 'handoff', responsible: role,
+        dissent: 'Writer raised a portability concern', decision: 'Use the file', evidence: 'GREEN-LIGHT' };
+      for (const invalid of [{ responsible: 'invented' }, { task: 'other' }, { dissent: ' ' }]) {
+        assert.equal((await app.request(meetings, { ...finish, ...invalid })).status, 422);
+      }
+      await app.call(meetings, finish);
+      assert.equal((await app.request(meetings, finish)).status, 409);
+      assert.equal((await scout('/post', { ...input, replyTo: current })).status, 409);
+      const closed = await view();
+      assert.equal(closed.meetings![0].state, 'decided');
+      assert.deepEqual(closed.jobs, liveView.jobs);
+      assert.deepEqual(closed.project.decisions, liveView.project.decisions);
+      assert.equal(closed.discussion.filter(post => post.meetingId === opened.id).length, 5);
+      await app.call(meetings, { ...start, previous: 1 });
+      assert.deepEqual(await app.call(meetings + '/1'), closed.meetings![0]);
       // Introduce a real defect in one worktree while keeping the approved contract unchanged.
       asking.job.input.task!.title = 'Outdated brief';
       firstTwo = [await run('implement', asking), await run('implement', answering)];
@@ -303,6 +349,9 @@ test('a .swarm package carries source and planning history to a fresh installati
     assert.match(await readFile(join(copied, 'repository', 'swarm-demo', 'handoff.txt'), 'utf8'), /first, second/);
     const file = JSON.parse(await readFile(join(copied, 'project.json'), 'utf8'));
     assert.equal(file.project.delivery.applied, true);
+    assert.equal(file.meetings[1].outcome.dissent, 'Writer raised a portability concern');
+    assert.equal(file.meetings[1].outcome.decision, 'Use the file');
+    assert.equal(file.meetings[1].outcome.task, 'handoff');
     assert.ok(file.jobs.find((job: { taskId: string }) => job.taskId === 'handoff')?.input?.commits?.length === 2);
     assert.match(await readFile(join(copied, 'START_HERE.md'), 'utf8'), /Verified delivery/);
     const ref = await checked('git', ['rev-parse', 'HEAD'], 'Inspect applied commit', { cwd: join(copied, 'repository') });
@@ -328,6 +377,8 @@ test('a .swarm package carries source and planning history to a fresh installati
     await app.call('/projects/open', { path: recovered.path });
     const reopened = await view();
     assert.deepEqual(reopened.revisions, followUp.revisions);
+    assert.equal(reopened.meetings![0].state, 'superseded');
+    assert.deepEqual(await app.call(path + '/meetings/1'), file.meetings[1]);
     assert.deepEqual(reopened.project.decisions, followUp.project.decisions);
     assert.deepEqual(reopened.discussion, followUp.discussion);
     assert.deepEqual(reopened.jobs, followUp.jobs);

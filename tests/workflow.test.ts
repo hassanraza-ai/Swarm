@@ -233,9 +233,35 @@ test('two runners plan, recover a lease, verify Git work, and retry pull request
     const directWork = await claim(isolated);
     assert.equal(directWork?.job.input.employee?.id, employeeId);
     assert.equal(directWork?.job.mode, 'implement');
+    const meetingRoute = directPath + '/meetings';
+    const schedule = { type: 'start', previous: 0, revisionId: decision.revisionId, agenda: 'Review evidence',
+      artifact: 'Summary', minutes: 1, rounds: 2, roles: ['assignee'] };
+    assert.equal((await phone(meetingRoute, 'POST', android, credential, schedule)).status, 200);
+    const meeting = await (await phone(meetingRoute + '/1', 'GET', ios, credential)).json();
+    const reply = { lease: directWork!.lease, replyTo: meeting.rounds[0].postId, text: 'Evidence' };
+    const send = () => request(jobPath(directWork!, 'message'), reply, isolated.token);
+    assert.deepEqual((await Promise.all([send(), send()])).map(r => r.status).sort(), [201, 409]);
+    await ok(meetingRoute, { type: 'next', version: 2, meetingId: meeting.id, prompt: 'Confirm' });
+    const roundTwo = await ok(meetingRoute + '/1');
+    reply.replyTo = roundTwo.rounds[1].postId;
+    await db.query('UPDATE meetings SET record_text=$1 WHERE id=$2', [
+      JSON.stringify({ ...roundTwo, deadline: new Date(0).toISOString() }), meeting.id]);
+    assert.equal((await send()).status, 409);
+    assert.equal((await ok(meetingRoute + '/1')).state, 'expired');
+    assert.equal((await phone(meetingRoute, 'POST', ios, credential, {
+      type: 'cancel', meetingId: meeting.id, version: 3, reason: 'Time limit',
+    })).status, 200);
+    assert.equal((await ok(meetingRoute + '/1')).state, 'cancelled');
+    assert.equal((await ok(directPath)).project.budget.used, 1);
     await ok(directPath + '/cancel', {});
-    assert.equal((await phone(path + '/history', 'GET', ios, credential)).status, 200);
-    assert.equal((await phone(path + '/history', 'POST', android, credential, {})).status, 403);
+    const archived = await ok<HistoryPage>(directPath + '/history');
+    const meetingEvent = archived.events.find(e => e.message === 'Owner opened meeting #1 round 1');
+    assert.ok(meetingEvent?.frame);
+    const earlier = archived.checkpoints[meetingEvent.frame];
+    assert.equal(earlier.phase, 'executing');
+    assert.equal(earlier.jobs.find(j => j.id === directWork?.job.id)?.status, 'running');
+    assert.equal(archived.checkpoints[archived.events[0].frame!].phase, 'cancelled');
+    assert.doesNotMatch(JSON.stringify(archived), /Review evidence|Confirm|Time limit/);
     assert.equal((await phone('/team-templates', 'GET', android, credential)).status, 403);
     assert.equal((await phone('/company/control', 'GET', android, credential)).status, 200);
     assert.equal((await phone('/team-templates', 'POST', ios, credential, {})).status, 403);

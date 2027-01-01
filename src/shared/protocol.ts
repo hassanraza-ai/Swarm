@@ -150,6 +150,7 @@ export const townHallConnection = z.object({
 });
 export type TownHallConnection = z.infer<typeof townHallConnection>;
 export const townHallPost = townHallMessage.extend({
+  meetingId: id.optional(),
   id, replyTo: id.nullable(), kind: z.enum(['owner', 'agent', 'github']),
   author: name, role: name, generation: z.number().int().positive(),
   jobId: id.nullable(), createdAt: z.string(),

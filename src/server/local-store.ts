@@ -23,6 +23,7 @@ import { checked } from '../runner/process.js';
 import type { Database } from './db.js';
 import { HttpError, requireCondition } from './errors.js';
 import * as workflow from './workflow.js';
+import { meetingSchema } from './meetings.js';
 import { backfillDiscussion, townHallSchema } from './town-hall.js';
 
 export function archivesSource(mode: string): mode is 'inspect' | 'implement' | 'review' | 'deliver' {
@@ -125,6 +126,10 @@ function handoff(view: ProjectView) {
     ...(project.question ? ['', 'Owner input needed: ' + project.question.prompt] : []),
     ...(project.delivery ? ['', '## Verified delivery', '', project.delivery.url ?? project.delivery.branch ?? '',
       'Commit: ' + project.delivery.sha, ...project.delivery.checks.map(check => '- Passed: ' + check)] : []),
+    ...(view.meetings?.length ? ['', '## Project meetings', '', ...view.meetings.slice(0, 5).map(m =>
+      '- #' + m.number + ' · ' + m.state + ' · ' + m.agenda + (m.outcome?.type === 'decide'
+        ? '\n  Decision: ' + m.outcome.decision + '\n  Dissent: ' + m.outcome.dissent +
+          '\n  Follow-up: ' + m.outcome.responsible + ' · ' + m.outcome.taskTitle : ''))] : []),
     '', '## Recent activity', '', ...events.slice(0, 12).reverse().map(event => '- ' + event.createdAt + ' · ' + event.message.replace(/\s+/g, ' ').slice(0, 260)),
     ...(discussion.length ? ['', '## Town Hall', '', ...discussion.slice(-8).map(post =>
       '- ' + post.role + ' · ' + post.text.replace(/\s+/g, ' ').slice(0, 280))] : []),
@@ -137,7 +142,7 @@ async function projectFiles(db: DatabaseSync, pkg: Package, force: boolean) {
   if (!force && lastEvent === pkg.lastEvent) return;
   const view = await workflow.details(adapt(db), pkg.id, true);
   await atomicWrite(join(pkg.path, 'project.json'), JSON.stringify({
-    version: 1, project: view.project, reviewer: view.reviewer, assignments: view.assignments, revisions: view.revisions, jobs: view.jobs,
+    version: 1, project: view.project, meetings: view.meetings, reviewer: view.reviewer, assignments: view.assignments, revisions: view.revisions, jobs: view.jobs,
   }, null, 2) + '\n');
   await atomicWrite(join(pkg.path, 'history.jsonl'), [...view.events].reverse().map(event => JSON.stringify(event)).join('\n') + '\n');
   await atomicWrite(join(pkg.path, 'town-hall.jsonl'), view.discussion.map(post => JSON.stringify(post)).join('\n') +
@@ -248,7 +253,7 @@ export class LocalStore {
         requireCondition(row.length === 1 && row[0].id === meta.id, 'Package database does not match its manifest', 422);
         if (!existing) {
           db.exec('BEGIN IMMEDIATE');
-          db.exec(historySchema + townHallSchema + staffingSchema + mailboxSchema + budgetSchema + knowledgeSchema + transferSchema);
+          db.exec(historySchema + townHallSchema + meetingSchema + staffingSchema + mailboxSchema + budgetSchema + knowledgeSchema + transferSchema);
           await backfillDiscussion(adapt(db));
           await withCheckpoints(adapt(db), client => workflow.requeueLocalAttempts(client, pkg.id, localRunnerId));
           db.exec('COMMIT');
@@ -300,7 +305,7 @@ export class LocalStore {
         const db = this.connectProject(staging);
         try {
           db.exec(projectSchema);
-          db.exec(historySchema + townHallSchema + staffingSchema + mailboxSchema + budgetSchema + knowledgeSchema + transferSchema);
+          db.exec(historySchema + townHallSchema + meetingSchema + staffingSchema + mailboxSchema + budgetSchema + knowledgeSchema + transferSchema);
           db.exec('BEGIN IMMEDIATE');
           await withCheckpoints(adapt(db), client => workflow.createProject(client, setup, id));
           db.exec('COMMIT');

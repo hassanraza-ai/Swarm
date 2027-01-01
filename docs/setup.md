@@ -199,9 +199,15 @@ Use the desktop build for local execution. For phone access, open your authentic
 
 This is the installable web client. It uses the same server and owner session model as the dashboard. Agent execution stays on the enrolled computers. Reconnect before acting on decisions. The offline screen does not cache project records or queue writes.
 
-### Navigate Headquarters
+### Hold a project meeting
 
-Select a room in the floor plan or **2D list**. Each zone shows up to four projects in tab order. Select **View decisions** to jump to the inbox. The room summary shows up to three tasks, with blockers first. Open a task by title, use **Resume project** to return to the current section or **Open office** to visit the desks. The floor previews up to two active assignments per room. A lost connection hides live activity until the board refreshes. The floor and office share your graphics preference.
+In an approved project that is executing or blocked, open **Town Hall → Project meetings**. Enter an agenda and the artifact you expect. Choose one to six roles, including the task reviewer if one is assigned. Set one to three rounds and a single deadline of one to sixty minutes. Open the first round. Other project members can read the discussion.
+
+Each invited role can reply once per round from a live implementation or review job. The coordinator checks the job lease and role. An idle employee, a snapshot-only provider or a job that finishes before seeing the question may never respond. Calling a meeting starts zero additional attempts. Reading or answering inside an existing job can still use tokens and time under that provider's limits. Opening a new round ends the old one and keeps the original deadline.
+
+Review the replies before deciding. Record the decision, dissent (including any absence of objections), evidence and the participant responsible for following up on an approved task. This links the task without changing assignments, acceptance criteria or approval. Request a revised plan for scope changes. The owner can close or cancel after time expires. Starting another project run retires any unfinished meeting from the old run.
+
+Use **Earlier** and **Later** to browse previous records. Local packages include every meeting in `project.json` and the discussion in `town-hall.jsonl`. Treat both as private project data. Meeting posts can reach agents in the project. Keep secrets out. Swarm does not publish these records to GitHub automatically.
 
 ### Replay an earlier run
 
@@ -210,6 +216,10 @@ Open **Activity** and select **Replay history**. Use the slider, arrow keys or *
 Each checkpoint captures the project phase, revision approval, jobs, assignment details, attempts and available commit IDs when an activity transaction commits. Messages recorded together share that final state. Older messages without a checkpoint remain readable. Replay cannot reconstruct an unrecorded state or restore a working tree. Checkpoints stay in the project database. The portable `history.jsonl` export remains a log of messages.
 
 ### Explore an office
+
+Choose **3D floor** at Headquarters to see up to four rooms together. Use the arrows to change zones. Choose **2D list** for the same choices without the scene. Each label selects a project. The summary shows up to three priority tasks and the active count. The room model shows at most two occupied desks. A blocked task takes priority over a running task. If the board connection drops, the summary hides task links until updates resume.
+
+Use **Resume project** to return to the last section, **Open office** to go straight to the room, or **View decisions** to jump to the inbox. [Desktop floor](assets/hq-floor.png) · [Phone-width floor](assets/hq-floor-mobile.png)
 
 Open a project and select **Office**. Managed projects start with the lead desk and add role desks when the plan arrives. Direct assignments start with one assignee desk. Select a person in the room or use the named desk buttons underneath. Every three desks form a zone. The panel shows current work, the computer and assigned acceptance criteria. During implementation a seated worker moves only while the assigned job is running and the runner is online. Reduced motion disables typing.
 

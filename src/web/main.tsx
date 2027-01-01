@@ -3,6 +3,7 @@ import { Headquarters } from './headquarters.js';
 import { SavedTeams } from './teams.js';
 import { DirectFields, directInput } from './direct.js';
 import { ProjectTabs, useRoomTabs } from './tabs.js';
+import { Meetings } from './meetings.js';
 import { Knowledge } from './knowledge.js';
 import { usePoll } from './poll.js';
 import type { CardSummary } from '../shared/cards.js';
@@ -332,6 +333,7 @@ function ProjectPage({ view, runners, workspace, refresh, room, updateRoom, empl
     {revising && <section className="panel"><h2>Request a revision</h2>
       <SetupFields employees={employees} runners={runners} workspace={workspace} setup={project.setup} busy={busy}
         onSubmit={(setup, feedback) => void action('revise', { setup, feedback })}/></section>}
+    {section === 'Town Hall' && <Meetings view={view} refresh={refresh}/>}
     {section === 'Town Hall' && <TownHall room={room} updateRoom={updateRoom} view={view} plan={displayPlan} runners={runners}
       onTeam={() => setSection('Team')} onPost={async message => {
         await api('/projects/' + project.id + '/town-hall', message);

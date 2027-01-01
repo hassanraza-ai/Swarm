@@ -2,6 +2,7 @@ import { history, historyQuery } from './history.js';
 import { measurement } from '../shared/metering.js';
 import { recordUsage, runUsage } from './usage.js';
 import { accessHold, restoreAccess } from './github-access.js';
+import { meetingChange } from '../shared/meeting-change.js';
 import { wikiChange, wikiSearch, changePage, searchPages } from './knowledge.js';
 import { control, previewControl } from './control.js';
 import { companyBoard } from './board.js';
@@ -349,6 +350,15 @@ export function createApp(db: Pool | LocalStore, options: Options) {
     const project = id.parse(req.params.id), change = wikiChange.parse(req.body);
     const actor = res.locals.githubLogin ? '@' + res.locals.githubLogin : 'Workspace owner';
     res.json(await act(db => changePage(db, project, actor, change), { project }));
+  });
+  owner.get('/projects/:id/meetings/:number', async (req, res) => {
+    const project = id.parse(req.params.id), number = z.coerce.number().int().positive().max(2147483647).parse(req.params.number);
+    res.json(await act(db => workflow.pastMeeting(db, project, number), { project, readOnly: true }));
+  });
+  owner.post('/projects/:id/meetings', async (req, res) => {
+    const project = id.parse(req.params.id), change = meetingChange.parse(req.body);
+    await act(db => workflow.meeting(db, project, change), { project });
+    res.json({ ok: true });
   });
   owner.post('/projects/:id/town-hall', async (req, res) => {
     const projectId = id.parse(req.params.id);

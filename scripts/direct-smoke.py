@@ -4,12 +4,15 @@ Starts a disposable loopback server and local reference runner. All projects,
 employee permissions and Git commits stay under a temporary SWARM_HOME.
 Set CHROMIUM to use an existing Chromium executable. Pass --teams to test
 reusing a roster across managed projects instead of direct assignments.
+Pass --meetings to exercise the Town Hall relay during direct assignments.
+Pass --floor to test five rooms in 3D and 2D using software WebGL.
 """
 
 import argparse
 import json
 import os
 from pathlib import Path
+import shutil
 import socket
 import subprocess
 import tempfile
@@ -21,7 +24,38 @@ from playwright.sync_api import expect, sync_playwright
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def exercise(page, url, api, width, paths, runner, worker, reviewer):
+def exercise_meeting(page, api, path):
+    page.get_by_role("button", name="Town Hall", exact=True).click()
+    panel = page.locator("details.meetings")
+    panel.locator("summary").first.click()
+    panel.get_by_label("Agenda").fill("Choose verification")
+    panel.get_by_label("Expected artifact").fill("Verification note")
+    panel.get_by_label("Sam · Assignee").check()
+    panel.get_by_role("button", name="Open first round").click()
+    expect(panel).to_contain_text("Use a title check", timeout=12000)
+    panel.get_by_text("Ask another question", exact=True).click()
+    panel.get_by_label("Next question").fill("Which line?")
+    panel.get_by_role("button", name="Open next round").click()
+    expect(panel).to_contain_text("Compare the first line", timeout=12000)
+    expect(panel.get_by_text("Ask another question", exact=True)).to_have_count(0)
+    panel.get_by_text("Record a decision", exact=True).click()
+    panel.get_by_label("Decision", exact=True).fill("Use title")
+    panel.get_by_label("Dissent").fill("No objections received")
+    panel.get_by_label("Artifact or evidence").fill("Verification note from both rounds")
+    panel.get_by_label("Follow-up owner").select_option("assignee")
+    panel.get_by_label("Follow-up task").select_option("direct")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+    panel.get_by_role("button", name="Save and close meeting").click()
+    expect(panel).to_contain_text("decided")
+    record = api(path)["meetings"][0]
+    assert record["outcome"]["task"] == "direct"
+    assert [len(r["replies"]) for r in record["rounds"]] == [1, 1]
+    panel.get_by_role("link").click()
+    expect(page.locator("dialog[open]")).to_contain_text("Sam")
+    page.locator("dialog[open]").get_by_role("button", name="Close", exact=True).click()
+
+
+def exercise(page, url, api, width, paths, runner, worker, reviewer, meetings):
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.set_default_timeout(15_000)
@@ -117,6 +151,8 @@ def exercise(page, url, api, width, paths, runner, worker, reviewer):
     button("Resume all rooms").press("Enter")
     expect(button("Pause company")).to_be_visible()
     owner.close()
+    if meetings:
+        exercise_meeting(page, api, path)
     for _ in range(180):
         view = api(path)
         if view["project"]["phase"] in ("delivered", "blocked"):
@@ -238,7 +274,61 @@ def exercise_team(page, url, api, width, runner, worker, reviewer):
     print(width, "delivered with 3 independent reviews", result["project"]["delivery"]["sha"])
 
 
-def run(home, teams):
+def exercise_floor(browser, url, api, runner, worker):
+    rooms = {}
+    for name in ["Research", "Engineering", "Mobile", "Operations", "Customer success"]:
+        check = dict(executable="node", args=["-e", "require('node:fs').accessSync('swarm-demo/direct.txt')"])
+        setup = dict(name=name, repository="local", branch="main", objective="Check " + name, constraints="",
+                     lead=dict(runnerId=runner, adapter="reference"), runnerIds=[runner], publisherId=runner,
+                     limits=dict(attempts=1, minutes=5),
+                     direct=dict(employeeId=worker, acceptance=["Title is present"], check=check))
+        rooms[name] = api("projects", setup)["id"]
+    for _ in range(240):
+        if all(p["phase"] == "review" for p in api("projects")):
+            break
+        time.sleep(.25)
+    assert all(p["phase"] == "review" for p in api("projects"))
+    for width in (1366, 375):
+        page = browser.new_page(viewport={"width": width, "height": 960}, reduced_motion="reduce")
+        errors = []
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.set_default_timeout(18000)
+        page.goto(url)
+
+        def click(label):
+            page.get_by_role("button", name=label, exact=True).click()
+
+        click("3D floor")
+        expect(page.locator(".lobby-map.mapped")).to_be_visible()
+        labels = page.locator(".lobby-map button strong")
+        expect(labels).to_have_count(4)
+        page.wait_for_function("Array.from(document.querySelectorAll('.lobby-map button')).every(b => b.style.left)")
+        first = labels.all_text_contents()
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+        for idx, name in enumerate(first):
+            labels.nth(idx).click()
+            expect(page.locator(".room-summary h2")).to_have_text(name)
+        click("Next zone")
+        expect(labels).to_have_count(1)
+        name = labels.inner_text()
+        assert set(first + [name]) == set(rooms)
+        click("Open office →")
+        page.wait_for_url(url + "/projects/" + rooms[name])
+        expect(page.get_by_role("button", name="Office", exact=True)).to_have_attribute("aria-current", "page")
+        click("HQ")
+        expect(labels).to_have_count(1)
+        click("Previous zone")
+        expect(labels).to_have_text(first)
+        click("2D list")
+        expect(page.locator("canvas")).to_have_count(0)
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+        assert not errors, errors
+        print(width, first, name, "3D and 2D zones, office routing passed")
+        page.close()
+    assert all(p["budget"]["used"] == 0 and p["phase"] == "review" for p in api("projects"))
+
+
+def run(home, teams, meetings, floor):
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
         port = listener.getsockname()[1]
@@ -254,6 +344,12 @@ def run(home, teams):
     env = {k: v for k, v in os.environ.items() if not k.startswith("SWARM_")}
     env.update(SWARM_STORAGE="local", SWARM_LOCAL_ADAPTER="reference", SWARM_HOME=home,
                PORT=str(port), HOST="127.0.0.1")
+    if meetings:
+        config = Path(home, "providers.json")
+        config.write_text(json.dumps([dict(name="meeting-actor", command=shutil.which("node"),
+            args=[str(ROOT / "scripts" / "meeting-actor.mjs")], modes=["implement", "review"])]))
+        env.pop("SWARM_LOCAL_ADAPTER")
+        env["SWARM_LOCAL_ADAPTERS_FILE"] = str(config)
     server = subprocess.Popen(["node", "dist/server/index.js"], env=env, cwd=ROOT)
     try:
         for _ in range(150):
@@ -271,15 +367,19 @@ def run(home, teams):
         worker = api("employees", dict(name="Sam", title="Developer"))["id"]
         reviewer = api("employees", dict(name="Ava", title="Reviewer"))["id"]
         with sync_playwright() as playwright:
-            browser = playwright.chromium.launch(executable_path=os.getenv("CHROMIUM"), args=["--disable-webgl"])
+            graphics = ["--enable-unsafe-swiftshader", "--use-gl=angle", "--use-angle=swiftshader"]
+            browser = playwright.chromium.launch(executable_path=os.getenv("CHROMIUM"),
+                                                 args=graphics if floor else ["--disable-webgl"])
             paths = {}
             try:
+                if floor:
+                    return exercise_floor(browser, url, api, runner, worker)
                 for width in (375, 1360):
                     page = browser.new_page(viewport={"width": width, "height": 812}, reduced_motion="reduce")
                     if teams:
                         exercise_team(page, url, api, width, runner, worker, reviewer)
                     else:
-                        exercise(page, url, api, width, paths, runner, worker, reviewer)
+                        exercise(page, url, api, width, paths, runner, worker, reviewer, meetings)
                     page.close()
             finally:
                 browser.close()
@@ -294,7 +394,10 @@ def run(home, teams):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--teams", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--teams", action="store_true")
+    mode.add_argument("--meetings", action="store_true")
+    mode.add_argument("--floor", action="store_true")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as home:
-        run(home, args.teams)
+        run(home, args.teams, args.meetings, args.floor)

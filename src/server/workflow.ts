@@ -1,4 +1,6 @@
 import { appendEvent } from './history.js';
+import { changeMeeting, meetingHistory, meetingReply } from './meetings.js';
+import type { MeetingChange } from '../shared/meetings.js';
 import type { TeamMapping, TeamPreview } from '../shared/teams.js';
 import { loadTeam } from './teams.js';
 import { readPolicy, restriction, authorizeAssignment } from './employee-access.js';
@@ -107,6 +109,7 @@ export async function details(db: Reader, id: string, fullHistory = false): Prom
       runnerId: j.runner_id, adapter: j.adapter, taskId: j.task_id, error: j.error, result: j.result,
       ...(fullHistory ? { input: j.input } : {}),
     })),
+    meetings: await meetingHistory(db, p, fullHistory ? 'all' : 'latest'),
     discussion: await posts(db, p.id, fullHistory ? undefined : 150),
     events: events.map(e => ({ id: String(e.id), generation: e.generation, message: e.message, createdAt: e.created_at.toISOString() })),
   };
@@ -116,8 +119,20 @@ export async function activity(db: Database, p: Project, message: string) {
   await db.query('UPDATE projects SET updated_at=now() WHERE id=$1', [p.id]);
 }
 
+export async function meeting(db: Database, projectId: string, change: MeetingChange) {
+  const p = await project(db, projectId);
+  await activity(db, p, await changeMeeting(db, p, (await revisions(db, p))[0], change));
+}
+
+export async function pastMeeting(db: Database, projectId: string, number: number) {
+  const [item] = await meetingHistory(db, await project(db, projectId), number);
+  requireCondition(item, 'Meeting not found', 404);
+  return item;
+}
+
 export async function postOwnerMessage(db: Database, projectId: string, message: TownHallMessage) {
   const p = await project(db, projectId);
+  await meetingReply(db, p, message);
   const id = await savePost(db, p.id, p.generation, ownerActor, message);
   await activity(db, p, 'Owner posted in Town Hall');
   return id;
@@ -133,7 +148,11 @@ export async function postAgentMessage(db: Database, runner: Runner, jobId: stri
   const { j, p } = await leasedJob(db, runner, jobId, lease);
   requireCondition(j.adapter, 'Only agent assignments can post in Town Hall', 422);
   const actor = assignmentActor(j);
+  const role = j.mode === 'review' ? '$reviewer' : j.mode === 'implement' ? j.input.task?.role : undefined;
+  const live = runner.registration.adapters.find(a => a.name === j.adapter)?.manifest?.discussion !== 'snapshot';
+  const respond = await meetingReply(db, p, message, role && live ? { role, author: actor.author, jobId } : undefined);
   const id = await savePost(db, p.id, p.generation, actor, message);
+  await respond?.(id);
   await activity(db, p, actor.role + ' posted in Town Hall');
   return id;
 }

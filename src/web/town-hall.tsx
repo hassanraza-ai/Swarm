@@ -102,10 +102,10 @@ export function TownHall({ view, plan, runners, onPost, onTeam, room, updateRoom
                     {parent ? parent.author + ' · ' + excerpt(parent.text) : 'Reply to an earlier post'}
                   </p>}
                   <p className="hall-text">{messageText(post.text)}</p>
-                  <button type="button" className="hall-reply" onClick={() => {
+                  {post.meetingId ? <small>Meeting record</small> : <button type="button" className="hall-reply" onClick={() => {
                     setReply(post.id);
                     input.current?.focus();
-                  }}>Reply<span className="sr-only"> to {post.author}</span></button>
+                  }}>Reply<span className="sr-only"> to {post.author}</span></button>}
                 </div>
               </li>;
             })}

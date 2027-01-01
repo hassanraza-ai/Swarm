@@ -186,6 +186,14 @@ ul { padding-left: 1.2rem; }
   position: absolute; width: 1px; height: 1px; padding: 0;
   margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
 }
+.meetings { margin-top: 15px; }
+.meetings > summary .status { margin-left: 6px; text-transform: capitalize; }
+.meetings > .inline, .meeting-round { margin: 12px 0; }
+.meeting-round { padding: 12px 16px; background: #edf3ec; border-radius: 8px; font-size: .9rem; }
+.meeting-round p { margin: 6px 0 0; }
+.meetings form > *, .meetings label, .meetings select { min-width: 0; }
+.meetings .form { max-width: 760px; }
+
 .hall-layout {
   display: grid; grid-template-columns: minmax(0, 1fr) minmax(230px, .43fr);
   gap: 17px; align-items: start; margin-top: 17px;
@@ -487,7 +495,7 @@ article.graph-node::after { left: calc(100% + 20px); }
 .lobby-map i[data-state=blocked] { background: #f37c5c; }
 .lobby-map i:is([data-state=owner_input],[data-state=review]) { background: #f3b447; }
 .lobby-map.mapped nav { position: absolute; inset: 0; padding: 0; display: block; pointer-events: none; }
-.lobby-map.mapped button { position: absolute; transform: translate(-50%,-50%); z-index: 1; pointer-events: auto;
+.lobby-map.mapped button { position: absolute; width: max-content; transform: translate(-50%,-50%); z-index: 1; pointer-events: auto;
   font-size: .87rem; box-shadow: 0 3px 9px #19342d2b; padding: 7px 12px; border-radius: 9px; gap: 1px;
   min-height: 44px; max-width: 29%; }
 .lobby-map.mapped button strong { min-width: 0; text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
