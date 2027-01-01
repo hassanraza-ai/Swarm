@@ -22,3 +22,25 @@ export interface WikiResults {
   pages: WikiPage[];
   more: boolean;
 }
+
+export interface WikiRecipient {
+  job: string;
+  scope: string;
+  mode: 'implement' | 'review';
+  task: string;
+  label: string;
+  employee: string;
+  employeeId: string;
+  runner: string;
+  runnerId: string;
+  adapter: string;
+  provider: string;
+  attempt: number;
+  submission?: string;
+  pending?: { id: string; revision: number; active: boolean };
+}
+
+export interface WikiSharing {
+  generation: number;
+  recipients: WikiRecipient[];
+}

@@ -1,3 +1,4 @@
+import { wikiGrantSchema } from './wiki-grants.js';
 import { advanceRoutine, dueProjects, routineSchema } from './routines.js';
 import { deliverableSchema } from './deliverables.js';
 import { changeRunner, outstanding, previewRunner, runnerControlSchema, type RunnerChange } from './runner-control.js';
@@ -187,6 +188,9 @@ export class LocalStore {
       `);
       db.exec(runnerControlSchema);
       db.exec(routineSchema);
+      db.exec(wikiGrantSchema);
+      // A reopened or restored package needs fresh consent, even at the same path.
+      db.exec('DELETE FROM wiki_grants');
       db.exec(controlSchema);
       db.exec(directorySchema + templateSchema + departmentSchema);
       db.exec(loginSchema);
@@ -563,7 +567,7 @@ export class LocalStore {
       const start = rooms.findIndex(room => room.id === this.previousRoom.get(runner.id)) + 1;
       for (const pkg of [...rooms.slice(start), ...rooms.slice(0, start)]) {
         const claim = await this.use(pkg, db => workflow.claim(db, runner,
-          runner.registration.slots - active + (totalByPackage.get(pkg.id) ?? 0), busy));
+          runner.registration.slots - active + (totalByPackage.get(pkg.id) ?? 0), busy, true));
         if (!claim) continue;
         this.previousRoom.set(runner.id, pkg.id);
         if (claim.job.project.repository === 'local') {
