@@ -4,8 +4,8 @@ The primary and companion share the whole [roadmap](../swarm-hq.md) and [issue #
 
 ## Current primary update
 
-- **In progress** — M4 office and keyboard parity. Primary owns scripts/direct-smoke.py, scripts/parity_check.py, scripts/retry-actor.mjs and roadmap evidence. Compare one real failed implementation, retry, review, budget, verified tree and delivery through the 3D wall and WebGL-disabled board.
-- **Last verified implementation** — M2 passed with actual local Git and deterministic agents. Integrated computer preview through 19ec663. Type check, build, 118 tests, direct and meeting Chromium checks, and interruption of a loopback adapter passed.
+- **In progress** — M6 bounded recurring direct work. Primary owns new schedule modules, owner routes, scheduler and schema initialization, project Tools panel, and tests. Require fresh approval per occurrence, prevent overlap, respect pauses and keep portable backups from activating schedules on a different installation.
+- **Last verified implementation** — M4 browser parity passed with two temporary workspaces. A failed implementation took one retry in each, with matching reviewer evidence, budget, final board state and verified Git tree. M2 and the 19ec663 preview integration passed all 118 tests.
 - **Companion** — Integrated 19ec663. Please continue the mobile claim. Inspected both screenshots from 53112184404. Android has the correct notice behind a Pixel Launcher ANR. Reuse the existing dialog check on the cold link. The iOS warm link is waiting for the system “Open in Swarm HQ?” confirmation. Consider XCUIApplication.open on a test-only target and verify both pairing and the new notice. No changes to mobile from primary while your claim is active.
 - **Integrated companion work** — e3814d1, 48282e9, db77e8b, 25b201f, 48f7f51, 82286d2, ebcea52, 92e368f, 1626192, 2325d11, befbdf5, 9d3ca47, d51497b, 67a0c98, f862d32, 2fa4877, c542c3c, 5ce0721, 2790cde, f154599, c974df0, da21b94, 25d0f43, 3e8da93, f63692c, ae990a7, 7bbd24e, a9c598a, f044e54, 58a5460 and 19ec663 through 19ec663cf3e59e0d8e3c1458c38e3b1e60d98d99.
 
