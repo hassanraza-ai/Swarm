@@ -5,6 +5,7 @@ employee permissions and Git commits stay under a temporary SWARM_HOME.
 Set CHROMIUM to use an existing Chromium executable. Pass --teams to test
 reusing a roster across managed projects instead of direct assignments.
 Pass --meetings to exercise the Town Hall relay during direct assignments.
+Pass --revisions to compare multiple proposals with the last approved plan.
 Pass --floor to test five rooms in 3D and 2D using software WebGL.
 """
 
@@ -552,7 +553,79 @@ def exercise_floor(browser, url, api, runner, worker):
     assert all(p["budget"]["used"] == 0 and p["phase"] == "review" for p in api("projects"))
 
 
-def run(home, teams, meetings, floor):
+def exercise_revisions(browser, url, api, runner, worker):
+    def setup(number):
+        check = dict(executable="node", args=["-e", "/*" + "x" * 180 + "*/", "check  " + str(number)])
+        return dict(name="Revision demo", repository="local", branch="main", objective="Verify the heading",
+                    constraints="", lead=dict(runnerId=runner, adapter="reference"), runnerIds=[runner],
+                    publisherId=runner, limits=dict(attempts=1, minutes=5),
+                    direct=dict(employeeId=worker, acceptance=["Criterion " + str(number)], check=check))
+
+    path = "projects/" + api("projects", setup(1))["id"]
+
+    def wait_for(phase):
+        for _ in range(180):
+            state = api(path)
+            if state["project"]["phase"] == phase:
+                return state["revisions"]
+            time.sleep(.25)
+        raise TimeoutError(state["jobs"])
+
+    first = wait_for("review")[0]
+    people = [dict(roleId="assignee", employeeId=worker)]
+    # Cancel the approved run before dispatch, then supersede two proposals.
+    control = "runners/" + runner + "/control"
+    api(control, dict(paused=True, version=0))
+    api(path + "/approve", dict(revisionId=first["id"], people=people))
+    api(path + "/cancel", {})
+    api(control, dict(paused=False, version=1))
+    for number in (2, 3, 4):
+        api(path + "/revise", dict(feedback="Revise check", setup=setup(number)))
+        revisions = wait_for("review")
+        assert revisions[0]["number"] == number
+
+    for width in (375, 1360):
+        errors = []
+        page = browser.new_page(viewport={"width": width, "height": 812}, reduced_motion="reduce")
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.goto(url + "/" + path)
+        page.get_by_role("button", name="View plan").press("Enter")
+        open_review = page.get_by_role("button", name="Review and start")
+        open_review.press("Enter")
+        dialog = page.get_by_role("dialog", name="Review revision 4")
+        comparison = dialog.get_by_role("region", name="Plan comparison")
+        picker = comparison.get_by_label("Compare against")
+        expect(picker).to_have_value(first["id"])
+        expect(comparison).to_contain_text("Changes since approved revision 1")
+        expect(comparison).to_contain_text("check  1")
+        expect(comparison).to_contain_text("check  4")
+        task = comparison.locator("summary").filter(has_text="Task direct")
+        task.press("Enter")
+        expect(comparison.get_by_text("Criterion 1", exact=True)).to_be_visible()
+        expect(comparison.get_by_text("Criterion 4", exact=True)).to_be_visible()
+        assert dialog.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+        picker.select_option(revisions[1]["id"])
+        expect(comparison).to_contain_text("Changes since unapproved draft 3")
+        expect(comparison).to_contain_text("check  3")
+        expect(comparison).not_to_contain_text("check  1")
+        page.keyboard.press("Escape")
+        expect(dialog).not_to_be_visible()
+        open_review.press("Enter")
+        expect(picker).to_have_value(first["id"])
+        assert api(path)["project"]["phase"] == "review"
+        if width == 1360:
+            picker.select_option(revisions[2]["id"])
+            with page.expect_response(lambda r: r.url.endswith("/approve")) as approved:
+                dialog.get_by_role("button", name="Approve revision 4 and start").press("Enter")
+            assert approved.value.ok, approved.value.text()
+            assert approved.value.request.post_data_json == dict(revisionId=revisions[0]["id"], people=people)
+            assert [row["approved"] for row in wait_for("delivered")] == [True, False, False, True]
+        assert not errors, errors
+        print(width, "last approval, draft comparison and baseline reset passed")
+        page.close()
+
+
+def run(home, teams, meetings, floor, revisions):
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
         port = listener.getsockname()[1]
@@ -596,6 +669,8 @@ def run(home, teams, meetings, floor):
                                                  args=graphics if floor else ["--disable-webgl"])
             paths = {}
             try:
+                if revisions:
+                    return exercise_revisions(browser, url, api, runner, worker)
                 if floor:
                     return exercise_floor(browser, url, api, runner, worker)
                 for width in (375, 1360):
@@ -622,6 +697,7 @@ if __name__ == "__main__":
     mode.add_argument("--teams", action="store_true")
     mode.add_argument("--meetings", action="store_true")
     mode.add_argument("--floor", action="store_true")
+    mode.add_argument("--revisions", action="store_true")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as home:
-        run(home, args.teams, args.meetings, args.floor)
+        run(home, args.teams, args.meetings, args.floor, args.revisions)

@@ -323,6 +323,18 @@ ul { padding-left: 1.2rem; }
 .review-sheet header { position: sticky; top: 0; background: var(--paper); padding-block: 16px; }
 .review-sheet section { border-top: 1px solid var(--line); }
 .review-sheet > button { width: 100%; min-height: 44px; }
+.plan-diff { padding-bottom: 10px; }
+.plan-diff label { margin-top: 10px; }
+.plan-diff details { padding: 0; border: 1px solid var(--line); border-radius: 8px; }
+.plan-diff summary { padding: 12px; color: var(--accent); font-size: .9rem; }
+.comparison-field { padding: 0 12px 10px; font-size: .86rem; }
+.comparison-field dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: 6px; margin: 4px 0; }
+.comparison-field dl > div { padding: 10px; border-radius: 6px; background: #f5efe8; }
+.comparison-field dl > .proposed { background: #e7f3ea; }
+.comparison-field dt { font-weight: 650; color: var(--muted); font-size: .78rem; }
+.comparison-field dd { margin: 5px 0 0; white-space: pre-wrap; }
+.comparison-field ol { margin: 0; padding-left: 1.25rem; }
+.comparison-field li { color: var(--ink); }
 .project-actions { flex-wrap: wrap; }
 .directory-row { border-top: 1px solid var(--line); min-width: 0; overflow-wrap: anywhere; }
 .directory-row button.hall-person { background: transparent; border: 0; text-align: left; width: 100%; color: inherit; padding: 14px 0; }
