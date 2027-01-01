@@ -215,3 +215,41 @@ test('only the implementing desk types, while a lead plans and another desk wait
   equal(desks[1].state, 'Working');
   equal(desks[2].state, 'Waiting');
 });
+
+test('the room wall includes distant zones and ranks failed causes above held work by impact', async () => {
+  const { teamWall } = await import('../src/web/wall.js');
+  const view = fixture();
+  const plan = view.revisions[0].plan;
+  plan.roles.push({ ...plan.roles[0], id: 'engineer', title: 'Data engineer' });
+  plan.tasks[0].role = 'engineer';
+  plan.tasks.push({ ...plan.tasks[1], id: 'deliver', dependsOn: ['edit'] },
+    { ...plan.tasks[0], id: 'other', role: 'writer', dependsOn: [] });
+  view.jobs[1] = { ...job, status: 'failed' };
+  view.jobs.push({ ...job, id: 'other', taskId: 'other', status: 'failed' });
+  const wall = teamWall(desksFor(view, [runner], 1));
+  deepStrictEqual(wall.items.map(item => item.card.key), ['plan/write', 'plan/other', 'plan/edit', 'plan/deliver']);
+  equal(wall.items[0].owner, 'Data engineer');
+  equal(wall.items[0].zone, 2);
+  equal(wall.items[0].card.impact, 2);
+  deepStrictEqual(wall.counts, { Blocked: 4, Active: 0, Done: 0, Pending: 0, Cancelled: 0 });
+  view.project.generation++;
+  equal(teamWall(desksFor(view, [runner], 1)).items.length, 0);
+});
+
+test('the wall separates receipts, acceptance, cancellation, lost contact and last known states', async () => {
+  const { teamWall } = await import('../src/web/wall.js');
+  const view = fixture();
+  const build = (now = 1, stale = false) => teamWall(desksFor(view, [runner], now, [], [], stale));
+  equal(build().counts.Active, 1);
+  equal(build().stale, false);
+  equal(build(1, true).stale, true);
+  equal(build(60000).items[0].offline, true);
+  equal(build(60000).stale, true);
+  view.jobs[1] = { ...job, status: 'done' };
+  view.threads = [{ id: 'receipt', taskId: 'write', repository: 'test/project', issue: 4, state: 'uncertain' }];
+  equal(build().counts.Pending, 2);
+  equal(build().counts.Done, 0);
+  view.threads[0].state = 'confirmed';
+  view.project.phase = 'cancelled';
+  deepStrictEqual(build().counts, { Blocked: 0, Active: 0, Done: 1, Pending: 0, Cancelled: 1 });
+});

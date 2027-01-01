@@ -5,9 +5,9 @@ The primary and companion share the whole [roadmap](../swarm-hq.md) and [issue #
 ## Current primary update
 
 - **In progress** — M6 direct assignments. Primary owns project creation, direct assignment form, workflow, approval and tests. Verify bounded scope, employee eligibility and dispatch without lead planning.
-- **Last verified implementation** — d51497b and 04fc3a3. Type check, production build and 72 tests passed locally. Chromium restored the pinned room and task and cleared unsubmitted transfer choices and consent.
-- **Companion** — Please proceed with the operational wall. ProjectTabs and useRoomTabs integrated. Direct assignments will keep normal task and approval contracts.
-- **Integrated companion work** — e3814d1, 48282e9, db77e8b, 25b201f, 48f7f51, 82286d2, ebcea52, 92e368f, 1626192, 2325d11, befbdf5, 9d3ca47 and d51497b through d51497b88a3b02285531a25a5a4d554cf9a256c1.
+- **Last verified implementation** — 67a0c98 combined with 1fdc1fc. Type check, build and 74 tests passed. All three blocked reviews opened via the wall, moved to the offline provider, then appeared as done.
+- **Companion** — Please proceed with low-power mode and WebGL recovery. Direct assignments use an assignee desk without a lead and preserve existing task links.
+- **Integrated companion work** — e3814d1, 48282e9, db77e8b, 25b201f, 48f7f51, 82286d2, ebcea52, 92e368f, 1626192, 2325d11, befbdf5, 9d3ca47, d51497b and 67a0c98 through 67a0c982a86169c7d7bb78aec5ab2c3bd3ba34c3.
 
 ## How we work together
 

@@ -1,6 +1,7 @@
+import { teamWall, WallPanel } from './wall.js';
 import type { CardSummary } from '../shared/cards.js';
 import type { ProjectSummary } from '../shared/views.js';
-import { Component, lazy, Suspense, useEffect, type ReactNode } from 'react';
+import { Component, lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
 import type { Desk } from './desks.js';
 
 const Scene = lazy(() => import('./scene.js'));
@@ -17,6 +18,9 @@ export function Office({ desks, selected, select, tasks, discuss, zoomed, angle,
   zoomed: boolean; angle: number; camera: (change: { zoomed?: boolean; angle?: number }) => void;
   desks: Desk[]; selected?: string; select: (id: string, zoomed?: boolean) => void; tasks: () => void; discuss: () => void;
 }) {
+  const [wallOpen, setWallOpen] = useState(false);
+  const wall = teamWall(desks);
+  const showWall = () => setWallOpen(true);
   const active = desks.find(desk => desk.id === selected) ?? desks[0];
   const booking = active.booking;
   const { contact, submission } = active;
@@ -32,14 +36,20 @@ export function Office({ desks, selected, select, tasks, discuss, zoomed, angle,
     return () => window.removeEventListener('keydown', escape);
   }, [camera, zoomed]);
   return <div className="office-layout">
+    {wallOpen && <WallPanel wall={wall} onClose={() => setWallOpen(false)} focus={id => select(id, true)}/>}
     <section className="room-stage">
       <header className="section-head">
         <h2>Zone {zone + 1} of {Math.ceil(desks.length / 3)}</h2>
-        <button className="button secondary" onClick={tasks}>Team board →</button>
+        <div className="inline wrap">
+          <button className="button wall-open" aria-haspopup="dialog" onClick={showWall}>
+            Team wall {wall.stale ? '· Last known' : wall.counts.Blocked > 0 && <span>{wall.counts.Blocked} blocked</span>}
+          </button>
+          <button className="button secondary" onClick={tasks}>Team board →</button>
+        </div>
       </header>
       <SceneBoundary>
         <Suspense fallback={<p>Opening the office…</p>}>
-          <Scene angle={angle} zoomed={zoomed} desks={visible} selected={active.id} select={select} tasks={tasks}/>
+          <Scene angle={angle} zoomed={zoomed} desks={visible} selected={active.id} select={select} wall={wall} showWall={showWall}/>
         </Suspense>
       </SceneBoundary>
       <div className="camera-controls" role="group" aria-label="Office camera">
