@@ -9,6 +9,7 @@ export type RoomState = {
   zoomed?: boolean;
   angle?: number;
   filter?: string;
+  traceKey?: string;
   staffing?: { revisionId: string; people: Staffing };
   draft: string;
   reply: string | null;

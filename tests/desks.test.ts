@@ -140,3 +140,45 @@ test('stale room data freezes active desks and hides cross-room navigation until
   equal(restored[1].state, 'Working');
   equal(restored[2].state, 'Booked elsewhere');
 });
+
+test('dependency paths collapse shared causes and skip completed, unrelated and old-revision tasks', async () => {
+  const { dependencies } = await import('../src/web/dependencies.js');
+  const view = fixture();
+  view.project.phase = 'blocked';
+  const tasks = view.revisions[0].plan.tasks;
+  tasks.push({ ...tasks[1], id: 'proof' }, { ...tasks[0], id: 'other' }, { ...tasks[0], id: 'receipt' },
+    { ...tasks[1], id: 'publish', dependsOn: ['proof', 'edit', 'receipt'] });
+  view.jobs[1] = { ...job, status: 'failed' };
+  view.jobs.push({ ...job, taskId: 'receipt', id: 'post', status: 'done' });
+  view.threads = [{ id: 'pending', taskId: 'receipt', repository: 'test/private', issue: 8, state: 'uncertain' }];
+  const trace = (key: string) => dependencies(desksFor(view, [runner], 1).flatMap(desk => desk.cards), key);
+  const paths = () => trace('plan/publish')?.causes.map(path => path.map(card => card.task.id));
+  equal(trace('older/publish'), undefined);
+  const root = trace('plan/write')!;
+  equal(root.center.impact, 3);
+  deepStrictEqual(root.after.map(card => card.task.id), ['edit', 'proof']);
+  const target = trace('plan/publish')!;
+  equal(target.center.state, 'held');
+  deepStrictEqual(target.before.map(card => card.state), ['publishing', 'held', 'held']);
+  deepStrictEqual(paths(), [['receipt', 'publish'], ['write', 'proof', 'publish']]);
+  view.threads[0].state = 'confirmed';
+  deepStrictEqual(paths(), [['write', 'proof', 'publish']]);
+  view.jobs[1].status = 'done';
+  deepStrictEqual(paths(), [['proof', 'publish'], ['edit', 'publish']]);
+  equal(trace('plan/other')?.causes.length, 0);
+});
+
+test('a dense 32-task plan uses the shortest outstanding path and tracks the reviewing desk', async () => {
+  const { dependencies } = await import('../src/web/dependencies.js');
+  const view = fixture();
+  const tasks = view.revisions[0].plan.tasks;
+  for (let i = 2; i < 32; i++) tasks.push({ ...tasks[0], id: 'task' + i, dependsOn: tasks.map(task => task.id) });
+  view.reviewer = { id: 'person', name: 'QA', title: 'Reviewer', ...agent };
+  view.jobs[1] = { ...job, status: 'done' };
+  view.jobs.push({ ...job, id: 'review', mode: 'review' });
+  const cards = desksFor(view, [runner], 1).flatMap(desk => desk.cards);
+  const target = dependencies(cards, 'plan/task31')!;
+  equal(target.before.length, 31);
+  equal(target.causes.length, 1);
+  deepStrictEqual(target.causes[0].map(card => card.desk), ['$reviewer', 'writer']);
+});
