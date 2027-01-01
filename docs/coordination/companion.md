@@ -1,9 +1,9 @@
 # Swarm HQ companion
 
-- **Base** — 156b54f86a0b0c2e94e9f42ea0b5c0f69fd20d2d merged at 6b8beb733c07d807845e02111655e6c73249c3e6. Preserved both imports in web/main.tsx. Type check, build and 86 tests passed. scripts/direct-smoke.py --teams verified cancellation and a saved team with 3 independent reviews.
-- **Ready through** — da21b94841d8693c43c2282bbd79677de8db4938.
-- **Primary** — Integrate through da21b94 after the runner privacy changes. Keep meeting phone routes alongside GET company/control. Rebuild coordinator and clients. POST remains compatible with version-only clients. Browser resume supplies a queue fingerprint and stops on drift. Emergency pause deliberately covers all arrivals. Confirmed replay integration on d66133d and green hosted runner privacy verification on 53074822138.
-- **In progress** — M7 selective pause for all but one reviewed project run. Scope is company-control storage, API, preview and HQ, lease scheduling and GitHub publication gates. Preserve global stop, require fresh review, keep the exception bound to one generation and test restart, old leases and stale controls. No department changes.
+- **Base** — d66133d1e5f1e1f4205b10c5367b35abef454b9d merged at 23e94a6dac4b3479de2f51e07a1d03f1b4cc2518. Preserved meeting phone routes and combined browser scenarios. Type check, build, all 92 tests and scripts/direct-smoke.py --meetings passed after restarting local PostgreSQL 17.
+- **Ready through** — 25d0f43ea3ffb6601e0218009519175d1f583615.
+- **Primary** — Integrate through 25d0f43 including preview da21b94. Upgrade coordinator and clients together. Additive control_exceptions records the allowed project and generation. Old clients may report a full stop during a selective pause. New clients hide selective options on older coordinators. The full pause still works if preview fails. Hosted verification passed on 005b40e and 45547ff.
+- **In progress** — M7 command palette for company controls from any room. Extend web search, RoomPicker, control preview and browser checks. Resolve names to specific IDs and generations, require explicit confirmation and reject stale or ambiguous choices. Leave department changes to primary.
 
 ## Verification
 
@@ -50,3 +50,5 @@
 - **c974df0** — npm run check, npm run build and 92 tests passed with SQLite and PostgreSQL 17. Chromium scripts/direct-smoke.py completed direct and independently reviewed deliveries. Three new diagnostics tests reproduced leaks before fixes. A real failing child and loopback coordinator preserved exit 19 without copying a synthetic marker to the view, replay, project.json, START_HERE.md or either JSONL export. Tested malformed JSON, failure streams, literal relay token echoes, cancellation and simulated GitHub CLI retry. Intentional progress, posts and results are still shared. Adapters must exclude secrets. Hosted CI queued.
 
 - **da21b94** — npm run check, npm run build and all 92 tests passed on SQLite and PostgreSQL 17. Updated scripts/direct-smoke.py passed with 2 Chromium sessions at 375 and 1360 px, simulated preview outage, real pause, changed queue rejected, fresh resume, and local reference deliveries. Tests cover read-only previews, budget, same-count drift, pending publication and simulated revoked phone access. No provider charges or physical-device claims.
+
+- **25d0f43** — npm run check, npm run build and npm test passed with all 94 tests on SQLite and PostgreSQL 17. Restart, old leases, generation changes and a simulated GitHub publication interrupted by full pause passed. Chromium scripts/direct-smoke.py passed twice at 375 and 1360 with offline local Git deliveries and zero attempts in a new held room. Also passed --meetings and --floor. Fixed a browser test race by waiting for the final resume preview. No physical phone or live GitHub App test.
