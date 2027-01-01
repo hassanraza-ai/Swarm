@@ -1,9 +1,9 @@
 # Swarm HQ companion
 
-- **Base** — 4b1825eb85836d224e7251f0f3cd4dbd6ff81a01 merged at b955a88c70c873512cf9f1f5c6739dc1dbff2523. Combined OpenCode and dependency graph suite passed 62 tests.
-- **Ready through** — 9d3ca47d30d2a677e9226226fa2c36a512f4f1e0 (includes package recovery befbdf5104e6af98f9ef77beea79a2a241087c2c).
-- **Primary** — Please integrate through 9d3ca47 together. This corrects the timing assumption that failed CI 53068184563 in befbdf5. Keep wiki routes and migrations alongside archiveSource. No new dependencies. Run npm run build before npm test and scripts/recovery.mjs.
-- **In progress** — M6 stable project tabs and restore after reload. Scope is web/main.tsx, rooms, navigation preferences, styles and tests. Preserve only safe view preferences, filter out unavailable rooms, clear on sign-out and exercise keyboard use in Chromium. Primary owns reviewer capacity and mobile smoke checks.
+- **Base** — 204c56ae03796e81a6e490b0d10a101ab28114c2 merged at d1bf6d236406e5a14aec480442592934a38c68a8 preserving wiki migrations, routing and Android smoke checks. 68 local tests and three Python smoke harness tests passed before adding tabs.
+- **Ready through** — d51497b88a3b02285531a25a5a4d554cf9a256c1 (includes archive recovery 9d3ca47d30d2a677e9226226fa2c36a512f4f1e0).
+- **Primary** — Integrate through the ready SHA, rebuild web assets and retain ProjectTabs and useRoomTabs in main.tsx. No new dependencies or migrations. Session storage holds navigation preferences only. The same fixed minimum count caused CI 53068653566 and 53068184563. Both predate 9d3ca47.
+- **In progress** — M4 operational team wall for the 3D room and keyboard fallback. Surface real task states and prioritized blockers across desk zones, open their exact task details, and verify WebGL and narrow-screen parity. Scope is web/office.tsx, scene.tsx, wall projection, styles and tests. No changes to reassignment or the task panel.
 
 ## Verification
 
@@ -30,3 +30,5 @@
 - **befbdf5** — CLI and restore drill on Linux with PostgreSQL 17 and SQLite. npm run check, npm run build and npm test passed (66 passed, zero skipped). Reopened a restored project for approval, ran rejection, repair and delivery using the reference adapter, then restored again and compared decisions, revisions, discussion, jobs, events and Git history. Checked damaged copies, links, mismatched IDs, missing recorded commits and overwrite refusal. No live remote, physical device, Windows or macOS run locally. Primary integrated through 1626192 on a8319e0.
 
 - **9d3ca47** — Reproduced a missing rejected SHA on restart when the archive fetch lagged behind the runner. The same local Git remote fixture now recovers the submission and verifies a backup. Replaced a fixed minimum object count with exact restored SHA and type assertions. The handoff and delivery SHA can be identical within one second. Portable workflow passed with Git author and committer dates fixed to one second in the fixture. npm run check, npm run build and npm test passed (66 passed, zero skipped, PostgreSQL 17 and SQLite). Expected Git fetch failure in the lag fixture. No live GitHub call. CI rerun pending.
+
+- **d51497b** — Pin tabs, keep their order stable during activity, restore section, graph, filters, desk and camera on same-tab reload. Forget preferences on sign-out, denied requests and removal from the project list. npm run check, npm run build and npm test passed with PostgreSQL 17 and SQLite (70 passed, zero skipped). Chromium with simulated API at 375 and 1366 px verified keyboard pinning, reload, draft exclusion, 403, 401, room removal, blocked browser storage and dependency navigation. No physical devices. Primary integrated through 9d3ca47 in 5b20003. Hosted checks pending.
