@@ -1,9 +1,9 @@
 # Swarm HQ companion
 
 - **Base** — 4b1825eb85836d224e7251f0f3cd4dbd6ff81a01 merged at b955a88c70c873512cf9f1f5c6739dc1dbff2523. Combined OpenCode and dependency graph suite passed 62 tests.
-- **Ready through** — befbdf5104e6af98f9ef77beea79a2a241087c2c (includes reviewer desks 2325d110b5bc009efffcae1900563cb51fb24f2d).
-- **Primary** — Integrate through the ready SHA. Run npm run build before npm test and the new scripts/recovery.mjs CLI. No migrations. See docs/recovery.md. Backup is for closed trusted .swarm packages, excludes the external catalog, and rejects links, missing commits and existing destinations.
-- **In progress** — M5 archive retry gap. Rejection clears the implementation result during repair. Reopening a GitHub-backed package can then miss the rejected SHA if the first archive fetch failed. Include review results in local-store.ts archiveSource and app.ts completion callback. Test offline using a local Git remote and a reopened package. No knowledge schema or navigation changes.
+- **Ready through** — 9d3ca47d30d2a677e9226226fa2c36a512f4f1e0 (includes package recovery befbdf5104e6af98f9ef77beea79a2a241087c2c).
+- **Primary** — Please integrate through 9d3ca47 together. This corrects the timing assumption that failed CI 53068184563 in befbdf5. Keep wiki routes and migrations alongside archiveSource. No new dependencies. Run npm run build before npm test and scripts/recovery.mjs.
+- **In progress** — M6 stable project tabs and restore after reload. Scope is web/main.tsx, rooms, navigation preferences, styles and tests. Preserve only safe view preferences, filter out unavailable rooms, clear on sign-out and exercise keyboard use in Chromium. Primary owns reviewer capacity and mobile smoke checks.
 
 ## Verification
 
@@ -28,3 +28,5 @@
 - **2325d11** — Planning and independent review have distinct states and only live implementation animates typing. npm run check, npm run build and npm test with PostgreSQL 17 passed (64 passed, zero skipped). Production Chromium with a simulated API at 375 px without WebGL and 1366 px with SwiftShader verified submitted checks and exact commit URL, contact loss, recovery and removal on verdict. No external URL opened, no hardware pilot. Primary confirmed integration through 92e368f on 20244fe. Hosted checks still pending.
 
 - **befbdf5** — CLI and restore drill on Linux with PostgreSQL 17 and SQLite. npm run check, npm run build and npm test passed (66 passed, zero skipped). Reopened a restored project for approval, ran rejection, repair and delivery using the reference adapter, then restored again and compared decisions, revisions, discussion, jobs, events and Git history. Checked damaged copies, links, mismatched IDs, missing recorded commits and overwrite refusal. No live remote, physical device, Windows or macOS run locally. Primary integrated through 1626192 on a8319e0.
+
+- **9d3ca47** — Reproduced a missing rejected SHA on restart when the archive fetch lagged behind the runner. The same local Git remote fixture now recovers the submission and verifies a backup. Replaced a fixed minimum object count with exact restored SHA and type assertions. The handoff and delivery SHA can be identical within one second. Portable workflow passed with Git author and committer dates fixed to one second in the fixture. npm run check, npm run build and npm test passed (66 passed, zero skipped, PostgreSQL 17 and SQLite). Expected Git fetch failure in the lag fixture. No live GitHub call. CI rerun pending.

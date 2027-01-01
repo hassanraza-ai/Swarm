@@ -48,3 +48,42 @@ test('a shared blocker gets one inbox entry, ranked by impact with a direct task
   const entries = attention([blocked('small', 1), blocked('big', 4)]);
   deepStrictEqual(entries.map(entry => [entry.project.id, entry.section]), [['big', 'Tasks'], ['small', 'Tasks']]);
 });
+
+test('room order stays stable across activity, removes unavailable rooms and forgets their drafts', async () => {
+  const { syncTabs } = await import('../src/web/tabs.js');
+  const ids = (...keys: string[]) => keys.map(id => ({ id }));
+  const tabs = syncTabs([], ids('a', 'b'));
+  tabs[0] = { ...tabs[0], pinned: true, room: { ...tabs[0].room, draft: 'private' } };
+  equal(syncTabs(tabs, ids('b', 'a')), tabs);
+  const refreshed = syncTabs(tabs, ids('c', 'b', 'a'));
+  deepStrictEqual(refreshed.map(item => item.id), ['a', 'b', 'c']);
+  equal(refreshed[0].room.draft, 'private');
+  const smaller = syncTabs(refreshed, ids('b', 'c'));
+  const restored = syncTabs(smaller, ids('a', 'b', 'c'));
+  deepStrictEqual(restored.map(item => item.id), ['b', 'c', 'a']);
+  equal(restored[2].room.draft, '');
+  equal(restored[2].pinned, false);
+});
+
+test('tab restoration is owner scoped and excludes credentials, decisions, staffing and message text', async () => {
+  const { decodeSession, encodeSession, syncTabs } = await import('../src/web/tabs.js');
+  const room = { section: 'Office' as const, desk: '$reviewer', filter: 'writer', traceKey: 'plan/edit',
+    angle: 2, zoomed: true, draft: 'private', reply: 'private', staffing: { revisionId: 'private', people: [] },
+    secret: 'private', approval: 'private' };
+  const data = encodeSession({ owner: 'local', tabs: [{ id: 'a', pinned: true, room }] });
+  equal(data.includes('private'), false);
+  equal(decodeSession(data, 'owner').tabs.length, 0);
+  const session = decodeSession(data, 'local');
+  deepStrictEqual(session.tabs[0], { id: 'a', pinned: true, room: { section: 'Office', desk: '$reviewer',
+    angle: 2, zoomed: true, filter: 'writer', traceKey: 'plan/edit', draft: '', reply: null } });
+  equal(decodeSession('{bad json', 'local').tabs.length, 0);
+  const broken = { id: 'a', pinned: 1, room: { section: 'Delete', angle: 100, draft: 'injected', desk: '../other' } };
+  const saved = decodeSession(JSON.stringify({ owner: 'local', tabs: [null, broken, broken] }), 'local');
+  const tabs = syncTabs(saved.tabs, [{ id: 'a' }]);
+  equal(tabs.length, 1);
+  equal(tabs[0].room.section, 'Town Hall');
+  equal(tabs[0].room.angle, 1);
+  equal(tabs[0].room.desk, undefined);
+  equal(tabs[0].room.draft, '');
+  equal(tabs[0].pinned, false);
+});

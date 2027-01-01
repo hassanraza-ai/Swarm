@@ -401,3 +401,10 @@ article.graph-node::after { left: calc(100% + 20px); }
 .wiki .panel { min-width: 0; overflow-wrap: anywhere; }
 .wiki .form > label, .wiki .form input, .wiki .form select { min-width: 0; max-width: 100%; }
 .wiki .form { grid-template-columns: minmax(0, 1fr); }
+
+.project-tab { display: flex; align-items: center; flex: none; }
+.project-tab > button:first-child { max-width: min(64vw, 280px); overflow: hidden; text-overflow: ellipsis; }
+.project-tabs .pin-tab { display: grid; place-items: center; min-width: 40px; padding-inline: 8px; }
+.project-tab button:focus-visible { outline-offset: -4px; }
+.project-tabs .pin-tab:hover { background: #e5ebe2; color: var(--accent); }
+@media (max-width: 575px) { .project-tabs .pin-tab { min-width: 44px; } }

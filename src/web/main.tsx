@@ -1,3 +1,4 @@
+import { ProjectTabs, useRoomTabs } from './tabs.js';
 import { Knowledge } from './knowledge.js';
 import { usePoll } from './poll.js';
 import type { CardSummary } from '../shared/cards.js';
@@ -18,7 +19,7 @@ import { People } from './people.js';
 import type { Employee, ProjectSetup } from '../shared/protocol.js';
 import type { CompanyControl, JobView, Phase, ProjectSummary, ProjectView, RunnerView } from '../shared/views.js';
 import { Team, Tools, TownHall } from './town-hall.js';
-import { emptyRoom, Inbox, RoomPicker, sections, type RoomState } from './rooms.js';
+import { Inbox, RoomPicker, sections, type RoomState } from './rooms.js';
 import { Office } from './office.js';
 import { TeamBoard } from './board.js';
 import { desksFor } from './desks.js';
@@ -441,10 +442,7 @@ function ProjectPage({ view, runners, workspace, refresh, room, updateRoom, empl
 function App() {
   const [auth, setAuth] = useState<'loading' | 'in' | 'out'>('loading');
   const [employees, setEmployees] = useState<Employee[]>([]);
-  const [rooms, setRooms] = useState<Record<string, RoomState>>({});
-  function updateRoom(id: string, patch: Partial<RoomState>) {
-    setRooms(current => ({ ...current, [id]: { ...emptyRoom, ...current[id], ...patch } }));
-  }
+  const { tabs, sync: syncTabs, clear: clearTabs, forget, pin, updateRoom } = useRoomTabs();
   const [path, setPath] = useState(location.pathname);
   const [employeeFilter, filterEmployee] = useState('');
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
@@ -472,7 +470,7 @@ function App() {
   }, []);
   function signOut() {
     setAuth('out');
-    setRooms({}); filterEmployee(''); setEmployees([]);
+    clearTabs(); filterEmployee(''); setEmployees([]);
     setProjects([]); setRunners([]); setView(null);
     setWorkspace({ local: false, signIn: true });
     setError('');
@@ -486,13 +484,19 @@ function App() {
       api<ProjectSummary[]>('/projects', undefined, signal), api<RunnerView[]>('/runners', undefined, signal),
       api<WorkspaceSettings>('/workspace', undefined, signal), api<Employee[]>('/employees', undefined, signal),
     ]), ([projects, runners, workspace, employees]) => {
+      syncTabs(workspace.githubLogin ? 'github/' + workspace.githubLogin : workspace.local ? 'local' : 'owner', projects);
       setEmployees(employees); setProjects(projects); setRunners(runners); setWorkspace(workspace); setAuth('in');
     }, error => { if (error instanceof ApiError && error.status === 401) signOut(); });
-  const room = auth === 'in' && !newProject && !openProject ? selected : undefined;
+  const activeTab = tabs.find(tab => tab.id === selected);
+  const room = auth === 'in' && !newProject && !openProject ? activeTab?.id : undefined;
   const projectPoll = usePoll(room, 2500, signal => api<ProjectView>('/projects/' + room, undefined, signal),
     setView, error => {
       if (error instanceof ApiError && error.status === 401) signOut();
-      if (error instanceof ApiError && [403, 404].includes(error.status)) setView(null);
+      if (room && error instanceof ApiError && [403, 404].includes(error.status)) {
+        forget(room);
+        setProjects(list => list.filter(project => project.id !== room));
+        setView(null);
+      }
     });
   async function refreshProject() {
     await Promise.all([refresh(), projectPoll.refresh()]);
@@ -532,9 +536,7 @@ function App() {
         <span className="topbar-title">{path === '/board' ? 'Company board' : path === '/employees' ? 'Employees' : path === '/runners' ? 'Runners' : newProject ? 'New project' : openProject ? 'Open project' : projects.find(project => project.id === selected)?.name ?? 'Headquarters'}</span>
         <button className="top-new" onClick={() => navigate('/projects/new')}>+ New project</button>
       </div>
-      {!!projects.length && <nav className="project-tabs" aria-label="Project tabs">{projects.map(project =>
-        <button key={project.id} aria-current={selected === project.id ? 'page' : undefined}
-          onClick={() => navigate('/projects/' + project.id)}>{project.name}</button>)}</nav>}
+      <ProjectTabs tabs={tabs} projects={projects} selected={selected} navigate={navigate} pin={pin}/>
       <main className="content">
         <ErrorNotice>{error}</ErrorNotice>
         <ErrorNotice>{syncError}</ErrorNotice>
@@ -569,7 +571,9 @@ function App() {
               A publishing runner is required. <button className="text-link" onClick={() => navigate('/runners')}>Manage runners</button>
             </p>}
             {workspace.projectsRoot && <p className="muted">Projects are saved in <code>{workspace.projectsRoot}</code>.</p>}
-          </section></> : selected ? projectPoll.loaded && view?.project.id === selected ? <ProjectPage stale={!!syncError} projects={projects} open={openCard} employees={employees} room={rooms[selected] ?? emptyRoom} updateRoom={patch => updateRoom(selected, patch)} key={selected} view={view} runners={runners} workspace={workspace} refresh={refreshProject}/>
+          </section></> : selected ? activeTab && projectPoll.loaded && view?.project.id === selected ? <ProjectPage stale={!!syncError} projects={projects} open={openCard} employees={employees} room={activeTab.room} updateRoom={patch => updateRoom(selected, patch)} key={selected} view={view} runners={runners} workspace={workspace} refresh={refreshProject}/>
+          : !activeTab ? <p className="panel">This project is unavailable.{' '}
+            <button className="text-link" onClick={() => navigate('/')}>Return to HQ</button></p>
           : <p className="muted">Loading project…</p> : <>
             <header className="page-title"><div><h1>Headquarters</h1><p>Manage teams and decisions across project rooms.</p></div>
               <div className="inline wrap">{workspace.local && <Button secondary onClick={() => navigate('/projects/open')}>Open .swarm project</Button>}
