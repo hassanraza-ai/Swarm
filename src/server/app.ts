@@ -9,6 +9,8 @@ import { handoffStatus, recoverThread } from './mailbox.js';
 import type { Destination } from './github-issues.js';
 import { requestPairing, previewPairing, decidePairing, confirmPairing } from './pairing.js';
 import { mountGitHubLogin, type GitHubLogin, type Identity } from './github-login.js';
+import { employeePolicy } from '../shared/employee-policy.js';
+import { readPolicy, savePolicy } from './employee-access.js';
 import { directory, hire, manageEmployee } from './employees.js';
 import express, { type ErrorRequestHandler, type Request, type Response } from 'express';
 import { createHash, scryptSync, timingSafeEqual } from 'node:crypto';
@@ -228,6 +230,15 @@ export function createApp(db: Pool | LocalStore, options: Options) {
     const profile = hireProfile.parse(req.body);
     res.status(201).json(await act(db => hire(db, profile)));
   });
+  owner.get('/employees/:id/permissions', async (req, res) => {
+    const policy = await act(db => readPolicy(db, id.parse(req.params.id)));
+    requireCondition(policy, 'Employee not found', 404);
+    res.json(policy);
+  });
+  owner.post('/employees/:id/permissions', async (req, res) => {
+    const person = id.parse(req.params.id), change = employeePolicy.parse(req.body);
+    res.json(await act(db => savePolicy(db, person, change)));
+  });
   owner.post('/employees/:id/manage', async (req, res) => {
     const person = id.parse(req.params.id), change = staffAction.parse(req.body);
     res.json(await act(db => manageEmployee(db, person, change)));
@@ -277,6 +288,7 @@ export function createApp(db: Pool | LocalStore, options: Options) {
   });
   owner.post('/projects', async (req, res) => {
     const { sourcePath, ...setup } = projectSetup.extend({ sourcePath: z.string().trim().min(1).max(4096).optional() }).parse(req.body);
+    requireCondition(!res.locals.phone || !setup?.direct, 'Use a signed-in browser to set a verification command.', 403);
     requireCondition(local || (setup.repository !== 'local' && !sourcePath), 'A local source requires the local app', 422);
     const projectId = local ? await local.createProject(setup, sourcePath) : await act(db => workflow.createProject(db, setup));
     res.status(201).json({ id: projectId });
@@ -336,6 +348,7 @@ export function createApp(db: Pool | LocalStore, options: Options) {
   owner.post('/projects/:id/revise', async (req, res) => {
     const projectId = id.parse(req.params.id);
     const { feedback, setup } = z.object({ feedback: message, setup: projectSetup.optional() }).parse(req.body);
+    requireCondition(!res.locals.phone || !setup?.direct, 'Use a signed-in browser to set a verification command.', 403);
     if (local && setup?.repository === 'local') {
       requireCondition(setup.runnerIds.length === 1 && setup.runnerIds[0] === localRunnerId, 'Local Git projects use the built-in runner', 422);
     }

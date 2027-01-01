@@ -128,6 +128,21 @@ test('one reviewer spans five rooms, loses a lease and switches providers withou
     const to = { runnerId: target, adapter: local.name, manifest: manifest(local) };
     const choice = { ...source, version: 0, to, confirmed: true };
     assert.deepEqual(await send(path + '/options', source), { version: 0, destinations: [{ ...to, name: other.name }] });
+    // Remove the selected computer after its preview. Neither the stale preview nor
+    // a bearer credential may widen the reviewer's allowed computers.
+    const permissions = 'employees/' + person.id + '/permissions';
+    const original = await send(permissions, undefined);
+    await send(permissions, undefined, 401, auth(target));
+    await send('phone/' + permissions, original, 403, { ...phone, Authorization: 'Bearer ' + credential });
+    await send(permissions, { ...original, rules: { ...original.rules, computers: [randomUUID()] } }, 422);
+    const policy = await send(permissions, { ...original, rules: { ...original.rules, computers: rooms.map(room => room.id) } });
+    assert.equal(policy.version, 1);
+    await send(permissions, original, 409);
+    assert.deepEqual(await send(path + '/options', source), { version: 0, destinations: [] });
+    await send(path, choice, 409);
+    const next = await send(permissions, { version: policy.version, rules: { ...policy.rules,
+      computers: [...policy.rules.computers, target], implement: false } });
+    assert.deepEqual(await send(permissions, undefined), next);
     await send(path, { ...choice, confirmed: false }, 422);
     await send(path, { ...choice, attempt: 0 }, 409);
     await send(path, { ...choice, to: { ...to, runnerId: rooms[(index + 1) % 5].id } }, 409);

@@ -203,6 +203,28 @@ test('two runners plan, recover a lease, verify Git work, and retry pull request
     for (const route of ['/enrollment-codes', '/phones/code', '/pairings/preview', '/github/restore']) {
       assert.equal((await phone(route, 'POST', android, credential, {})).status, 403);
     }
+    const { id: employeeId } = await ok<{ id: string }>('/employees', { name: 'Sam', title: 'Engineer' });
+    const commandSetup = { ...setup, runnerIds: [isolated.id], lead: { ...setup.lead, runnerId: isolated.id },
+      publisherId: isolated.id, direct: { employeeId, acceptance: ['Check export'],
+      check: { executable: 'npm', args: ['test'] } } };
+    assert.equal((await phone('/projects', 'POST', android, credential, commandSetup)).status, 403);
+    assert.equal((await phone(path + '/revise', 'POST', ios, credential,
+      { feedback: 'Run command', setup: commandSetup })).status, 403);
+    // Browser prepares the command. Only the exact resulting assignment can be approved by a paired phone.
+    const directPath = '/projects/' + (await ok('/projects', commandSetup)).id;
+    const inspection = await claim(isolated);
+    assert.ok(inspection && inspection.job.mode === 'inspect');
+    assert.equal((await complete(isolated, inspection)).ok, true);
+    const proposed: ProjectView = await (await phone(directPath, 'GET', ios, credential)).json();
+    assert.equal(proposed.project.phase, 'review');
+    assert.equal(await claim(isolated), null);
+    const decision = { revisionId: proposed.revisions[0].id, people: [{ roleId: 'assignee', employeeId }] };
+    assert.equal((await phone(directPath + '/approve', 'POST', ios, credential, decision)).status, 200);
+    assert.equal((await phone(directPath + '/approve', 'POST', android, credential, decision)).status, 409);
+    const directWork = await claim(isolated);
+    assert.equal(directWork?.job.input.employee?.id, employeeId);
+    assert.equal(directWork?.job.mode, 'implement');
+    await ok(directPath + '/cancel', {});
     const settings = await (await phone('/workspace', 'GET', ios, credential)).json();
     assert.equal(settings.managePhones, false);
     const pause = { paused: true, version: settings.control.version };

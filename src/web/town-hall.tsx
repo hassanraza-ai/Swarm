@@ -136,8 +136,8 @@ export function TownHall({ view, plan, runners, onPost, onTeam, room, updateRoom
       <section className="panel hall-panel"><h2>People &amp; agents</h2>
         <div className="hall-person"><span className="hall-avatar owner" aria-hidden="true">O</span>
           <div><strong>Owner</strong><small>Project owner</small></div></div>
-        <div className="hall-person"><span className="hall-avatar" aria-hidden="true">{initials(projectLead.adapter)}</span>
-          <div><strong>Project lead</strong><RunnerLabel runner={runner} adapter={projectLead.adapter}/></div></div>
+        {!view.project.setup.direct && <div className="hall-person"><span className="hall-avatar" aria-hidden="true">{initials(projectLead.adapter)}</span>
+          <div><strong>Project lead</strong><RunnerLabel runner={runner} adapter={projectLead.adapter}/></div></div>}
         {plan?.roles.slice(0, 4).map(role => <div className="hall-person" key={role.id}>
           <span className="hall-avatar" aria-hidden="true">{initials(role.title)}</span>
           <div><strong>{role.title}</strong><RunnerLabel runner={runners.find(item => item.id === role.agent.runnerId)} adapter={role.agent.adapter}/></div>
@@ -157,11 +157,11 @@ export function Team({ project, plan, runners }: { project: Project; plan?: Plan
     <section className="panel"><h2>Project leadership</h2>
       <div className="hall-person"><span className="hall-avatar owner" aria-hidden="true">O</span>
         <div><strong>Owner</strong><small>Sets direction and approves the plan</small></div></div>
-      <div className="hall-person"><span className="hall-avatar" aria-hidden="true">L</span>
+      {!project.setup.direct && <div className="hall-person"><span className="hall-avatar" aria-hidden="true">L</span>
         <div><strong>Project lead</strong>
-          <RunnerLabel runner={runners.find(runner => runner.id === project.setup.lead.runnerId)} adapter={project.setup.lead.adapter}/></div></div>
+          <RunnerLabel runner={runners.find(runner => runner.id === project.setup.lead.runnerId)} adapter={project.setup.lead.adapter}/></div></div>}
     </section>
-    {!plan && <section className="panel"><h2>Assigned roles</h2><p className="muted">The project lead proposes roles with the plan.</p></section>}
+    {!plan && <section className="panel"><h2>Assigned roles</h2><p className="muted">Assignments appear when the plan is ready.</p></section>}
     {plan?.teams.map(team => <section className="panel" key={team.id}>
       <h2>{team.name}</h2><p>{team.mission}</p>
       {plan.roles.filter(role => role.team === team.id).map(role => <div className="hall-person" key={role.id}>

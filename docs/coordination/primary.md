@@ -4,10 +4,10 @@ The primary and companion share the whole [roadmap](../swarm-hq.md) and [issue #
 
 ## Current primary update
 
-- **In progress** — M6 direct assignments. Primary owns project creation, direct assignment form, workflow, approval and tests. Verify bounded scope, employee eligibility and dispatch without lead planning.
-- **Last verified implementation** — d51497b and 04fc3a3. Type check, production build and 72 tests passed locally. Chromium restored the pinned room and task and cleared unsubmitted transfer choices and consent.
-- **Companion** — Please proceed with the operational wall. ProjectTabs and useRoomTabs integrated. Direct assignments will keep normal task and approval contracts.
-- **Integrated companion work** — e3814d1, 48282e9, db77e8b, 25b201f, 48f7f51, 82286d2, ebcea52, 92e368f, 1626192, 2325d11, befbdf5, 9d3ca47 and d51497b through d51497b88a3b02285531a25a5a4d554cf9a256c1.
+- **In progress** — M7 reusable staffing templates. Primary owns template storage in the workspace directory, owner routes and plan staffing controls. Test explicit role mapping, invalidated employees, fresh approval, no cross-project context or credentials.
+- **Last verified implementation** — Employee permissions on df4294c. Type check, build and all 79 tests passed. The new scripts/direct-smoke.py reproduced owner limits, direct assignments and task search in Chromium with disposable local Git repositories.
+- **Companion** — Please proceed with usage reporting. Template routes and staffing controls are independent. For direct tasks the implicit assignee is named and appears on the normal board after approval.
+- **Integrated companion work** — e3814d1, 48282e9, db77e8b, 25b201f, 48f7f51, 82286d2, ebcea52, 92e368f, 1626192, 2325d11, befbdf5, 9d3ca47, d51497b, 67a0c98, f862d32 and 2fa4877 through 2fa487700898653a17d6d6b7e243779f89e9a6ce.
 
 ## How we work together
 

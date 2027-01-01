@@ -20,7 +20,10 @@ export function desksFor(view: ProjectView, runners: RunnerView[], now = Date.no
   const bookings = new Map(company.filter(card => card.projectId !== project.id &&
     card.employeeId && card.state === 'running').map(card => [card.employeeId, card]));
   const online = (runner?: RunnerView) => !!runner && !runner.revoked && now - Date.parse(runner.lastSeen) < 60_000;
-  const roles = [{ id: '$lead', title: 'Project lead', agent: project.setup.lead }, ...revision?.plan.roles ?? [],
+  const initial = project.setup.direct
+    ? revision ? [] : [{ id: 'assignee', title: 'Assignee', agent: project.setup.lead }]
+    : [{ id: '$lead', title: 'Project lead', agent: project.setup.lead }];
+  const roles = [...initial, ...revision?.plan.roles ?? [],
     ...(view.reviewer ? [{ id: '$reviewer', title: 'Reviewer', agent: view.reviewer }] : [])];
   return roles.map(({ id, title, agent }) => {
     const lead = id === '$lead';

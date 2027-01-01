@@ -144,9 +144,22 @@ Use trusted repositories, installed adapters, and verification commands on trust
 
 ## Run a project
 
-Create a project with its repository, target branch, objective, and constraints, and pick a lead and publishing runner. Use the **Overview** to read findings and respond to questions, **Plan** to inspect the proposed teams and acceptance criteria, and **Tasks** to follow implementation. Approval authorizes the displayed tasks and verification commands, including publishing Swarm branches and opening the pull request. Swarm uses the `swarm/<project-id>/<run>/` branch namespace. The owner reviews and merges on GitHub.
+For a **Managed project**, choose its repository, target branch, objective, and constraints, and pick a lead and publishing runner. Use the **Overview** to read findings and respond to questions, **Plan** to inspect the proposed teams and acceptance criteria, and **Tasks** to follow implementation. Approval authorizes the displayed tasks and verification commands, including publishing Swarm branches and opening the pull request. Swarm uses the `swarm/<project-id>/<run>/` branch namespace. The owner reviews and merges on GitHub.
 
 For a deterministic demonstration in a disposable repository, initialize a runner with `--reference` after the server URL. When the lead asks whether it can add demonstration files, answer **Yes**. The reference adapter produces two independent tasks, a dependent handoff, and a verification command. Using two reference runners exercises cross-machine scheduling.
+
+### Assign one task directly
+
+Use **Direct assignment** when you already know the scope, the person and the test. In the desktop app or signed-in browser, start with an active employee in **People**.
+
+1. Open **New project** and select **Direct assignment** under **Workflow**. The name becomes the task title. Describe the work in **Objective** and record any constraints.
+2. Pick one employee. Enter up to 12 acceptance criteria, one per line. Choose a computer with an implementation adapter and a trusted verification or publishing computer.
+3. Enter one verification executable and its arguments, one argument per line. For `npm run test`, enter `npm`, then `run` and `test` on separate lines. Blank lines and surrounding whitespace are discarded. The command runs in the integrated checkout and can execute repository code. Only approve a command and repository you trust.
+4. Set the attempt and time limits. The default for a new direct task is one 30-minute agent attempt. Plan for at least two attempts if you want independent review. Inspection and final verification use no agent attempts. These limits do not cap provider charges.
+5. Choose **Prepare assignment**. The runner records the Git revision. Swarm prepares one task without calling planning agents. Open **View plan** and **Review and start**. Confirm the employee, command, providers and limits. Choose a separate reviewer if needed. Approve to start work.
+6. Use **Request changes** to edit the scope or replace the employee before approval. A new revision needs fresh approval. The paired phone app can inspect and approve the proposed plan. Use the desktop app or a signed-in browser to enter or change direct verification commands.
+
+The usual pauses, cross-project employee capacity, GitHub handoff choices and delivery checks still apply. A completed task can still have a failed final check. Look for **Verified local branch** or **Verified pull request** before applying or merging.
 
 ## Development and verification
 
@@ -171,11 +184,13 @@ The local package workflow runs with the default tests. Set `SWARM_TEST_DATABASE
 
 To run the restart test alone after `npm run build`, use `npx --no-install tsx --test tests/handoff-restart.test.ts` with that database variable set. The test seeds 100 projects at the point of result publication. A real Node worker exits after its first simulated remote write. The test advances claim timestamps, starts two replacement processes and returns a stale response. Every other simulated POST loses its response. The test expects one comment, one release and one queued delivery per project, each retaining its decision and commit. It does not publish branches, create real pull requests or exercise separate machines.
 
+To check the production UI locally, run `npm run build` and install Python Playwright and its Chromium browser. Run `python3 scripts/direct-smoke.py` for a disposable local Git workflow with employee permissions, direct assignments, optional review, verification and keyboard search. Run `python3 scripts/office-smoke.py` for a simulated office with forced graphics loss. Set `CHROMIUM` to use an existing Chromium executable. These scripts do not contact live providers.
+
 See [the adapter protocol](adapter.md) to connect another agent tool.
 
 ## Switch rooms on a PC or phone
 
-Open Headquarters to find pending questions, blocked projects and plans waiting for review. Use **Switch room** or **Ctrl+K** (**Cmd+K** on Mac) and enter part of the name. The current section and unsent Town Hall draft stay in memory for each project while this window is open. Reloading or signing out discards drafts.
+Open Headquarters to find pending questions, blocked projects and plans waiting for review. Use **Switch room** or **Ctrl+K** (**Cmd+K** on Mac) and enter part of a project name, task title, role, employee or status. Combine words to narrow the results. Use the arrow keys and Enter to open a task, or Escape to close search. Task results require a current board connection. The current section and unsent Town Hall draft stay in memory for each project while this window is open. Reloading or signing out discards drafts.
 
 Use the desktop build for local execution. For phone access, open your authenticated HTTPS workspace in the phone browser. A loopback address such as 127.0.0.1 on the phone points to the phone itself. Keep an unauthenticated local server on loopback.
 
@@ -186,9 +201,11 @@ This is the installable web client. It uses the same server and owner session mo
 
 ### Explore an office
 
-Open a project and select **Office**. A lead desk appears first. When a plan arrives, each role gets a desk. Select a person in the room or use the named desk buttons underneath. Every three desks form a zone. The panel shows current work, the computer and assigned acceptance criteria. During implementation a seated worker moves only while the assigned job is running and the runner is online. Reduced motion disables typing.
+Open a project and select **Office**. Managed projects start with the lead desk and add role desks when the plan arrives. Direct assignments start with one assignee desk. Select a person in the room or use the named desk buttons underneath. Every three desks form a zone. The panel shows current work, the computer and assigned acceptance criteria. During implementation a seated worker moves only while the assigned job is running and the runner is online. Reduced motion disables typing.
 
-Select **Team board** to view all tasks and filter by assigned role. Choose a role on a card to return to that desk. Use the execution list below the board for job details and retries. Implemented tasks still need integrated verification before project delivery.
+Use **Auto** to skip the 3D download when the browser reports data saving, a 2G connection, at most two processor threads or at most 2 GB of memory. Choose **2D desks** or **3D room** to override this for the current tab. If graphics fail, the desk list, task details and wall stay available. Choose **3D room** again to retry.
+
+Open **Team wall** to see every zone. Filter by status or desk, open a task by title or use its zone link to focus the responsible desk. Select **Team board** to view all tasks and filter by assigned role. Choose a role on a card to return to that desk. Use the execution list below the board for job details and retries. Implemented tasks still need integrated verification before project delivery.
 
 ![Swarm Office with the lead selected and two writer desks](assets/hq-office.png)
 
@@ -199,6 +216,19 @@ Choose **People**, enter an employee's name and position, and select an existing
 A named employee can hold several roles but can claim one implementation or review job at a time across all projects on the same coordinator. Queued jobs for other employees can still run. The approved role selects the computer and adapter. Reporting lines describe the organization and confer no additional tool permissions.
 
 The employee directory stays with the workspace. A portable project includes the ID, name and position of assigned specialists in approved work, along with their Town Hall contributions. Reopening it elsewhere does not import the full directory or change historic authorship. A new plan requires a fresh staffing decision.
+
+### Limit employee assignments
+
+Open **People** in the desktop app or signed-in browser, select an employee, and expand **Assignment permissions**. Existing and new employees initially follow the approved project scope. To narrow it, choose allowed work types, set a maximum duration per attempt, or restrict the repositories and computers. Choose **Save permissions**. If another owner session saved a change in the meantime, reopen the employee and review that change first.
+
+- Clear **Implement tasks** for a review-only employee. Reviewers still need a separate identity from the implementers on the plan.
+- Clear **Any eligible project computer** to pick specific registered computers by name and ID. An empty selection blocks all computers. A replacement machine needs its own enrollment and selection.
+- Clear **Any GitHub repository in an approved project** to enter exact GitHub repository URLs, one per line. An empty list blocks GitHub work. The separate **Local repositories** setting applies to all local projects, including local imports.
+- A maximum time requires a timed project with a limit at or below the employee limit. Lower the project limit before requesting approval.
+
+The coordinator checks the current permissions before assigning named employees, authorizing transfers, retrying work or issuing a lease. A newly disallowed queued job blocks without using another attempt. Update permissions or revise the plan before retrying. Running attempts can finish. Use **Pause all rooms** to interrupt work. Permissions remain with this workspace. A transferred package can show the original authors but needs matching local employee records or a new assignment before issuing more work to them.
+
+These rules govern named implementation and review assignments. They do not sandbox tools, restrict individual files, cap charges or apply to unnamed plan roles, planning or final verification. Use trusted runners and project settings for those controls.
 
 ## Require independent task review
 
