@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main, feat/swarm-hq]
-    paths: ['.github/workflows/mobile.yml', 'scripts/mobile.mjs', 'scripts/*-smoke.*', 'capacitor.config.json', 'package*.json', 'src/web/**', 'src/shared/**', 'index.html', 'public/**']
+    paths: ['.github/workflows/mobile.yml', 'scripts/mobile.mjs', 'scripts/android-build.sh', 'tests/android-build.sh', 'scripts/*-smoke.*', 'capacitor.config.json', 'package*.json', 'src/web/**', 'src/shared/**', 'index.html', 'public/**']
 
 permissions:
   contents: read
@@ -24,7 +24,17 @@ jobs:
           java-version: 21
       - run: npm ci
       - run: npm run mobile -- android
-      - run: bash gradlew --no-daemon assembleDebug
+      - name: Check Gradle retry handling
+        run: bash tests/android-build.sh
+      - name: Cache downloaded Gradle dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches/modules-2/files-2.1
+            ~/.gradle/caches/modules-2/metadata-*
+          key: ${{ runner.os }}-android-modules-v1-${{ hashFiles('package-lock.json', 'android/**/*.gradle', 'android/gradle/wrapper/gradle-wrapper.properties') }}
+      - name: Assemble debug APK
+        run: bash ../scripts/android-build.sh
         working-directory: android
       - uses: actions/upload-artifact@v4
         with:
