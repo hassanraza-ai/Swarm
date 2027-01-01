@@ -12,11 +12,18 @@ const credentialsSchema = z.object({ id, token: z.string().regex(/^[\w-]{43}$/),
 async function main() {
   const [command, file, value, option] = process.argv.slice(2);
   if (!command || ['help', '--help'].includes(command)) {
-    console.log('Swarm runner\n  init CONFIG SERVER [--reference]\n  pair CONFIG (approve this PC from Runners)\n  enroll CONFIG (from SWARM_ENROLLMENT_CODE or stdin)\n  start CONFIG');
+    console.log('Swarm runner\n  init CONFIG SERVER [--reference]\n  check-adapter CONFIG NAME (run a trusted process on sample jobs)\n  pair CONFIG (approve this PC from Runners)\n  enroll CONFIG (from SWARM_ENROLLMENT_CODE or stdin)\n  start CONFIG');
     return;
   }
   if (!file) throw new Error('Provide the runner config path');
   const path = resolve(file);
+  if (command === 'check-adapter') {
+    if (!value || option !== undefined) throw Error('Usage: check-adapter CONFIG NAME');
+    const { checkAdapter } = await import('./conformance.js');
+    const stop = new AbortController();
+    for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => stop.abort());
+    return checkAdapter(path, value, stop.signal);
+  }
   const credentials = path + '.credentials.json';
   if (command === 'init') {
     const config = configSchema.parse({

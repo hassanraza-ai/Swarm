@@ -8,8 +8,17 @@ import { adapterEvent, resultSchemas, type AdapterJob, type TownHallMessage } fr
 import { manifest, type Adapter } from './config.js';
 import { checked, isolatedEnvironment } from './process.js';
 
+// A conformance run needs a search path and OS basics, never the runner's
+// login profile or provider credentials. This is not an OS sandbox.
+function sampleEnvironment(home: string) {
+  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) =>
+    /^(PATH|PATHEXT|SystemRoot|ComSpec|WINDIR|LANG|LC_ALL)$/i.test(name)));
+  return { ...env, HOME: home, USERPROFILE: home, APPDATA: home, LOCALAPPDATA: home,
+    XDG_CONFIG_HOME: home, TMPDIR: home, TEMP: home, TMP: home };
+}
+
 export async function runAdapter(adapter: Adapter, job: AdapterJob, signal: AbortSignal,
-  progress: Progress, postMessage?: (message: TownHallMessage) => void) {
+  progress: Progress, postMessage?: (message: TownHallMessage) => void, sampleHome?: string) {
   if (job.expectedManifest ? !isDeepStrictEqual(job.expectedManifest, manifest(adapter))
     : 'builtin' in adapter && ['gemini', 'claude', 'opencode'].includes(adapter.builtin)) {
     throw new Error('Adapter does not match registration. Check the runner configuration and pair again.');
@@ -52,7 +61,7 @@ export async function runAdapter(adapter: Adapter, job: AdapterJob, signal: Abor
     }
   };
   await checked(executable, args, adapter.name + ' adapter', {
-    cwd: job.workspace, env: isolatedEnvironment(), signal, input: JSON.stringify(job) + '\n',
+    cwd: job.workspace, env: sampleHome ? sampleEnvironment(sampleHome) : isolatedEnvironment(), signal, input: JSON.stringify(job) + '\n',
     onStdout(chunk) {
       if (failure) return;
       pending += chunk;
