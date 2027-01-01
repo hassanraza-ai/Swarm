@@ -1,3 +1,4 @@
+import { checkRateLimit } from './github-rate.js';
 import type { ReplyReader, ReplyScanner } from './github-replies.js';
 import { createAppAuth } from '@octokit/auth-app';
 import { z } from 'zod';
@@ -64,6 +65,7 @@ export function issueClient(config: Destination & { botId: number }, authorize: 
         headers: { Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json' },
         body: body ? JSON.stringify(body) : undefined,
       });
+      if (!response.ok) await checkRateLimit(response, !!body);
       if (!response.ok) throw new Error('GitHub returned status ' + response.status);
       return response.json();
     }

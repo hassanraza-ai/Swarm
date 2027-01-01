@@ -1,3 +1,4 @@
+import { GitHubRateLimit } from '../src/server/github-rate.js';
 import type { CardSummary } from '../src/shared/cards.js';
 import { ingestReply, scanReplies } from '../src/server/github-replies.js';
 import { flushPublication } from '../src/server/mailbox.js';
@@ -268,9 +269,18 @@ test('two runners plan, recover a lease, verify Git work, and retry pull request
     assert.equal(await claim(alpha), null);
     assert.equal(await claim(beta), null);
     await ok('/company/control', { version: stopped.version, paused: false });
+    // Throttling before a POST leaves the objective queued across coordinator restarts.
+    const limited = (sentWrite = false) => new GitHubRateLimit(new Date(Date.now() + 120_000), sentWrite);
+    const release = () => db.query('UPDATE github_limits SET retry_at=now()');
+    assert.ok(await flushPublication(db, { ...destination, async publish() { throw limited(); } }, resumeAfterPublication));
+    await migrate(db);
+    assert.equal(await flush(), false);
+    assert.equal(published.length, 0);
+    await release();
     for (let i = 0; i < 4; i++) assert.ok(await flush());
     assert.equal(await flush(), false);
     assert.equal(published.length, 4);
+    assert.equal(published[0].reconcile, false);
     assert.ok(published.slice(1).every(row => row.body.includes('Objective #1')));
     const target = (await view()).threads?.find(item => item.taskId === 'first');
     assert.ok(target?.issue);
@@ -302,6 +312,14 @@ test('two runners plan, recover a lease, verify Git work, and retry pull request
       assert.deepEqual([issue, comment, author], [target.issue, '123', '19']);
       return { text: 'Approved. Please check the title.', login: 'fixture-human' };
     } };
+    assert.ok(await scanReplies(db, { ...destination, async listReplies() { throw limited(); } }));
+    assert.equal(await ingestReply(db, source), false);
+    assert.equal(await scanReplies(db, { ...destination, async listReplies() { throw Error('unexpected scan'); } }), false);
+    await release();
+    assert.ok(await ingestReply(db, { ...destination, async readReply() { throw limited(); } }));
+    assert.equal((await db.query('SELECT delay_minutes FROM github_limits')).rows[0].delay_minutes, 4);
+    await release();
+    await db.query('UPDATE github_replies SET retry_at=now() WHERE delivery=$1', [deliveryId]);
     assert.equal(await ingestReply(db, { ...destination, async readReply() {
       throw new Error('Issue identity changed.');
     } }), true);
@@ -380,7 +398,20 @@ test('two runners plan, recover a lease, verify Git work, and retry pull request
     assert.ok(handoffResult.ok, handoffResult.ok ? undefined : handoffResult.error);
 
     assert.equal(await claim(alpha), null);
+    // A limit after sending a write must not allow another POST, even if the
+    // subsequent receipt lookup is also throttled.
+    for (const sent of [true, false]) {
+      let lookup: boolean | undefined;
+      assert.ok(await flushPublication(db, { ...destination, async publish(item) {
+        lookup = item.reconcile;
+        throw limited(sent);
+      } }, resumeAfterPublication));
+      assert.equal(lookup, !sent);
+      assert.equal(await flush(), false);
+      await release();
+    }
     assert.ok(await flush());
+    assert.equal(published.at(-1)?.reconcile, true);
     assert.equal((await view()).threads?.filter(row => row.state === 'confirmed').length, 3);
     const delivery = await next(alpha, 'deliver');
     const failedCheck = structuredClone(delivery.job);

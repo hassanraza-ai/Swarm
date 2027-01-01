@@ -1,3 +1,4 @@
+import { GitHubRateLimit } from '../src/server/github-rate.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { issueClient, issueSettings, type Publication } from '../src/server/github-issues.js';
@@ -97,5 +98,26 @@ test('reply import rechecks the live bot issue even after a valid notification o
     });
     await assert.rejects(client.readReply(17, operation.marker, '123', '99'), /coordination issue|identity changed/);
     assert.deepEqual(paths, ['/repos/fixture/private', '/repos/fixture/private/issues/17']);
+  }
+});
+
+test('GitHub rate limits preserve server deadlines and distinguish permission errors from throttling', async () => {
+  const now = Date.now();
+  const reset = Math.ceil(now / 1000) + 300;
+  for (const [status, headers, message, wait, sent] of [
+    [403, { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': String(reset) }, '', 300, false],
+    [429, { 'retry-after': '180' }, '', 180, true],
+    [403, {}, 'You have exceeded a secondary rate limit.', 60, false],
+    [429, { 'retry-after': 'invalid' }, '', 60, false],
+    [403, {}, 'Resource not accessible by integration', 0, false],
+  ] as const) {
+    const client = issueClient(destination, async () => 'fixture', async (_, init) => {
+      if (sent && init?.method !== 'POST') return Response.json(metadata);
+      return Response.json({ message }, { status, headers });
+    });
+    await assert.rejects(client.publish(operation), error => {
+      if (!wait) return error instanceof Error && error.message === 'GitHub returned status 403';
+      return error instanceof GitHubRateLimit && error.sentWrite === sent && error.retryAt.getTime() >= now + wait * 1000;
+    });
   }
 });

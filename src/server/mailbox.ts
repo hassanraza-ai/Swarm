@@ -1,3 +1,4 @@
+import { deferGitHub, GitHubRateLimit, rateAvailable } from './github-rate.js';
 import { dispatchState } from './control.js';
 import { randomUUID } from 'node:crypto';
 import type { Pool } from 'pg';
@@ -65,8 +66,8 @@ async function claimPublication(db: Database, destination: Destination) {
     JOIN github_threads root ON root.project_id=t.project_id AND root.generation=t.generation AND root.task_id='$goal'
     WHERE p.phase IN ('executing','blocked') AND t.state IN ('queued','reconcile')
       AND (t.task_id='$goal' OR root.issue IS NOT NULL)
-      AND t.repository=$1 AND t.repository_id=$2
-    ORDER BY t.started_at NULLS FIRST,t.id LIMIT 1`, [destination.repository, String(destination.repositoryId)]);
+      AND t.repository_id=$1 AND t.repository=$2 AND ${rateAvailable}
+    ORDER BY t.started_at NULLS FIRST,t.id LIMIT 1`, [String(destination.repositoryId), destination.repository]);
   if (!row) return;
   const attempt = randomUUID();
   await db.query("UPDATE github_threads SET state='working',attempt=$2,started_at=now() WHERE id=$1", [row.id, attempt]);
@@ -83,11 +84,21 @@ export async function flushPublication(pool: Pool, mailbox: Mailbox,
   const work = await transaction(pool, db => claimPublication(db, mailbox));
   if (!work) return false;
   const { row, item, attempt } = work;
-  const issue = await mailbox.publish(item).catch(() => null);
+  let issue: number | undefined;
+  let limit: GitHubRateLimit | undefined;
+  try { issue = await mailbox.publish(item); }
+  catch (error) {
+    if (error instanceof GitHubRateLimit) limit = error;
+  }
   await transaction(pool, async db => {
     if (!issue) {
+      // A throttled preflight made no write. Once a POST went out, only
+      // receipt reconciliation can resolve the outcome automatically.
+      if (limit) await deferGitHub(db, mailbox.repositoryId, limit);
+      const next = limit ? (limit.sentWrite ? 'reconcile' : row.state)
+        : (item.reconcile ? 'uncertain' : 'reconcile');
       await db.query("UPDATE github_threads SET state=$3,attempt=NULL WHERE id=$1 AND attempt=$2",
-        [row.id, attempt, item.reconcile ? 'uncertain' : 'reconcile']);
+        [row.id, attempt, next]);
       return;
     }
     const changed = await db.query(`UPDATE github_threads SET issue=$3,attempt=NULL,

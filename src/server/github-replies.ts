@@ -1,3 +1,4 @@
+import { deferGitHub, GitHubRateLimit, rateAvailable } from './github-rate.js';
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import express, { type Router } from 'express';
 import type { Pool } from 'pg';
@@ -8,6 +9,9 @@ import { requireCondition } from './errors.js';
 import { savePost } from './town-hall.js';
 
 export const replySchema = `
+  CREATE TABLE IF NOT EXISTS github_limits (
+    repository_id text PRIMARY KEY, retry_at timestamptz NOT NULL, delay_minutes integer NOT NULL
+  );
   ALTER TABLE github_threads ADD COLUMN IF NOT EXISTS scan_at timestamptz NOT NULL DEFAULT now();
   ALTER TABLE github_threads ADD COLUMN IF NOT EXISTS scan_page integer NOT NULL DEFAULT 1;
   ALTER TABLE github_threads ADD COLUMN IF NOT EXISTS scan_attempt uuid;
@@ -86,7 +90,7 @@ export async function ingestReply(pool: Pool, source: ReplyReader) {
       SELECT r.delivery,t.project_id,t.generation FROM github_replies r
       JOIN github_threads t ON t.id=r.thread_id AND t.issue=r.issue
       JOIN projects p ON p.id=t.project_id AND p.generation=t.generation
-      WHERE t.repository_id=$1 AND t.repository=$2 AND r.state='pending' AND r.retry_at<=now()
+      WHERE t.repository_id=$1 AND t.repository=$2 AND ${rateAvailable} AND r.state='pending' AND r.retry_at<=now()
       ORDER BY r.created_at,r.delivery LIMIT 1 FOR UPDATE OF r SKIP LOCKED
     )
     UPDATE github_replies r SET attempts=attempts+1,retry_at=now()+interval '1 minute'
@@ -95,7 +99,8 @@ export async function ingestReply(pool: Pool, source: ReplyReader) {
   if (!row) return false;
   let comment;
   try { comment = await source.readReply(row.issue, 'swarm-' + row.thread_id, row.comment_id, row.author_id); }
-  catch {
+  catch (error) {
+    if (error instanceof GitHubRateLimit) await deferGitHub(pool, source.repositoryId, error);
     const delay = Math.min(3600, 15 * 2 ** Math.min(row.attempts, 8));
     await pool.query('UPDATE github_replies SET retry_at=$3 WHERE delivery=$1 AND attempts=$2 AND state=\'pending\'',
       [row.delivery, row.attempts, new Date(Date.now() + delay * 1000)]);
@@ -133,7 +138,7 @@ export async function scanReplies(pool: Pool, source: ReplyScanner) {
   const { rows: [thread] } = await pool.query<{ id: string; issue: number; scan_page: number }>(`
     WITH due AS (
       SELECT t.id FROM github_threads t JOIN projects p ON p.id=t.project_id AND p.generation=t.generation
-      WHERE t.repository_id=$1 AND t.repository=$2 AND t.issue IS NOT NULL AND t.scan_at<=now()
+      WHERE t.repository_id=$1 AND t.repository=$2 AND ${rateAvailable} AND t.issue IS NOT NULL AND t.scan_at<=now()
         AND p.phase IN ('executing','verifying','blocked')
       ORDER BY t.scan_at,t.id LIMIT 1 FOR UPDATE OF t SKIP LOCKED
     )
@@ -141,7 +146,15 @@ export async function scanReplies(pool: Pool, source: ReplyScanner) {
     FROM due WHERE t.id=due.id RETURNING t.id,t.issue,t.scan_page`,
   [String(source.repositoryId), source.repository, attempt]);
   if (!thread) return false;
-  const page = await source.listReplies(thread.issue, 'swarm-' + thread.id, thread.scan_page);
+  let page;
+  try { page = await source.listReplies(thread.issue, 'swarm-' + thread.id, thread.scan_page); }
+  catch (error) {
+    if (!(error instanceof GitHubRateLimit)) throw error;
+    await deferGitHub(pool, source.repositoryId, error);
+    await pool.query('UPDATE github_threads SET scan_at=now(),scan_attempt=NULL WHERE id=$1 AND scan_attempt=$2',
+      [thread.id, attempt]);
+    return true;
+  }
   await transaction(pool, async db => {
     const changed = await db.query(`UPDATE github_threads SET scan_attempt=NULL,
       scan_page=CASE WHEN $3 THEN scan_page+1 ELSE 1 END,
