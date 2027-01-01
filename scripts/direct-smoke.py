@@ -24,6 +24,26 @@ from playwright.sync_api import expect, sync_playwright
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def exercise_usage(page, url, api, width, department=None):
+    page.goto(url + "/employees")
+    panel = page.locator("details.staff-usage")
+    panel.locator("summary").press("Enter")
+    report = api("departments/usage")
+    expect(panel.get_by_role("heading", name="All recorded runs")).to_be_visible()
+    expect(panel).to_contain_text("Cost unknown")
+    switch = panel.get_by_role("combobox", name="Group attempts by")
+    switch.select_option("projects")
+    expect(panel.locator("article")).to_have_count(len(report["projects"]))
+    switch.select_option("departments")
+    expect(panel).to_contain_text("No department assignment")
+    if department:
+        expect(panel.locator("article").filter(has_text=department)).to_contain_text("6 attempts")
+    switch.select_option("employees")
+    expect(panel).to_contain_text("Sam")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+    print(width, "staff history checked across three views", report["used"])
+
+
 def exercise_board_sync(page, url, api, title):
     # Simulate the board being one run ahead until the next real poll.
     cards = api("board")
@@ -86,26 +106,6 @@ def exercise_finance(page, url, api, width, title, meetings):
     expect(page.get_by_role("region", name="Agent budget")).to_contain_text(
         "1 of 1 used" if width == 375 else "2 of 2 used")
     print(width, "company usage, retry and room navigation passed")
-
-
-def exercise_usage(page, url, api, width, department=None):
-    page.goto(url + "/employees")
-    panel = page.locator("details.staff-usage")
-    panel.locator("summary").press("Enter")
-    report = api("departments/usage")
-    expect(panel.get_by_role("heading", name="All recorded runs")).to_be_visible()
-    expect(panel).to_contain_text("Cost unknown")
-    switch = panel.get_by_role("combobox", name="Group attempts by")
-    switch.select_option("projects")
-    expect(panel.locator("article")).to_have_count(len(report["projects"]))
-    switch.select_option("departments")
-    expect(panel).to_contain_text("No department assignment")
-    if department:
-        expect(panel.locator("article").filter(has_text=department)).to_contain_text("6 attempts")
-    switch.select_option("employees")
-    expect(panel).to_contain_text("Sam")
-    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
-    print(width, "staff history checked across three views", report["used"])
 
 
 def exercise_department(page, url, api, width, worker, reviewer):
@@ -387,6 +387,9 @@ def exercise(page, url, api, width, paths, runner, worker, reviewer, meetings):
         exercise_board_sync(page, url, api, title)
     exercise_finance(page, url, api, width, title, meetings)
     exercise_department(page, url, api, width, worker, reviewer)
+    if meetings and width == 375:
+        from phone_link import exercise_link
+        exercise_link(page.context.browser, url, api, view)
     assert not errors, errors
     print(width, modes, project["delivery"]["sha"])
 

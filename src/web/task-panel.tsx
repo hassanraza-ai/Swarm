@@ -1,3 +1,4 @@
+import { phoneLink } from './task-links.js';
 import { Transfer } from './transfer.js';
 import { native } from './mobile.js';
 import { useEffect, useRef, useState } from 'react';
@@ -27,6 +28,7 @@ export function TaskPanel({ view, runners, employees, focus, trace, discuss, bus
   if (!key) return null;
   const cards = roomCards(view, employees);
   const card = cards.find(item => item.key === key);
+  const link = !native && location.protocol === 'https:' && card && phoneLink(view.project.id, card.key);
   const attempts = view.jobs.filter(job => job.generation === view.project.generation && job.taskId === card?.task.id);
   const output = attempts.find(job => job.mode === 'implement')?.result as Commit | null;
   const reviews = attempts.filter(job => job.mode === 'review' && job.result);
@@ -45,6 +47,7 @@ export function TaskPanel({ view, runners, employees, focus, trace, discuss, bus
       <button className="button secondary" onClick={close}>Close</button></header>
     {!card ? <p>This link does not match a task in the current plan. Open Plan to inspect earlier revisions.</p> : <>
       <p>{view.project.name} · Revision {card.revision} · {card.task.id}</p>
+      {link && <p><a href={link}>Open in Swarm HQ on this phone</a></p>}
       <span className={'card-state ' + card.state}>{card.state}</span>
       <p>{card.employeeName ?? card.role} · {runners.find(item => item.id === card.runnerId)?.name ?? 'Unavailable computer'}
         {card.job?.attempt ? ' · Attempt ' + card.job.attempt : ''}</p>

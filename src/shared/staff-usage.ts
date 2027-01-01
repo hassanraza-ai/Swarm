@@ -1,10 +1,6 @@
-import type { ReportedUsage } from './views.js';
+import type { UsageTotals } from './views.js';
 
-export interface Spend {
-  used: number;
-  repeats: number;
-  metrics?: ReportedUsage;
-}
+export type Spend = UsageTotals;
 export interface Allocation extends Spend {
   project: string;
   name: string;
@@ -21,7 +17,7 @@ export interface StaffUsage extends Spend {
   employees: Account[];
 }
 
-function add(to: Spend, from: Spend) {
+export function addUsage(to: Spend, from: Spend) {
   to.used += from.used;
   to.repeats += from.repeats;
   for (const key of ['tokens', 'requests', 'estimateUsd'] as const) {
@@ -38,7 +34,7 @@ function add(to: Spend, from: Spend) {
 // must never claim earlier work or multiply a shared employee's spend.
 export function staffUsage(rows: Allocation[]): StaffUsage {
   const total: Spend = { used: 0, repeats: 0 };
-  for (const row of rows) add(total, row);
+  for (const row of rows) addUsage(total, row);
   const ordered = [...rows].sort((a, b) => (a.version ?? 0) - (b.version ?? 0));
   function group(id: 'project' | 'employee' | 'department', name: 'name' | 'person' | 'label', fallback: string) {
     const map = new Map<string | null, Account>();
@@ -46,7 +42,7 @@ export function staffUsage(rows: Allocation[]): StaffUsage {
       const key = row[id];
       const account = map.get(key) ?? { id: key, name: fallback, used: 0, repeats: 0 };
       if (key && row[name]) account.name = row[name];
-      add(account, row);
+      addUsage(account, row);
       map.set(key, account);
     }
     return [...map.values()].sort((a, b) => b.used - a.used || a.name.localeCompare(b.name) ||

@@ -1,4 +1,4 @@
-import { UsageReport, allocations } from './usage.js';
+import { allocations, UsageReport } from './usage.js';
 import { affectedRooms } from './impact.js';
 import type { RoomImpact } from '../shared/impact.js';
 import { historySchema, withCheckpoints } from './history.js';

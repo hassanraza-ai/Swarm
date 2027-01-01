@@ -94,12 +94,13 @@ test('a loopback runner preserves partial token coverage and explicit zero acros
     assert.doesNotMatch(JSON.stringify(finance), /Private second brief|fixture|unused|Check token|runnerId/);
     await store.stop();
     store = await LocalStore.open(home);
-    assert.deepEqual(await store.companyUsage(), finance);
     assert.deepEqual(staffUsage(await store.allocations()), totals);
+    assert.deepEqual(await store.companyUsage(), finance);
     assert.deepEqual(await store.transaction({ project, readOnly: true }, db => runUsage(db, project, 1, 0)), report);
     await store.transaction({ project }, db => requestRevision(db, project, 'Fresh run'));
     const revised = await store.companyUsage();
     assert.equal(revised.used, 0);
+    assert.deepEqual(staffUsage(await store.allocations()), totals, 'historic totals retain the previous run');
     assert.equal(revised.rooms.find(row => row.id === project)?.generation, 2);
     assert.equal(revised.metrics, undefined);
     assert.deepEqual(revised.providers, []);

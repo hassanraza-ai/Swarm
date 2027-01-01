@@ -1,7 +1,7 @@
 import { history, historyQuery } from './history.js';
 import { measurement } from '../shared/metering.js';
 import { staffUsage } from '../shared/staff-usage.js';
-import { recordUsage, runUsage, UsageReport, allocations } from './usage.js';
+import { recordUsage, runUsage, allocations, UsageReport } from './usage.js';
 import { accessHold, restoreAccess } from './github-access.js';
 import { departments, changeDepartment, departmentChange, departmentApproval } from './departments.js';
 import { meetingChange } from '../shared/meeting-change.js';
