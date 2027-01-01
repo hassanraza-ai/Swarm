@@ -201,6 +201,8 @@ This is the installable web client. It uses the same server and owner session mo
 
 Open a project and select **Office**. Managed projects start with the lead desk and add role desks when the plan arrives. Direct assignments start with one assignee desk. Select a person in the room or use the named desk buttons underneath. Every three desks form a zone. The panel shows current work, the computer and assigned acceptance criteria. During implementation a seated worker moves only while the assigned job is running and the runner is online. Reduced motion disables typing.
 
+Use **Auto** to skip the 3D download when the browser reports data saving, a 2G connection, at most two processor threads or at most 2 GB of memory. Choose **2D desks** or **3D room** to override this for the current tab. If graphics fail, the desk list, task details and wall stay available. Choose **3D room** again to retry.
+
 Open **Team wall** to see every zone. Filter by status or desk, open a task by title or use its zone link to focus the responsible desk. Select **Team board** to view all tasks and filter by assigned role. Choose a role on a card to return to that desk. Use the execution list below the board for job details and retries. Implemented tasks still need integrated verification before project delivery.
 
 ![Swarm Office with the lead selected and two writer desks](assets/hq-office.png)

@@ -253,3 +253,13 @@ test('the wall separates receipts, acceptance, cancellation, lost contact and la
   view.project.phase = 'cancelled';
   deepStrictEqual(build().counts, { Blocked: 0, Active: 0, Done: 1, Pending: 0, Cancelled: 1 });
 });
+
+test('automatic desk mode defers the scene only on constrained devices or connections', async () => {
+  const { preferDesks } = await import('../src/web/office-mode.js');
+  equal(preferDesks({}), false);
+  equal(preferDesks({ hardwareConcurrency: 8, deviceMemory: 4, connection: { effectiveType: '4g' } }), false);
+  equal(preferDesks({ hardwareConcurrency: 2 }), true);
+  equal(preferDesks({ deviceMemory: 2 }), true);
+  equal(preferDesks({ connection: { saveData: true, effectiveType: '4g' } }), true);
+  equal(preferDesks({ connection: { effectiveType: 'slow-2g' } }), true);
+});

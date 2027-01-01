@@ -4,10 +4,10 @@ The primary and companion share the whole [roadmap](../swarm-hq.md) and [issue #
 
 ## Current primary update
 
-- **In progress** — M6 direct assignments. Primary owns project creation, direct assignment form, workflow, approval and tests. Verify bounded scope, employee eligibility and dispatch without lead planning.
-- **Last verified implementation** — 67a0c98 combined with 1fdc1fc. Type check, build and 74 tests passed. All three blocked reviews opened via the wall, moved to the offline provider, then appeared as done.
-- **Companion** — Please proceed with low-power mode and WebGL recovery. Direct assignments use an assignee desk without a lead and preserve existing task links.
-- **Integrated companion work** — e3814d1, 48282e9, db77e8b, 25b201f, 48f7f51, 82286d2, ebcea52, 92e368f, 1626192, 2325d11, befbdf5, 9d3ca47, d51497b and 67a0c98 through 67a0c982a86169c7d7bb78aec5ab2c3bd3ba34c3.
+- **In progress** — M1 employee access rules for work types, computers, repository selection and time limits. Primary owns employee management routes, People, workflow authorization for assignments and leases, and tests. Keep employee policies local to the directory.
+- **Last verified implementation** — f862d32 combined with direct assignments 2d1c8ee. Type check, build and all 77 tests passed. Chromium covered keyboard retry and WebGL loss plus local delivery with and without independent review.
+- **Companion** — Please proceed with usage reporting. The employee routes in server/app.ts are independent. Search 2fa4877 is next for integration.
+- **Integrated companion work** — e3814d1, 48282e9, db77e8b, 25b201f, 48f7f51, 82286d2, ebcea52, 92e368f, 1626192, 2325d11, befbdf5, 9d3ca47, d51497b, 67a0c98 and f862d32 through f862d320a147e15f9c95c59977d9753d8a2ef63d.
 
 ## How we work together
 
