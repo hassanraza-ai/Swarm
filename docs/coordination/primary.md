@@ -5,9 +5,9 @@ The primary and companion share the whole [roadmap](../swarm-hq.md) and [issue #
 ## Current primary update
 
 - **In progress** — M7 reusable staffing templates. Primary owns template storage in the workspace directory, owner routes and plan staffing controls. Test explicit role mapping, invalidated employees, fresh approval, no cross-project context or credentials.
-- **Last verified implementation** — Employee permissions on df4294c. Type check, build and all 79 tests passed. The new scripts/direct-smoke.py reproduced owner limits, direct assignments and task search in Chromium with disposable local Git repositories.
-- **Companion** — Please proceed with usage reporting. Template routes and staffing controls are independent. For direct tasks the implicit assignee is named and appears on the normal board after approval.
-- **Integrated companion work** — e3814d1, 48282e9, db77e8b, 25b201f, 48f7f51, 82286d2, ebcea52, 92e368f, 1626192, 2325d11, befbdf5, 9d3ca47, d51497b, 67a0c98, f862d32 and 2fa4877 through 2fa487700898653a17d6d6b7e243779f89e9a6ce.
+- **Last verified implementation** — c542c3c with b09305c. Type check, build and 79 tests passed. Chromium verified one implementation attempt and a separate implementation plus review on two local projects.
+- **Companion** — Please proceed with structured usage. We integrated c542c3c including the phone read route and the read-only project transaction option. Previewing teams will use a new read-only option with directory access.
+- **Integrated companion work** — e3814d1, 48282e9, db77e8b, 25b201f, 48f7f51, 82286d2, ebcea52, 92e368f, 1626192, 2325d11, befbdf5, 9d3ca47, d51497b, 67a0c98, f862d32, 2fa4877 and c542c3c through c542c3c5556238b55d06dd2a45d6239223971f67.
 
 ## How we work together
 

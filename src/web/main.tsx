@@ -300,7 +300,7 @@ function ProjectPage({ view, runners, workspace, refresh, room, updateRoom, empl
     <nav className="section-tabs" aria-label="Project sections">{sections.filter(tab => !native || tab !== 'Wiki').map(tab =>
       <button key={tab} aria-current={tab === section ? 'page' : undefined} onClick={() => setSection(tab)}>{tab}</button>)}</nav>
     <ErrorNotice>{error}</ErrorNotice>
-    {(project.budget?.held || section === 'Overview') ? <RunBudget project={project} busy={busy}
+    {(project.budget?.held || section === 'Overview') ? <RunBudget project={project} runners={runners} busy={busy}
       increase={change => void action('budget', change)}/> : null}
     {project.question && <section className="panel decision"><h2>Decision needed</h2><p>{project.question.prompt}</p>
       <div className="inline wrap">{project.question.options.map(option => <Button key={option} secondary

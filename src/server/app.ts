@@ -1,3 +1,4 @@
+import { runUsage } from './usage.js';
 import { accessHold, restoreAccess } from './github-access.js';
 import { wikiChange, wikiSearch, changePage, searchPages } from './knowledge.js';
 import { control } from './control.js';
@@ -299,6 +300,13 @@ export function createApp(db: Pool | LocalStore, options: Options) {
       if (view.threads?.length) view.threads = await handoffStatus(db, view.project);
       return view;
     }));
+  });
+  owner.get('/projects/:id/usage', async (req, res) => {
+    const project = id.parse(req.params.id);
+    const { generation, page } = z.object({
+      generation: z.coerce.number().int().positive(), page: z.coerce.number().int().min(0).default(0),
+    }).strict().parse(req.query);
+    res.json(await act(db => runUsage(db, project, generation, page), { project, readOnly: true }));
   });
   owner.post('/projects/:id/wiki/search', async (req, res) => {
     const project = id.parse(req.params.id), search = wikiSearch.parse(req.body);

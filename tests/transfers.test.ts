@@ -14,7 +14,8 @@ import { hire } from '../src/server/employees.js';
 import * as workflow from '../src/server/workflow.js';
 import { manifest } from '../src/runner/config.js';
 import { agentModes, type Registration, type RunnerJob, type TransferSource } from '../src/shared/protocol.js';
-import type { ProjectView } from '../src/shared/views.js';
+import { runUsage } from '../src/server/usage.js';
+import type { ProjectView, RunUsage } from '../src/shared/views.js';
 
 const reference = { name: 'demo', builtin: 'reference' } as const;
 const local = { name: 'coder', builtin: 'opencode', model: 'test', port: 8080, maxRequests: 3 } as const;
@@ -191,6 +192,35 @@ test('one reviewer spans five rooms, loses a lease and switches providers withou
     await complete(target, retry, verdict('b'.repeat(40)), 422);
     await complete(target, retry, verdict(first.sha));
     assert.equal((await send(route, undefined)).project.budget.used, 10);
+    const usage = route + '/usage?generation=1';
+    await send(usage, undefined, 401, auth(target));
+    await send(route + '/usage?generation=2', undefined, 409);
+    await send(usage + '&page=-1', undefined, 422);
+    await send(usage + '&page=2', undefined, 404);
+    const report: RunUsage = await send(usage, undefined);
+    assert.deepEqual(await send('phone/' + usage, undefined, 200,
+      { ...phone, Authorization: 'Bearer ' + credential }), report);
+    const [paired] = await send('phones', undefined);
+    await send('phones/' + paired.id + '/revoke', {});
+    await send('phone/' + usage, undefined, 401, { ...phone, Authorization: 'Bearer ' + credential });
+    assert.equal(report.total, 10);
+    assert.equal(report.pages, 2);
+    assert.equal(report.attempts.length, 8);
+    const previous: RunUsage = await send(usage + '&page=1', undefined);
+    const reservations = [...report.attempts, ...previous.attempts];
+    assert.equal(new Set(reservations.map(row => row.jobId + '/' + row.attempt)).size, 10);
+    const reviews = reservations.filter(row => row.mode === 'review');
+    assert.deepEqual(reviews.map(row => [row.runnerId, row.adapter, row.employee, row.attempt, row.taskId]),
+      [[target, 'coder', 'Mira', 2, 'export'], [first.id, 'demo', 'Mira', 1, 'export']]);
+    assert.equal(report.groups.find(group => group.runnerId === target)?.provider, 'opencode');
+    assert.equal(report.groups.reduce((sum, group) => sum + group.repeats, 0), 1);
+    assert.ok(reservations.every(row => Date.parse(row.deadline) - Date.parse(row.startedAt) === 300000));
+    assert.doesNotMatch(JSON.stringify([report, previous]), /Room boundary|Review CSV|Columns verified|manifest|lease|input/);
+    for (const room of rooms.filter(item => item !== first)) {
+      const otherReport: RunUsage = await send('projects/' + room.project + '/usage?generation=1', undefined);
+      assert.equal(otherReport.total, 8);
+      assert.ok(otherReport.attempts.every(row => row.runnerId === room.id));
+    }
     for (const room of rooms.filter(item => item !== first)) {
       const next = await claim(room.id);
       assert.ok(next?.job.mode === 'review');
@@ -260,6 +290,13 @@ test('transferring a failed implementation keeps its employee, prior spend and n
     assert.equal(moved.job.adapter, 'coder');
     assert.deepEqual(moved.job.expectedManifest, manifest(local));
     assert.equal((await store.detail(project)).project.budget?.used, 9);
+    const report = await store.transaction({ project, readOnly: true }, db => runUsage(db, project, 1, 0));
+    assert.equal(report.total, 9);
+    assert.deepEqual(report.attempts.filter(item => item.mode === 'implement')
+      .map(item => [item.adapter, item.employee, item.attempt]), [['coder', 'Sam', 2], ['demo', 'Sam', 1]]);
+    assert.equal(report.groups.find(item => item.adapter === 'coder')?.repeats, 1);
+    assert.equal(report.groups.find(item => item.adapter === 'demo')?.provider, 'reference');
+    await assert.rejects(run(db => runUsage(db, project, 2, 0)), /run changed/);
     await assert.rejects(run(async db => workflow.heartbeat(db, await workflow.identifyRunner(db, token),
       failed.job.id, failed.lease)), /no longer owns/);
   } finally {
