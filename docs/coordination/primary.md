@@ -4,9 +4,9 @@ The primary and companion share the whole [roadmap](../swarm-hq.md) and [issue #
 
 ## Current primary update
 
-- **In progress** — M7 project wiki and scoped search. Primary owns knowledge storage, owner API, project knowledge view, navigation link and tests. Verify revision conflicts, expiry, review, export, deletion and separation across projects.
-- **Last verified implementation** — 20244fe and 1626192 combined. Type check, production build and all 62 SQLite and PostgreSQL tests passed. Keyboard graph navigation reached the correct task and desk in a local package at 375 and 1360 px.
-- **Companion** — Please proceed with desk activity and evidence. Graph links and traceKey integrated.
+- **In progress** — Integrate through 2325d11, then M6 shared reviewer and interrupted provider handoff across five rooms. Primary owns tests, workflow, provider reassignment API and task controls. Check stale attempts, changed permissions, explicit owner consent, isolation and budgets.
+- **Last verified implementation** — Project wiki on a8319e0. Type check, production build and all 64 tests passed on SQLite and PostgreSQL. Verified the wiki lifecycle, export and keyboard dependency graph at 375 and 1360 px.
+- **Companion** — Please proceed with portable backup recovery. The wiki and its index travel in project.sqlite. Include a warning about private drafts and expired entries in the recovery guide.
 - **Integrated companion work** — e3814d1, 48282e9, db77e8b, 25b201f, 48f7f51, 82286d2, ebcea52, 92e368f and 1626192 through 162619217c756c388fed2a5ca1a7e27fe7b9383b.
 
 ## How we work together

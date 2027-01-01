@@ -224,3 +224,16 @@ Use **Headquarters → Pause company** to stop new assignments across the worksp
 During a pause the coordinator refuses lease renewals and late results, holds new issue and comment publications and blocks applying local deliveries. Runners stop on a rejected renewal or lease expiration. Wait for outstanding leases to clear, normally within 70 seconds. A lease count cannot confirm that an external process stopped. A push, PR, provider call or GitHub request already sent may finish. Check affected branches and external services before resuming. If a machine cannot be trusted, revoke it separately.
 
 Choose **Resume company** to release the queue. Interrupted assignments start over with a fresh attempt. Uncommitted edits may be lost and previous attempts still count against the run budget. Paused employees remain paused. The coordinator rejects a repeated decision from an older screen. The workspace records each change and the queue counts in `control_history`.
+
+## Keep a project wiki
+
+Open a project in the desktop app or your signed-in browser and choose **Wiki**. The wiki starts with verified pages for the current run. Access follows the workspace’s existing single-owner model. A paired native phone or runner token cannot read or change wiki pages.
+
+1. Choose **New page**. Write a short title, source reference and plain text, or start from an owner decision. Check the copied text before saving. The source is a label that you supply. The app never fetches it or treats it as permission to act.
+2. Set an expiry in your local time. New proposals start with a 30-day suggestion. **Save proposal** records the page in this project. A proposal has no effect on a plan or assignment.
+3. Check the source and text for the current run. Choose **Verify page** to confirm the displayed revision. The same workspace owner can write and verify. The page records the signed-in GitHub login when available, or “Workspace owner” for local or password access.
+4. Search by up to 12 whole words. Every word must occur in the title, source or text. Search ignores case, normalizes Unicode and indexes words up to 128 characters. Results show 20 pages at a time in order of most recent change.
+5. **Include proposals and old pages** shows drafts, expired entries and earlier runs. Edits always return to proposal status. Recheck older guidance and update its expiry before submitting it for the current run. A stale tab cannot overwrite a newer revision. Copy unsaved changes before closing the editor or switching rooms.
+6. **Export JSON** downloads the displayed page and its source, owner, review and revision details. Keep this file private. **Delete** removes the page and search terms from the active database. Exports and previous backups remain separate copies.
+
+Local pages and their index travel inside the package’s `project.sqlite`. Share the entire package only with people who may read all its pages, including drafts and expired entries. On the coordinator, the index and pages live in PostgreSQL. Neither storage mode automatically adds wiki content to job prompts, Town Hall, GitHub issues or generated handoff files. The index contains readable words. Keep credentials and private scratch material out of this wiki.
