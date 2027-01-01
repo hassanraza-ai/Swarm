@@ -6,6 +6,7 @@ Set CHROMIUM to use an existing Chromium executable. Pass --teams to test
 reusing a roster across managed projects instead of direct assignments.
 Pass --meetings to exercise the Town Hall relay during direct assignments.
 Pass --revisions to compare multiple proposals with the last approved plan.
+Pass --freshness to time Town Hall posts across two browser sessions.
 Pass --parity to recover the same failed assignment via the 3D wall and keyboard-only board.
 Pass --floor to test five rooms in 3D and 2D using software WebGL.
 """
@@ -704,7 +705,7 @@ def exercise_revisions(browser, url, api, runner, worker, reviewer):
         page.close()
 
 
-def run(home, teams=False, meetings=False, floor=False, revisions=False, parity=None):
+def run(home, teams=False, meetings=False, floor=False, revisions=False, parity=None, freshness=False):
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
         port = listener.getsockname()[1]
@@ -749,6 +750,9 @@ def run(home, teams=False, meetings=False, floor=False, revisions=False, parity=
                                                  args=graphics if floor or parity == "office" else ["--disable-webgl"])
             paths = {}
             try:
+                if freshness:
+                    from activity_check import exercise_activity
+                    return exercise_activity(browser, url, api, runner, worker)
                 if parity:
                     from parity_check import exercise_parity
                     return exercise_parity(browser, url, api, runner, worker, reviewer, parity == "office")
@@ -781,6 +785,7 @@ if __name__ == "__main__":
     mode.add_argument("--meetings", action="store_true")
     mode.add_argument("--floor", action="store_true")
     mode.add_argument("--revisions", action="store_true")
+    mode.add_argument("--freshness", action="store_true")
     mode.add_argument("--parity", action="store_true")
     args = parser.parse_args()
     if args.parity:
@@ -792,4 +797,4 @@ if __name__ == "__main__":
         print("Identical review, attempts, budget, verification checks, board status and delivered tree")
         raise SystemExit(0)
     with tempfile.TemporaryDirectory() as home:
-        run(home, args.teams, args.meetings, args.floor, args.revisions)
+        run(home, args.teams, args.meetings, args.floor, args.revisions, freshness=args.freshness)

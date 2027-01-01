@@ -17,7 +17,8 @@ import { delimiter, join } from 'node:path';
 import test from 'node:test';
 import pg from 'pg';
 import { createApp } from '../src/server/app.js';
-import { migrate } from '../src/server/db.js';
+import { appendEvent } from '../src/server/history.js';
+import { migrate, transaction } from '../src/server/db.js';
 import { checked } from '../src/runner/process.js';
 import { agentModes, type ProjectSetup, type RunnerJob } from '../src/shared/protocol.js';
 import type { ProjectView } from '../src/shared/views.js';
@@ -111,6 +112,8 @@ test('two runners plan, recover a lease, verify Git work, and retry pull request
       return response.data;
     }
     assert.equal((await request('/projects')).status, 401);
+    const activity = '/workspace/activity';
+    assert.equal((await request(activity)).status, 401);
     const login = await request('/login', { password });
     assert.equal(login.status, 200);
     cookie = login.cookie!;
@@ -139,7 +142,18 @@ test('two runners plan, recover a lease, verify Git work, and retry pull request
       limits: { attempts: 2, minutes: 20 }, name: 'First project', repository: 'https://github.com/fixture/swarm', branch: 'main', objective: 'Deliver the reference example.',
       constraints: '', runnerIds: [alpha.id, beta.id], lead: { runnerId: alpha.id, adapter: 'reference' }, publisherId: alpha.id,
     };
+    const empty = await ok(activity);
+    assert.deepEqual(Object.keys(empty), ['marker']);
+    assert.equal((await ok('/workspace')).activity, empty.marker);
     const { id } = await ok<{ id: string }>('/projects', setup);
+    const created = await ok(activity);
+    assert.notEqual(created.marker, empty.marker);
+    assert.match(created.marker, /^[0-9a-f]{64}$/);
+    await assert.rejects(transaction(db, async client => {
+      await appendEvent(client, id, 1, 'discard');
+      throw Error('rollback');
+    }), /rollback/);
+    assert.deepEqual(await ok(activity), created);
     const { id: separate } = await ok<{ id: string }>('/projects', { ...setup, name: 'Other project', objective: 'Separate context',
       runnerIds: [isolated.id], lead: { runnerId: isolated.id, adapter: 'reference' }, publisherId: isolated.id });
     const path = '/projects/' + id;
@@ -213,6 +227,8 @@ test('two runners plan, recover a lease, verify Git work, and retry pull request
     for (const route of ['/enrollment-codes', '/phones/code', '/pairings/preview', '/github/restore']) {
       assert.equal((await phone(route, 'POST', android, credential, {})).status, 403);
     }
+    assert.deepEqual(await (await phone(activity, 'GET', android, credential)).json(), await ok(activity));
+    assert.equal((await phone(activity, 'POST', ios, credential, {})).status, 403);
     // A paired phone may read the computer state. Only the owner session
     // can change it, and two tabs must not both apply the same command.
     const pcRoute = '/runners/' + beta.id + '/control';
@@ -325,6 +341,7 @@ test('two runners plan, recover a lease, verify Git work, and retry pull request
     const [paired] = await ok('/phones');
     assert.deepEqual(Object.keys(paired).sort(), ['expiresAt', 'id', 'name']);
     await ok('/phones/' + paired.id + '/revoke', {});
+    assert.equal((await phone(activity, 'GET', ios, credential)).status, 401);
     assert.equal((await phone(path, 'GET', ios, credential)).status, 401);
     assert.equal((await phone(path + '/history', 'GET', ios, credential)).status, 401);
     assert.equal((await phone('/company/control', 'GET', ios, credential)).status, 401);

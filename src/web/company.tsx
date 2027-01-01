@@ -37,7 +37,7 @@ export function currentCards(projects: Pick<ProjectSummary, 'id' | 'generation'>
 export function useCompanyCards(projects: ProjectSummary[], enabled = true) {
   const [cards, setCards] = useState<CardSummary[]>();
   const { stale, loaded } = usePoll(enabled ? '/board' : undefined, 3000,
-    signal => api<CardSummary[]>('/board', undefined, signal), setCards);
+    signal => api<CardSummary[]>('/board', undefined, signal), setCards, undefined, 'activity');
   const snapshot = useMemo(() => currentCards(projects, loaded ? cards : undefined), [projects, loaded, cards]);
   return { ...snapshot, error: stale ? 'Board updates paused. Retrying…' : '' };
 }

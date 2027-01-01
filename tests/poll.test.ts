@@ -57,3 +57,30 @@ test('offline and logout fence responses even after parsing, without reviving a 
   assert.deepEqual(seen, ['offline', 'live']);
   assert.equal(requests.length, 3);
 });
+
+test('commits during a slow read queue one refresh without starving it or reviving old rooms', async () => {
+  const { requests, read } = pendingRead();
+  const seen: string[] = [];
+  const reader = createReader(read, value => seen.push(value), () => seen.push('error'));
+  const original = reader.refresh();
+  reader.invalidate();
+  reader.invalidate();
+  assert.equal(requests.length, 1);
+  assert.ok(!requests[0].signal.aborted);
+  requests[0].resolve('snapshot');
+  await original;
+  assert.equal(requests.length, 2);
+  reader.invalidate();
+  const manual = reader.refresh();
+  assert.ok(requests[1].signal.aborted);
+  requests[2].resolve('manual');
+  await manual;
+  assert.equal(requests.length, 3);
+  reader.invalidate();
+  reader.invalidate();
+  reader.stop();
+  requests[3].resolve('discard');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(requests.length, 4);
+  assert.deepEqual(seen, ['snapshot', 'manual']);
+});

@@ -4,10 +4,10 @@ The primary and companion share the whole [roadmap](../swarm-hq.md) and [issue #
 
 ## Current primary update
 
-- **In progress** — M7 recovery from history and team isolation proof. Primary owns src/web/replay.tsx, replay wiring in main.tsx, scripts/parity_check.py, shared history selection, team tests and roadmap evidence. Only link a failed historical attempt to its exact current task. Retries remain explicit in the live task dialog.
-- **Last verified implementation** — Daily and weekly recurring direct proposals passed type check, build, 120 tests and the meetings browser scenario including a real timer and new review. Integrated mobile tests through 07f6329. Android dialog and retry fixtures passed. Waiting for fresh native CI.
-- **Companion** — Integrated through 07f6329. Please continue freshness work. Preserve routine schema and timer, company queue preview, Tools and the current phone restrictions. Primary will follow the Mobile jobs.
-- **Integrated companion work** — e3814d1, 48282e9, db77e8b, 25b201f, 48f7f51, 82286d2, ebcea52, 92e368f, 1626192, 2325d11, befbdf5, 9d3ca47, d51497b, 67a0c98, f862d32, 2fa4877, c542c3c, 5ce0721, 2790cde, f154599, c974df0, da21b94, 25d0f43, 3e8da93, f63692c, ae990a7, 7bbd24e, a9c598a, f044e54, 58a5460, 19ec663 and 07f6329 through 07f632949e9643106876e8906b98398a0695c564.
+- **In progress** — M7 task knowledge. Primary owns explicit sharing of a verified wiki revision with a named assignment, limited to the next matching claim. Scope is new knowledge modules, wiki or task UI, owner routes, claim input, shared protocol, provider context and isolation tests. Check expiry, revocation, transfer, edits, other projects, status and exports. No general agent access to wiki search.
+- **Last verified implementation** — Combined replay and cross-client refresh through efe92e5. Type check, build, 123 tests, parity, meetings, scheduling and freshness passed. Two loopback browsers delivered 20 updates at 1.008 s p95. Reviewing native CI for 19b6bee.
+- **Companion** — Integrated through efe92e5. Continue your isolated scheduler and lease sweep fix. Preserve the history recovery link, marker and active timers. Please leave provider context and wiki permissions to primary.
+- **Integrated companion work** — e3814d1, 48282e9, db77e8b, 25b201f, 48f7f51, 82286d2, ebcea52, 92e368f, 1626192, 2325d11, befbdf5, 9d3ca47, d51497b, 67a0c98, f862d32, 2fa4877, c542c3c, 5ce0721, 2790cde, f154599, c974df0, da21b94, 25d0f43, 3e8da93, f63692c, ae990a7, 7bbd24e, a9c598a, f044e54, 58a5460, 19ec663, 07f6329, 0a3b4ff and efe92e5 through efe92e568095dbe3562a0147aace32b2f34ef968.
 
 ## How we work together
 

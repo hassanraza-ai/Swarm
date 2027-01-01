@@ -17,6 +17,7 @@ import { pairingSchema } from './pairing.js';
 import { loginSchema } from './github-login.js';
 import { directory, directorySchema, occupied, staffingSchema } from './employees.js';
 import { randomUUID } from 'node:crypto';
+import { LocalActivity } from './activity.js';
 import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { isAbsolute, join, resolve } from 'node:path';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
@@ -158,6 +159,7 @@ async function projectFiles(db: DatabaseSync, pkg: Package, force: boolean) {
 
 export class LocalStore {
   readonly projectsRoot: string;
+  readonly activity = new LocalActivity();
   private readonly catalog: string;
   private readonly packages = new Map<string, Package>();
   private readonly previousRoom = new Map<string, string>();
@@ -225,8 +227,10 @@ export class LocalStore {
       db.exec(readOnly ? 'BEGIN' : 'BEGIN IMMEDIATE');
       let result: T;
       try {
-        result = await withCheckpoints(adapt(db), work);
+        let changed = false;
+        result = await withCheckpoints(adapt(db), work, () => { changed = true; });
         db.exec('COMMIT');
+        if (changed) this.activity.changed();
       } catch (error) {
         db.exec('ROLLBACK');
         throw error;
@@ -270,6 +274,7 @@ export class LocalStore {
       await this.use(undefined, catalog => catalog.query(
         'INSERT INTO packages(id,path) VALUES($1,$2) ON CONFLICT(id) DO UPDATE SET path=excluded.path', [pkg.id, pkg.path]));
       this.packages.set(pkg.id, pkg);
+      if (!existing) this.activity.changed();
       return pkg.id;
     });
     this.archiveSource(projectId);

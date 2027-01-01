@@ -2,6 +2,7 @@ import { changeRoutine, readRoutine, routineChange } from './routines.js';
 import { changeDeliverable, deliverableChange, deliverableQuery, readDeliverables } from './deliverables.js';
 import { changeRunner, previewRunner } from './runner-control.js';
 import { history, historyQuery } from './history.js';
+import { sharedActivity } from './activity.js';
 import { measurement } from '../shared/metering.js';
 import { staffUsage } from '../shared/staff-usage.js';
 import { recordUsage, runUsage, allocations, UsageReport } from './usage.js';
@@ -245,7 +246,9 @@ export function createApp(db: Pool | LocalStore, options: Options) {
     await restoreAccess(db, dest, version, dest.verifyAccess);
     res.json({ ok: true });
   });
-  owner.get('/workspace', async (_req, res) => res.json({ local: Boolean(local),
+  const activity = () => db instanceof LocalStore ? db.activity.current : sharedActivity(db);
+  owner.get('/workspace/activity', async (_req, res) => res.json({ marker: await activity() }));
+  owner.get('/workspace', async (_req, res) => res.json({ local: Boolean(local), activity: await activity(),
     control: local ? await local.company() : await act(db => control(db)),
     githubHold: options.mailbox && !local ? await act(db => accessHold(db, options.mailbox!)) : undefined,
     mailbox: options.mailbox && { repository: options.mailbox.repository, repositoryId: options.mailbox.repositoryId },

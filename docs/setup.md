@@ -198,11 +198,15 @@ To run the restart test alone after `npm run build`, use `npx --no-install tsx -
 
 To check the production UI locally, run `npm run build` and install Python Playwright and its Chromium browser. Run `python3 scripts/direct-smoke.py` for a disposable local Git workflow with employee permissions, direct assignments, optional review, verification and keyboard search. Add `--teams` to check saved teams and fresh approval across two managed projects. Run `python3 scripts/office-smoke.py` for a simulated office with forced graphics loss. Set `CHROMIUM` to use an existing Chromium executable. These scripts do not contact live providers.
 
+Run `python3 scripts/direct-smoke.py --freshness` to time 20 Town Hall posts between two isolated Chromium sessions on loopback. The test measures from submission to visible text, checks the two-second p95 target, interrupts the activity endpoint and network, and verifies a cancellation on the company board. Measure shared deployments and physical phones separately.
+
 To repeat the office and keyboard comparison, run `python3 scripts/direct-smoke.py --parity`. It opens two temporary workspaces with identical direct assignments and an independent reviewer. Expect the first implementation in each to fail deliberately. The first browser clicks the wall in a software-rendered 3D room. The second uses Tab and Enter with WebGL disabled. Each sends one retry and verifies the resulting Git branch against the delivery record. The test compares attempts, review evidence, budget, checks, final board state and Git tree. Commit identifiers can differ because the workspaces have separate histories.
 
 See [the adapter protocol](adapter.md) to connect another agent tool.
 
 ## Switch rooms on a PC or phone
+
+While the app is visible and online, it checks a small activity marker once a second. A committed workflow event prompts fresh reads of the workspace, active project and visible company board. The marker contains no project or message text. Opening a desktop package also changes its local marker. Ordinary polling continues for changes without workflow events, older servers and interruptions. GitHub and provider delivery delays occur before a coordinator event is committed.
 
 Open Headquarters to find pending questions, blocked projects and plans waiting for review. Use **Switch room** or **Ctrl+K** (**Cmd+K** on Mac) and enter part of a project name, task title, role, employee or status. Combine words to narrow the results. Use the arrow keys and Enter to open a task, or Escape to close search. Task results require a current board connection. The current section and unsent Town Hall draft stay in memory for each project while this window is open. Reloading or signing out discards drafts.
 
