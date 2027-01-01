@@ -135,11 +135,16 @@ test('a review handoff receipt belongs only to its submission attempt, never to 
     }
     return Response.json(comments);
   });
-  const submission = { ...operation, issue: 17, reviewAttempt: 1 };
+  const submission = { ...operation, issue: 17, reviewAttempt: 1, body: 'Commit ' + 'a'.repeat(40) };
   assert.equal(await client.publish(submission), 17);
   const lookup = { ...submission, reconcile: true };
   assert.equal(await client.publish(lookup), 17);
   await assert.rejects(client.publish({ ...lookup, reviewAttempt: 2 }), /No confirmed receipt/);
   await assert.rejects(client.publish({ ...lookup, reviewAttempt: undefined }), /No confirmed receipt/);
+  const receipt = comments[0] as { body: string };
+  receipt.body = receipt.body.replaceAll('\n', '\r\n');
+  assert.equal(await client.publish(lookup), 17);
+  receipt.body = receipt.body.replace('a'.repeat(40), 'b'.repeat(40));
+  await assert.rejects(client.publish(lookup), /No confirmed receipt/);
   assert.equal(comments.length, 1);
 });

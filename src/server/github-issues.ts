@@ -107,7 +107,11 @@ export function issueClient(config: Destination & { botId: number }, authorize: 
     const path = item.issue ? '/issues/' + item.issue + '/comments' : '/issues';
     if (item.issue) await verifyThread(api, item.issue, item.marker);
     const key = item.marker + (!item.issue ? ':issue' : item.reviewAttempt ? ':review-' + item.reviewAttempt : ':result');
-    const matches = (row: z.infer<typeof resource>) => row.user?.id === botId && row.body?.endsWith('<!-- ' + key + ' -->');
+    const body = item.body + '\n\n<!-- ' + key + ' -->';
+    // An edited comment can retain the marker but name a different commit or reviewer.
+    const normalize = (text: string) => text.replaceAll('\r\n', '\n');
+    const matches = (row: z.infer<typeof resource>) => row.user?.id === botId &&
+      normalize(row.body ?? '') === normalize(body);
     if (item.reconcile) {
       // Never blindly repeat a POST after a timeout. Scan for the bot's unique marker.
       for (let page = 1; page <= 10; page++) {
@@ -120,7 +124,7 @@ export function issueClient(config: Destination & { botId: number }, authorize: 
     }
     const result = resource.parse(await api(path, {
       ...(item.issue ? {} : { title: item.title }),
-      body: item.body + '\n\n<!-- ' + key + ' -->',
+      body,
     }));
     if (!matches(result)) throw new Error('Unverified receipt.');
     return item.issue ?? checkIssue(result, botId);
