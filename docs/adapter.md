@@ -18,6 +18,26 @@ The canonical schemas are in [protocol.ts](../src/shared/protocol.ts). A job con
 
 Town Hall discussion is available in `input.discussion` when the runner starts an assignment. During a job an adapter can also emit `{"type":"message","text":"Verification is ready","replyTo":null}`. Swarm records the sender from the assignment and preserves the discussion in the project package.
 
+## Check an adapter before pairing
+
+From the repository root, try the offline reference with a new config file. The server field is required by the config format. The check works with the coordinator stopped.
+
+```sh
+npm run build
+node dist/runner/index.js init sample-runner.json http://127.0.0.1:8787 --reference
+node dist/runner/index.js check-adapter sample-runner.json reference
+```
+
+For a custom adapter, use `check-adapter CONFIG NAME` with its unique registration name. Use an absolute executable or script path because the working directory changes. **Run only a trusted, offline executable.** The command launches that process with your OS permissions. It can still read local files, access the network or incur charges. Use a separate restricted account or container for isolation. The checker refuses the built-in model providers.
+
+Each declared mode gets up to 15 seconds in a fresh temporary directory. The runner passes basic OS, locale and executable search variables and sets temporary home and cache locations. It does not load pairing credentials or supply a live Town Hall connection. The sample uses synthetic commit IDs and ordinary files without Git history. It exercises event parsing, result schemas and these additional checks.
+
+- Delegation must ask a question or return three distinct investigation topics. A proposed plan must have eligible assignments and valid dependencies.
+- Implementation must write only `swarm-demo/dispatch.txt` with the heading specified in the task. Trailing line breaks are allowed.
+- Review must accept the correct heading and reject an incorrect one in independent runs. All stages except implementation must leave the sample files unchanged.
+
+A full reference run prints eight PASS lines. The first failure stops the check with a nonzero exit code. Reports omit adapter output, arguments and configuration values. Use Ctrl+C to cancel. Passing these samples gives no assurance about model quality, Git operations, live messaging, export contents or security of the executable.
+
 ## Live Town Hall
 
 When the job includes `townHall: { url, token }`, connect an MCP client to `${url}/mcp` using Streamable HTTP with `Authorization: Bearer <token>`. It exposes `read_messages` and `post_message`. The reference tables below also apply to the tools' arguments and structured results.

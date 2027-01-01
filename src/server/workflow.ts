@@ -23,7 +23,8 @@ import { z } from 'zod';
 import { planSchema, projectSetup, completionSchemas, jobInput, type BudgetIncrease, type Agent, type AgentMode, type Commit, type JobInput,
   type Mode, type Staffing, type Reviewer, type Plan, type ProjectSetup, type Question, type Registration, type RunnerJob, type TownHallMessage } from '../shared/protocol.js';
 import type { JobView, Phase, ProjectSummary, ProjectView, RunnerView } from '../shared/views.js';
-import { requireCondition } from './errors.js';
+import { HttpError, requireCondition } from './errors.js';
+import { planProblem, taskOrder } from '../shared/plan-check.js';
 import { assignmentActor, ownerActor, posts, postsAfter, publishResult, savePost } from './town-hall.js';
 
 export const hash = (value: string) => createHash('sha256').update(value).digest('hex');
@@ -218,18 +219,9 @@ function unchangedProvider(p: Project, runnerId: string, registration: Registrat
   return selected?.modes.includes(job.mode as AgentMode) && isDeepStrictEqual(selected.manifest, current.manifest);
 }
 export function orderedTasks(plan: Plan) {
-  const completed = new Set<string>();
-  const remaining = new Map(plan.tasks.map(task => [task.id, task]));
-  requireCondition(remaining.size === plan.tasks.length, 'Task IDs must be unique', 422);
-  const sorted: Plan['tasks'] = [];
-  while (remaining.size) {
-    const next = [...remaining.values()].find(task => task.dependsOn.every(dep => completed.has(dep)));
-    requireCondition(next, 'Tasks contain a cycle or an unknown dependency', 422);
-    sorted.push(next);
-    completed.add(next.id);
-    remaining.delete(next.id);
-  }
-  return sorted;
+  const order = taskOrder(plan);
+  if (typeof order === 'string') throw new HttpError(422, order);
+  return order;
 }
 function directPlan(setup: ProjectSetup) {
   const { direct, lead, name, objective } = setup;
@@ -254,15 +246,8 @@ async function propose(db: Database, p: Project, plan: Plan) {
 }
 
 function validatePlan(plan: Plan, roster: RunnerView[]) {
-  const teams = new Set(plan.teams.map(team => team.id));
-  const roles = new Set(plan.roles.map(role => role.id));
-  requireCondition(teams.size === plan.teams.length && roles.size === plan.roles.length, 'Team and role IDs must be unique', 422);
-  for (const role of plan.roles) {
-    requireCondition(teams.has(role.team) && canRun(roster, role.agent, 'implement'),
-      'Role ' + role.title + ' needs a team and an eligible implementation adapter', 422);
-  }
-  requireCondition(plan.tasks.every(task => roles.has(task.role)), 'Every task needs a valid role', 422);
-  orderedTasks(plan);
+  const problem = planProblem(plan, agent => canRun(roster, agent, 'implement'));
+  if (problem) throw new HttpError(422, problem);
 }
 async function enqueue(db: Database, p: Project, mode: Mode, label: string, runnerId: string, adapter: string | null,
   input: JobInput = {}, taskId: string | null = null) {
