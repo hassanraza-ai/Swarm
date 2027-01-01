@@ -73,6 +73,25 @@ def exercise(page, url, api, width, paths, runner, worker, reviewer):
     assert assignee.is_disabled() and assignee.input_value() == worker
     view = api(path)
     assert view["project"]["phase"] == "review" and view["project"]["budget"]["used"] == 0
+    # A second owner tab reviews the queue while the first tab approves work.
+    owner = page.context.browser.new_page(viewport=page.viewport_size, reduced_motion="reduce")
+    owner.set_default_timeout(15000)
+    owner.on("pageerror", lambda error: errors.append(str(error)))
+    owner.goto(url)
+    button = lambda name: owner.get_by_role("button", name=name, exact=True)
+    control = api("workspace")["control"]
+    button("Pause company").press("Enter")
+    expect(owner.get_by_text("No pending work.", exact=True)).to_be_visible()
+    owner.keyboard.press("Escape")
+    assert api("workspace")["control"] == control
+    # Simulate a failed preview read. Emergency pause still reaches the real server.
+    owner.route("**/api/v1/company/control", lambda route: route.fulfill(
+        status=503, json={"error": "unavailable"}), times=1)
+    button("Pause company").press("Enter")
+    expect(owner.get_by_text("Could not load the affected work.")).to_be_visible()
+    button("Pause all rooms").press("Enter")
+    button("Resume company").press("Enter")
+    expect(owner.get_by_text("No pending work.", exact=True)).to_be_visible()
     page.get_by_role("button", name="Review and start").click()
     dialog = page.locator("dialog[open]")
     expect(dialog).to_contain_text("Sam ·")
@@ -84,6 +103,20 @@ def exercise(page, url, api, width, paths, runner, worker, reviewer):
     with page.expect_response(lambda r: r.url.endswith("/approve")) as approved:
         dialog.get_by_role("button", name="Approve revision 1 and start").click()
     assert approved.value.ok, approved.value.text()
+    impact = owner.get_by_role("dialog", name="Resume all rooms?")
+    button("Resume all rooms").press("Enter")
+    expect(impact).to_contain_text("The affected work changed")
+    expect(button("Resume all rooms")).to_be_disabled()
+    assert api("workspace")["control"]["paused"]
+    button("Refresh preview").press("Enter")
+    impact.locator("summary").press("Enter")
+    expect(impact).to_contain_text(title)
+    expect(impact).to_contain_text("Sam")
+    expect(impact).to_contain_text("Agent attempts left · " + ("2 of 2" if independent else "1 of 1"))
+    assert impact.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+    button("Resume all rooms").press("Enter")
+    expect(button("Pause company")).to_be_visible()
+    owner.close()
     for _ in range(180):
         view = api(path)
         if view["project"]["phase"] in ("delivered", "blocked"):

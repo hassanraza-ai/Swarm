@@ -552,3 +552,18 @@ article.graph-node::after { left: calc(100% + 20px); }
   .replay nav label { grid-area: 1 / 1 / 2 / 3; }
   .replay input { min-height: 44px; }
 }
+
+.impact { width: min(680px, 96vw); padding-inline: clamp(14px, 3vw, 24px); }
+.impact header { z-index: 1; }
+.impact .button { min-height: 44px; }
+.impact-totals { display: flex; gap: 8px 20px; flex-wrap: wrap; border-radius: 12px; background: #edf3e9;
+  padding: 14px; margin: 14px 0; font-size: .91rem; }
+.impact p + .inline { margin-top: 14px; }
+.impact h3 { margin-top: 22px; }
+.impact small { display: block; color: var(--muted); font-weight: 450; line-height: 1.45; margin-top: 4px; }
+.impact details { border-top: 1px solid var(--line); margin-top: 12px; }
+.impact summary { cursor: pointer; padding: 12px 0; font-weight: 650; }
+.impact details p { font-size: .85rem; margin: 0 0 10px; }
+.impact-job { display: flex; justify-content: space-between; gap: 12px; padding: 12px; margin: 4px 0;
+  background: #f3f5f0; border-radius: 8px; font-weight: 600; }
+.impact-job > div:last-child { flex: none; text-align: right; }

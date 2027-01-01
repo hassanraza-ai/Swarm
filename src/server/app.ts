@@ -3,7 +3,7 @@ import { measurement } from '../shared/metering.js';
 import { recordUsage, runUsage } from './usage.js';
 import { accessHold, restoreAccess } from './github-access.js';
 import { wikiChange, wikiSearch, changePage, searchPages } from './knowledge.js';
-import { control } from './control.js';
+import { control, previewControl } from './control.js';
 import { companyBoard } from './board.js';
 import { managePhones, mountPhones } from './phones.js';
 import { mountReplies, type Webhook } from './github-replies.js';
@@ -214,8 +214,12 @@ export function createApp(db: Pool | LocalStore, options: Options) {
     if (credential.success) await act(db => db.query('DELETE FROM sessions WHERE token_hash=$1', [workflow.hash(credential.data)]));
     res.clearCookie(cookieName, cookie).json({ ok: true });
   });
+  owner.get('/company/control', async (_req, res) => {
+    res.json(local ? await local.previewCompany() : await act(db => previewControl(db)));
+  });
   owner.post('/company/control', async (req, res) => {
-    const change = z.object({ paused: z.boolean(), version: z.number().int().nonnegative() }).parse(req.body);
+    const change = z.object({ paused: z.boolean(), version: z.number().int().nonnegative(),
+      preview: z.string().regex(/^[a-f0-9]{64}$/).optional() }).parse(req.body);
     res.json(local ? await local.company(change) : await act(db => control(db, change)));
   });
   owner.post('/github/restore', async (req, res) => {
