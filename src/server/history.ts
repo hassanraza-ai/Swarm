@@ -18,7 +18,8 @@ type Batch = { generation: number; first: string; last: string };
 
 // Workflow calls can emit several events before changing phase, dispatching
 // the next task, or committing a review. Record only the final visible state.
-export async function withCheckpoints<T>(db: Database, work: (db: Database) => Promise<T>) {
+export async function withCheckpoints<T>(db: Database, work: (db: Database) => Promise<T>,
+  onStagedActivity?: () => void) {
   const touched = new Map<string, Batch>();
   const result = await work({
     query: db.query.bind(db),
@@ -28,6 +29,7 @@ export async function withCheckpoints<T>(db: Database, work: (db: Database) => P
     },
   });
   for (const [project, batch] of touched) await save(db, project, batch);
+  if (touched.size) onStagedActivity?.();
   return result;
 }
 

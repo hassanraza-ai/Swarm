@@ -73,7 +73,7 @@ export function mountPhones(api: Router, owner: Router, pool: Pool, password: bo
     res.json({ ok: true });
   });
   mobile.use((req, _res, next) => {
-    const allowed = req.method === 'GET' ? /^\/(workspace|company\/(control|usage)|board|departments(\/usage)?|projects(\/[\w-]+(\/(usage|history|meetings\/\d+))?)?|runners|employees(\/[\w-]+\/history)?)$/ :
+    const allowed = req.method === 'GET' ? /^\/(workspace(\/activity)?|company\/(control|usage)|board|departments(\/usage)?|projects(\/[\w-]+(\/(usage|history|meetings\/\d+))?)?|runners|employees(\/[\w-]+\/history)?)$/ :
       /^\/(company\/control|employees(\/[\w-]+\/manage)?|projects(\/[\w-]+\/(approve|answer|revise|retry|budget|cancel|town-hall|meetings|threads\/[\w-]+\/recover))?)$/;
     requireCondition(['GET', 'POST'].includes(req.method) && allowed.test(req.path), 'Use your signed-in browser to manage devices.', 403);
     next();

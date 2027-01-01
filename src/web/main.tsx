@@ -9,6 +9,7 @@ import { DirectFields, directInput } from './direct.js';
 import { ProjectTabs, useRoomTabs } from './tabs.js';
 import { Meetings } from './meetings.js';
 import { Knowledge } from './knowledge.js';
+import { useActivity } from './activity.js';
 import { usePoll } from './poll.js';
 import type { CardSummary } from '../shared/cards.js';
 import { GitHubHold, type Hold } from './github-hold.js';
@@ -36,6 +37,7 @@ import { desksFor } from './desks.js';
 import './styles.css';
 
 interface WorkspaceSettings {
+  activity?: string;
   control?: CompanyControl;
   local: boolean;
   signIn: boolean;
@@ -538,7 +540,8 @@ function App() {
       syncTabs(workspace.githubLogin ? 'github/' + workspace.githubLogin : workspace.local ? 'local' : 'owner', projects);
       setEmployees(employees); setProjects(projects); setRunners(runners); setWorkspace(workspace); setAuth('in');
       acceptReminder();
-    }, error => { if (error instanceof ApiError && error.status === 401) signOut(); });
+    }, error => { if (error instanceof ApiError && error.status === 401) signOut(); }, 'activity');
+  useActivity(auth === 'in' ? workspace.activity : undefined);
   const acceptReminder = usePhoneReminder(auth === 'out', refresh, () => navigate('/'));
   const activeTab = tabs.find(tab => tab.id === selected);
   const room = auth === 'in' && !newProject && !openProject ? activeTab?.id : undefined;
@@ -550,7 +553,7 @@ function App() {
         setProjects(list => list.filter(project => project.id !== room));
         setView(null);
       }
-    });
+    }, 'activity');
   async function refreshProject() {
     await Promise.all([refresh(), projectPoll.refresh()]);
   }
