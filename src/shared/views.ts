@@ -1,3 +1,4 @@
+import type { DepartmentReceipt } from './departments.js';
 import type { AdapterManifest, AgentMode, EmployeeSnapshot, Commit, Mode, Plan, ProjectSetup, Question, Registration, TownHallPost } from './protocol.js';
 
 export interface CompanyControl {
@@ -71,7 +72,8 @@ export interface ProjectView {
   };
   assignments?: (EmployeeSnapshot & { roleId: string })[];
   discussion: TownHallPost[];
-  revisions: { id: string; generation: number; number: number; plan: Plan; approved: boolean; createdAt: string }[];
+  revisions: { id: string; generation: number; number: number; plan: Plan; approved: boolean;
+    department?: DepartmentReceipt; createdAt: string }[];
   jobs: JobView[];
   events: { id: string; generation: number; message: string; createdAt: string }[];
 }

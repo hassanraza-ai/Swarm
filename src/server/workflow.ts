@@ -1,3 +1,5 @@
+import type { DepartmentApproval } from '../shared/departments.js';
+import { assignDepartment, departmentReceipts } from './departments.js';
 import { appendEvent } from './history.js';
 import { changeMeeting, meetingHistory, meetingReply } from './meetings.js';
 import type { MeetingChange } from '../shared/meetings.js';
@@ -94,6 +96,7 @@ async function revisions(db: Reader, p: Project) {
 export async function details(db: Reader, id: string, fullHistory = false): Promise<ProjectView> {
   const p = await project(db, id);
   const history = await revisions(db, p);
+  const receipts = await departmentReceipts(db, id);
   const { rows: events } = await db.query<{ id: string; generation: number; message: string; created_at: Date }>(
     'SELECT * FROM events WHERE project_id=$1 ORDER BY id DESC' + (fullHistory ? '' : ' LIMIT 200'), [id]);
   return {
@@ -103,7 +106,7 @@ export async function details(db: Reader, id: string, fullHistory = false): Prom
     reviewer: history[0]?.generation === p.generation ? await reviewerFor(db, history[0].id) : undefined,
     assignments: history[0]?.generation === p.generation ? await assignments(db, history[0].id) : [],
     revisions: history.map(r => ({ id: r.id, generation: r.generation, number: r.number, plan: r.plan,
-      approved: r.approved, createdAt: r.created_at.toISOString() })),
+      approved: r.approved, department: receipts.get(r.id), createdAt: r.created_at.toISOString() })),
     jobs: (await jobs(db, p, false)).map(j => ({
       id: j.id, generation: j.generation, label: j.label, mode: j.mode, status: j.status, attempt: j.attempt,
       runnerId: j.runner_id, adapter: j.adapter, taskId: j.task_id, error: j.error, result: j.result,
@@ -459,7 +462,8 @@ export async function previewTeam(db: Database, projectId: string, input: TeamMa
   return { revisionId: revision.id, people: input.people, reviewerId: team.reviewerId };
 }
 
-export async function approve(db: Database, projectId: string, revisionId: string, staffing: Staffing = [], dest?: Destination, review?: Reviewer) {
+export async function approve(db: Database, projectId: string, revisionId: string, staffing: Staffing = [], dest?: Destination,
+  review?: Reviewer, department?: DepartmentApproval) {
   const p = await project(db, projectId);
   const [revision] = await revisions(db, p);
   requireCondition(p.phase === 'review' && revision?.id === revisionId && revision.generation === p.generation,
@@ -476,6 +480,11 @@ export async function approve(db: Database, projectId: string, revisionId: strin
       'Eligible computers or providers changed. Request a new revision.');
   }
   validatePlan(revision.plan, await eligible(db, p.setup));
+  if (department) {
+    const name = await assignDepartment(db, revisionId, p.setup, revision.plan, staffing, review, department);
+    await activity(db, p, 'Owner assigned revision ' + revision.number + ' to ' + name +
+      ' with director review and a shared run limit of ' + department.attempts + ' attempts');
+  }
   if (review) {
     requireCondition(canRun(await eligible(db, p.setup), review, 'review'), 'Select a review-capable computer in this project', 422);
     const person = (await directory(db)).find(item => item.id === review.employeeId);

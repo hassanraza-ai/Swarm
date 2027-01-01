@@ -4,9 +4,9 @@ import type { Employee } from '../shared/protocol.js';
 import { api, native } from './mobile.js';
 import { usePoll } from './poll.js';
 
-export function useDepartments() {
+export function useDepartments(enabled = true) {
   const [groups, update] = useState<Department[]>([]);
-  const poll = usePoll('/departments', 10000, signal => api<Department[]>('/departments', undefined, signal), update);
+  const poll = usePoll(enabled ? '/departments' : undefined, 10000, signal => api<Department[]>('/departments', undefined, signal), update);
   return { groups, ...poll };
 }
 

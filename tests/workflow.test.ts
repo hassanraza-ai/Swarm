@@ -281,6 +281,7 @@ test('two runners plan, recover a lease, verify Git work, and retry pull request
     assert.equal((await phone('/team-templates', 'POST', ios, credential, {})).status, 403);
     const settings = await (await phone('/workspace', 'GET', ios, credential)).json();
     assert.equal(settings.managePhones, false);
+    assert.equal(settings.departmentApprovals, true);
     const pause = { paused: true, version: settings.control.version };
     assert.equal((await phone('/company/control', 'POST', android, credential, pause)).status, 200);
     assert.equal((await phone('/company/control', 'POST', ios, credential, pause)).status, 409);
@@ -674,7 +675,27 @@ test('two runners plan, recover a lease, verify Git work, and retry pull request
     const mira = await ok<{ id: string }>('/employees', { name: 'Mira', title: 'Reviewer' });
     const reviewer = { runnerId: beta.id, adapter: 'reference', employeeId: mira.id };
     assert.equal((await request(path + '/approve', { revisionId, review: { ...reviewer, runnerId: isolated.id } })).status, 422);
-    await ok(path + '/approve', { revisionId, review: reviewer, mailbox: destination, people: [{ roleId: 'writer-a', employeeId: hire.id }] });
+    const crew = await ok('/departments', { type: 'create',
+      roster: { name: 'Shipping', director: mira.id, members: [mira.id, hire.id, employeeId] } });
+    const department = { ...crew, attempts: 30, minutes: 20 };
+    const people = [{ roleId: 'writer-a', employeeId: hire.id }, { roleId: 'writer-b', employeeId }];
+    const startRun = { revisionId, review: reviewer, mailbox: destination, people, department };
+    for (const [change, status] of [
+      [{ department: { ...department, attempts: 45 } }, 409],
+      [{ department: { ...department, version: 2 } }, 409],
+      [{ department: { ...department, name: 'forged' } }, 422],
+      [{ people: people.slice(1) }, 422], [{ review: undefined }, 422],
+      [{ review: { ...reviewer, employeeId } }, 422],
+      [{ people: [people[0], { roleId: 'writer-b', employeeId: mira.id }] }, 422],
+    ] as const) {
+      assert.equal((await request(path + '/approve', { ...startRun, ...change })).status, status);
+      assert.equal((await view()).revisions[0].department, undefined);
+    }
+    await ok(path + '/approve', startRun);
+    await ok('/departments', { type: 'archive', ...crew });
+    assert.deepEqual((await view()).revisions[0].department,
+      { ...department, name: 'Shipping', director: mira.id, directorName: 'Mira' });
+    assert.equal((await view()).revisions[1].department, undefined);
     const independent = await next(beta, 'implement');
     assert.ok((await complete(beta, independent)).ok);
     // Implementation finished before the issue was even created. Neither issue
@@ -730,6 +751,7 @@ test('two runners plan, recover a lease, verify Git work, and retry pull request
       if (round === 3) {
         const escalated = await view();
         assert.equal(escalated.project.phase, 'blocked');
+        assert.equal(escalated.project.budget?.used, 15, '7 planning, 4 implementation and 4 director review attempts');
         assert.match(escalated.jobs.find(item => item.id === inspect.job.id)?.error ?? '', /Two repairs exhausted/);
         assert.equal((await request(path + '/retry', { jobId: inspect.job.id })).status, 409);
         assert.equal((await board()).find(item => item.key === revisionId + '/handoff')?.state, 'held');

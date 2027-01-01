@@ -1,3 +1,5 @@
+import type { DepartmentApproval } from '../shared/departments.js';
+import { useDepartments } from './departments.js';
 import { ProviderNotice } from './adapter-details.js';
 import { useRef, useState } from 'react';
 import type { Employee, Plan, Reviewer, Staffing } from '../shared/protocol.js';
@@ -31,9 +33,9 @@ function Difference({ previous, revision }: { previous: Revision; revision: Revi
   </section>;
 }
 
-export function Review({ view, revision, runners, employees, staffing, suggestedReviewer, mailbox, busy, approve }: {
+export function Review({ view, revision, runners, employees, staffing, suggestedReviewer, departmentApprovals, mailbox, busy, approve }: {
   view: ProjectView; revision: Revision; runners: RunnerView[]; employees: Employee[]; staffing: Staffing;
-  suggestedReviewer?: string | null; mailbox?: string; busy: boolean; approve: (review?: Reviewer) => void;
+  departmentApprovals?: boolean; suggestedReviewer?: string | null; mailbox?: string; busy: boolean; approve: (review?: Reviewer, department?: DepartmentApproval) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const { setup, base } = view.project;
@@ -47,12 +49,24 @@ export function Review({ view, revision, runners, employees, staffing, suggested
       runnerId: runner.id, adapter: item.name, key: runner.id + '/' + item.name,
     })));
   const selected = choices.find(item => item.key === computer);
-  const valid = !employeeId || (selected && people.some(item => item.id === employeeId));
+  const managed = !!departmentApprovals && !setup.direct && !!setup.limits;
+  const [open, setOpen] = useState(false);
+  const { groups, stale, loaded } = useDepartments(managed && open);
+  const [choice, choose] = useState<DepartmentApproval>();
+  const group = groups.find(group => group.id === choice?.id);
+  const changed = choice && (!managed || stale || !loaded || !group || group.version !== choice.version ||
+    setup.limits?.attempts !== choice.attempts || setup.limits.minutes !== choice.minutes);
+  const missing = group ? plan.roles.filter(role => {
+    const member = staffing.find(s => s.roleId === role.id)?.employeeId;
+    return !member || member === group.director || !group.members.includes(member);
+  }) : [];
+  const valid = (!choice || (!changed && !missing.length && group?.director === employeeId)) &&
+    (!employeeId || (selected && people.some(item => item.id === employeeId)));
   const prior = view.revisions.find(other => other.number < number);
   return <>
     <button type="button" disabled={busy} className="button" aria-haspopup="dialog"
-      onClick={() => dialog.current?.showModal()}>Review and start</button>
-    <dialog className="review-sheet" aria-labelledby="review-title" ref={dialog}>
+      onClick={() => { setOpen(true); dialog.current?.showModal(); }}>Review and start</button>
+    <dialog className="review-sheet" aria-labelledby="review-title" ref={dialog} onClose={() => setOpen(false)}>
       <header className="section-head"><h2 id="review-title">Review revision {number}</h2>
         <button type="button" className="button secondary" onClick={() => dialog.current?.close()}>Back</button></header>
       <p><strong>{setup.name}</strong> · {setup.repository} · {setup.branch} · Planned at <code>{base?.slice(0, 12)}</code></p>
@@ -78,8 +92,29 @@ export function Review({ view, revision, runners, employees, staffing, suggested
           Work will wait if you reach your limit. Provider cost is unknown.</p>
       </section>}
       <ProviderNotice runners={runners.filter(r => !r.revoked && setup.runnerIds.includes(r.id))}/>
+      {managed && (!!groups.length || choice || stale) && <section><h3>Department</h3>
+        <label>Assign to department<select aria-label="Assign to department" value={choice?.id ?? ''}
+          onChange={event => {
+            const next = groups.find(item => item.id === event.target.value);
+            choose(next && { id: next.id, version: next.version, ...setup.limits! });
+            setEmployee(next?.director ?? suggestedReviewer ?? '');
+            setComputer('');
+          }}>
+          <option value="">No department</option>
+          {choice && !group && <option value={choice.id} disabled>Unavailable department</option>}
+          {groups.map(d => <option key={d.id} value={d.id} disabled={stale}>{d.name}</option>)}
+        </select></label>
+        {stale && <p role="alert">Department updates paused. Retrying…</p>}
+        {changed && loaded && <p role="alert">Roster or budget changed. Clear this choice and select the department again.</p>}
+        {group && <>
+          <p>The director reviews every task. All roles, reviews and repairs share this run’s attempt limit.
+            The project records the department name, ID, roster version, director and limits at approval.
+            Future roster edits leave these assignments in place.</p>
+          {!!missing.length && <p role="alert">Go back and assign these roles to members other than the director · {missing.map(r => r.title).join(', ')}</p>}
+        </>}
+      </section>}
       <section><h3>Independent task review</h3>
-        <label>Reviewer<select value={employeeId} onChange={event => setEmployee(event.target.value)}>
+        <label>Reviewer<select disabled={!!choice} value={employeeId} onChange={event => setEmployee(event.target.value)}>
           <option value="">Use final verification only</option>
           {employeeId && !people.some(person => person.id === employeeId) &&
             <option disabled value={employeeId}>Reviewer unavailable · choose again</option>}
@@ -109,7 +144,7 @@ export function Review({ view, revision, runners, employees, staffing, suggested
       </section>
       <button type="button" className="button" disabled={busy || !valid} onClick={() => {
         dialog.current?.close();
-        approve(employeeId && selected ? { employeeId, runnerId: selected.runnerId, adapter: selected.adapter } : undefined);
+        approve(employeeId && selected ? { employeeId, runnerId: selected.runnerId, adapter: selected.adapter } : undefined, choice);
       }}>Approve revision {number} and start</button>
     </dialog>
   </>;

@@ -18,3 +18,16 @@ export function departmentWork(department: Department, employees: Employee[], ca
     waiting: own.filter(card => card.state === 'queued' && running.has(card.employeeId)).length,
     rooms: new Set(own.map(card => card.projectId)).size };
 }
+
+export interface DepartmentApproval {
+  id: string;
+  version: number;
+  attempts: number;
+  minutes: number;
+}
+
+export interface DepartmentReceipt extends DepartmentApproval {
+  name: string;
+  director: string;
+  directorName: string;
+}
