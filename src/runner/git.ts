@@ -107,7 +107,10 @@ export async function perform(job: RunnerJob, config: Config, options: RunOption
         '--state', 'all', '--json', 'url,headRefOid,body,isCrossRepository'], 'Look up existing pull request');
       const checkNames = plan.checks.map(check => [check.executable, ...check.args].join(' ').slice(0, 100).trim());
       await confirmLease();
-      const existing = isLocal ? undefined : prSchema.parse(JSON.parse(await list())).find(pr => !pr.isCrossRepository);
+      const existing = isLocal ? undefined : await list().then(output => {
+        try { return prSchema.parse(JSON.parse(output)).find(pr => !pr.isCrossRepository); }
+        catch { throw new Error('Invalid pull request response. Check the GitHub CLI on the publishing runner.'); }
+      });
       if (existing) {
         const verified = proof.exec(existing.body);
         if (verified?.[1] !== existing.headRefOid) throw new Error('Existing pull request has no matching Swarm verification record');

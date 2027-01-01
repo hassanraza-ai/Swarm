@@ -58,6 +58,7 @@ test('two runners plan, recover a lease, verify Git work, and retry pull request
       "const child = require('node:child_process');",
       "const args = process.argv.slice(2);",
       "const path = process.env.SWARM_TEST_PR_STATE;",
+      "if (args[1] === 'list' && fs.existsSync(path + '.broken')) { console.log('private-pr-output'); process.exit(0); }",
       "const prior = fs.existsSync(path) ? JSON.parse(fs.readFileSync(path, 'utf8')) : [];",
       "if (args[0] !== 'pr') process.exit(2);",
       "if (args[1] === 'list') { console.log(JSON.stringify(prior)); process.exit(0); }",
@@ -523,10 +524,15 @@ test('two runners plan, recover a lease, verify Git work, and retry pull request
     assert.equal(published.at(-1)?.reconcile, true);
     assert.equal((await view()).threads?.filter(row => row.state === 'confirmed').length, 3);
     const delivery = await next(alpha, 'deliver');
+    await writeFile(pr + '.broken', '');
+    await assert.rejects(perform(delivery.job, alpha.config, { signal: AbortSignal.timeout(10_000),
+      progress: () => {}, confirmLease: async () => {} }),
+    { message: 'Invalid pull request response. Check the GitHub CLI on the publishing runner.' });
+    await rm(pr + '.broken');
     const failedCheck = structuredClone(delivery.job);
-    failedCheck.input.plan!.checks = [{ executable: 'node', args: ['-e', 'process.exit(17)'] }];
+    failedCheck.input.plan!.checks = [{ executable: 'node', args: ['-e', "console.error('private-check-output');process.exitCode=17"] }];
     await assert.rejects(perform(failedCheck, alpha.config, { signal: AbortSignal.timeout(10_000),
-      progress: () => {}, confirmLease: async () => {} }), /Verification check 1 failed/);
+      progress: () => {}, confirmLease: async () => {} }), { message: 'Verification check 1 failed (exit 17)' });
     const initial = await git(['rev-parse', 'HEAD']);
     assert.equal(delivery.job.project.base, initial);
 
@@ -550,7 +556,8 @@ test('two runners plan, recover a lease, verify Git work, and retry pull request
     await assert.rejects(perform(pinned, alpha.config, { signal: AbortSignal.timeout(10_000),
       progress: () => {}, confirmLease: async () => {} }), /Reviewed base changed/);
     const fault = await complete(alpha, delivery);
-    assert.ok(!fault.ok && fault.error.includes('Simulated lost GitHub response'), JSON.stringify(fault));
+    assert.ok(!fault.ok && fault.error === 'Error: Open verified pull request failed (exit 1)', JSON.stringify(fault));
+    assert.doesNotMatch(JSON.stringify([await view(), await replay()]), /Simulated lost GitHub response|private-check-output/);
     assert.equal((await view()).project.phase, 'blocked');
     assert.equal((await request(path + '/retry', { jobId: delivery.job.id, attempt: 0 })).status, 409);
     const blocked = (await ok<{ id: string; blocker?: { label: string } }[]>('/projects')).find(row => row.id === id);

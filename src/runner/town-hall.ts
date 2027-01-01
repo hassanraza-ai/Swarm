@@ -70,7 +70,11 @@ export async function startTownHall(discussion: Discussion, shutdown: AbortSigna
   }
   async function post(input: unknown) {
     shutdown.throwIfAborted();
-    return postResult.parse(await discussion.post(townHallMessage.parse(input), shutdown));
+    const message = townHallMessage.parse(input);
+    if (message.text.includes(token)) {
+      throw Object.assign(new Error('Remove the live discussion credential before posting.'), { status: 422 });
+    }
+    return postResult.parse(await discussion.post(message, shutdown));
   }
   relay.post('/messages', async (req, res) => { res.json(await read(req.body ?? {})); });
   relay.post('/post', async (req, res) => { res.status(201).json(await post(req.body)); });
