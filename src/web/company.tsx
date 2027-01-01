@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { usePoll } from './poll.js';
+import { useState } from 'react';
 import type { CardSummary } from '../shared/cards.js';
 import type { Employee } from '../shared/protocol.js';
 import type { ProjectSummary, RunnerView } from '../shared/views.js';
@@ -15,28 +16,9 @@ export function reportsTo(people: Employee[], managerId: string) {
 
 export function useCompanyCards(enabled = true) {
   const [cards, setCards] = useState<CardSummary[]>();
-  const [error, setError] = useState('');
-  useEffect(() => {
-    if (!enabled) {
-      setCards(undefined);
-      setError('');
-      return;
-    }
-    let active = true, busy = false;
-    const load = async () => {
-      if (busy) return;
-      busy = true;
-      try {
-        const data = await api<CardSummary[]>('/board');
-        if (active) { setCards(data); setError(''); }
-      } catch { if (active) setError('Board updates paused. Retrying…'); }
-      finally { busy = false; }
-    };
-    void load();
-    const timer = setInterval(load, 3000);
-    return () => { active = false; clearInterval(timer); };
-  }, [enabled]);
-  return { cards, error };
+  const { stale, loaded } = usePoll(enabled ? '/board' : undefined, 3000,
+    signal => api<CardSummary[]>('/board', undefined, signal), setCards);
+  return { cards: loaded ? cards : undefined, error: stale ? 'Board updates paused. Retrying…' : '' };
 }
 
 export function CompanyBoard({ projects, employees, runners, open, employee, select }: {

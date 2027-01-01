@@ -41,14 +41,14 @@ export async function forgetPhone() {
   await SecureStorage.remove(key);
 }
 
-async function send(origin: string, path: string, body?: object, credential?: string) {
+async function send(origin: string, path: string, body?: object, credential?: string, signal?: AbortSignal) {
   return fetch(origin + '/api/v1' + (native ? '/phone' : '') + path, {
     method: body === undefined ? 'GET' : 'POST',
     credentials: native ? 'omit' : 'same-origin', redirect: 'error', cache: 'no-store',
     headers: { ...(body !== undefined && { 'Content-Type': 'application/json' }),
       ...(credential && { Authorization: 'Bearer ' + credential }) },
     body: body === undefined ? undefined : JSON.stringify(body),
-    ...(native && typeof AbortSignal.timeout === 'function' && { signal: AbortSignal.timeout(15_000) }),
+    signal: signal ?? (native && typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(15_000) : undefined),
   });
 }
 
@@ -72,10 +72,10 @@ export async function connectPhone(address: string, name: string, input: string)
   loading = undefined;
 }
 
-export async function api<T>(path: string, body?: object): Promise<T> {
+export async function api<T>(path: string, body?: object, signal?: AbortSignal): Promise<T> {
   const session = native ? current ?? await (loading ??= restore()) : null;
   if (native && !session) throw new ApiError(401, 'Connect this phone');
-  const response = await send(session?.origin ?? '', path, body, session?.credential);
+  const response = await send(session?.origin ?? '', path, body, session?.credential, signal);
   const data = await response.json();
   if (native && !current) throw new ApiError(401, 'Phone access ended.');
   if (native && current !== session) throw new Error('Session changed.');

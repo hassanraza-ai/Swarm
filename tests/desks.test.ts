@@ -126,3 +126,17 @@ test('a shared desk shows the other room without replacing its own queue or anim
   equal(desks[3].booking?.desk, '$reviewer');
   equal(desks[1].state, 'Queued');
 });
+
+test('stale room data freezes active desks and hides cross-room navigation until refreshed', async () => {
+  const { roomCards, summarizeCard } = await import('../src/shared/cards.js');
+  const view = fixture();
+  view.assignments = [{ id: 'atlas', name: 'Atlas', title: 'Writer', roleId: 'editor' }];
+  const other = { ...summarizeCard(roomCards(view)[0]), projectId: 'other', employeeId: 'atlas' };
+  const desks = desksFor(view, [runner], 1, [], [other], true);
+  equal(desks[1].state, 'Status unknown');
+  equal(desks[2].booking, undefined);
+  equal(desks[1].cards[0].key, 'plan/write');
+  const restored = desksFor(view, [runner], 1, [], [other]);
+  equal(restored[1].state, 'Working');
+  equal(restored[2].state, 'Booked elsewhere');
+});

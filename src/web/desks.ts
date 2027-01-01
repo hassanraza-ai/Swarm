@@ -3,7 +3,7 @@ import type { Employee } from '../shared/protocol.js';
 import type { ProjectView, RunnerView } from '../shared/views.js';
 
 export function desksFor(view: ProjectView, runners: RunnerView[], now = Date.now(), employees: Employee[] = [],
-  company: CardSummary[] = []) {
+  company: CardSummary[] = [], stale = false) {
   const { project } = view;
   const revision = view.revisions.find(row => row.generation === project.generation);
   const jobs = view.jobs.filter(row => row.generation === project.generation);
@@ -21,9 +21,10 @@ export function desksFor(view: ProjectView, runners: RunnerView[], now = Date.no
     const current = assigned.find(job => job.status === 'running') ?? assigned.find(job => job.status === 'queued');
     const runner = runners.find(item => item.id === (current?.runnerId ?? agent.runnerId));
     const person = id === '$reviewer' ? view.reviewer : view.assignments?.find(item => item.roleId === id);
-    const booking = person && bookings.get(person.id);
+    const booking = !stale && person ? bookings.get(person.id) : undefined;
     const otherRunner = booking && runners.find(item => item.id === booking.runnerId);
-    const state = lead && project.phase === 'owner_input' ? 'Needs answer'
+    const state = stale ? 'Status unknown'
+      : lead && project.phase === 'owner_input' ? 'Needs answer'
       : booking && current?.status === 'running' ? 'Checking assignment'
       : booking ? online(otherRunner) ? 'Booked elsewhere' : 'Lost contact'
       : !online(runner) ? 'Offline'

@@ -61,11 +61,11 @@ export function Office({ desks, selected, select, tasks, discuss, zoomed, angle,
           {' · '}{booking.desk === '$reviewer' ? 'Review' : booking.role} · Attempt {booking.attempt}</p>
         <button type="button" className="text-link" onClick={() => open(booking)}>Open {booking.title} →</button>
       </div>}
-      {active.current && !booking && <p><strong>{active.current.label}</strong> · Attempt {active.current.attempt}</p>}
+      {active.current && !booking && active.state !== 'Status unknown' && <p><strong>{active.current.label}</strong> · Attempt {active.current.attempt}</p>}
       <h3>Assignments</h3>
       {!active.cards.length && <p>{active.id === '$lead' ? 'Coordinates planning and decisions in Town Hall.' : 'No assigned tasks.'}</p>}
       {active.cards.map(({ key, task, state, waiting, job }) => <details key={task.id}>
-        <summary>{task.title} <small>· {state}</small></summary>
+        <summary>{task.title} <small>· {active.state === 'Status unknown' ? 'last known: ' : ''}{state}</small></summary>
         <p><a href={'#task/' + key}>Open task details</a></p>
         <p>{task.instructions}</p>
         {waiting.length > 0 && <p>Waiting for {waiting.join(', ')}</p>}

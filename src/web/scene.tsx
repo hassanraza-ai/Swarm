@@ -59,7 +59,7 @@ function Station({ desk, selected, index, focus, zoom }: {
     <Block at={[0,.38,-.78]} size={[.14,.65,.14]} color="#48565a"/>
     <Block at={[0,.69,-.78]} size={[.77,.15,.75]} color="#37504f"/>
     <Block at={[0,1,-1.1]} size={[.77,.8,.14]} color="#37504f"/>
-    {!desk.booking && desk.state !== 'Offline' && <group>
+    {!desk.booking && !['Offline', 'Status unknown'].includes(desk.state) && <group>
       <Block at={[0,1.15,-.77]} size={[.63,.82,.51]} color={shirt}/>
       {[-1,1].map(side => <group key={side}>
         <Arm side={side} skin={skin} shirt={shirt} working={desk.state === 'Working'}/>
