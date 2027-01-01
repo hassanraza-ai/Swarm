@@ -213,6 +213,18 @@ test('two runners plan, recover a lease, verify Git work, and retry pull request
     for (const route of ['/enrollment-codes', '/phones/code', '/pairings/preview', '/github/restore']) {
       assert.equal((await phone(route, 'POST', android, credential, {})).status, 403);
     }
+    // A paired phone may read the computer state. Only the owner session
+    // can change it, and two tabs must not both apply the same command.
+    const pcRoute = '/runners/' + beta.id + '/control';
+    const pauseComputer = { paused: true, version: 0 };
+    assert.equal((await phone(pcRoute, 'POST', android, credential, pauseComputer)).status, 403);
+    assert.equal((await request(pcRoute, pauseComputer, beta.token)).status, 401);
+    const pauses = await Promise.all([request(pcRoute, pauseComputer), request(pcRoute, pauseComputer)]);
+    assert.deepEqual(pauses.map(item => item.status).sort(), [200, 409]);
+    const machines = await (await phone('/runners', 'GET', ios, credential)).json() as { id: string; control: object }[];
+    assert.deepEqual(machines.find(item => item.id === beta.id)?.control, { paused: true, version: 1 });
+    assert.equal((await phone(pcRoute, 'POST', ios, credential, { paused: false, version: 1 })).status, 403);
+    assert.deepEqual(await ok(pcRoute, { paused: false, version: 1 }), { paused: false, version: 2 });
     const { id: employeeId } = await ok<{ id: string }>('/employees', { name: 'Sam', title: 'Engineer' });
     const structure = { name: 'Design', director: employeeId, members: [employeeId] };
     const group = await ok('/departments', { type: 'create', roster: structure });

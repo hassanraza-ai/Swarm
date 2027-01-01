@@ -27,6 +27,7 @@ export interface ProjectSummary {
 }
 
 export interface RunnerView extends Registration {
+  control?: { paused: boolean; version: number };
   id: string;
   lastSeen: string;
   revoked: boolean;

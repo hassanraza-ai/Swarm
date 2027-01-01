@@ -270,10 +270,22 @@ def exercise(page, url, api, width, paths, runner, worker, reviewer, meetings):
     expect(impact).to_contain_text("Sam")
     expect(impact).to_contain_text("Agent attempts left · " + ("2 of 2" if independent else "1 of 1"))
     assert impact.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
-    # Hold the worker until the owner selects a run, avoiding a race with dispatch.
-    manage = "employees/" + worker + "/manage"
+    # Hold one computer across a company resume and selective pause.
     if not meetings:
-        api(manage, dict(type="pause", paused=True))
+        pc = page.context.browser.new_page(viewport=page.viewport_size, reduced_motion="reduce")
+        pc.on("pageerror", lambda error: errors.append(str(error)))
+        pc.goto(url + "/runners")
+        pause = pc.get_by_role("button", name="Pause computer", exact=True)
+        resume = pc.get_by_role("button", name="Resume computer", exact=True)
+        before = api("runners")[0]["control"]
+        pc.once("dialog", lambda dialog: dialog.dismiss())
+        pause.click()
+        assert api("runners")[0]["control"] == before
+        pc.once("dialog", lambda dialog: dialog.accept())
+        pause.click()
+        expect(resume).to_be_visible()
+        assert api("runners")[0]["control"] == dict(paused=True, version=before["version"] + 1)
+        assert pc.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
     button("Resume all rooms").press("Enter")
     expect(button("Pause company")).to_be_visible()
     if meetings:
@@ -322,7 +334,14 @@ def exercise(page, url, api, width, paths, runner, worker, reviewer, meetings):
         late = api("projects", dict(name="New work", repository="local", branch="main", objective="Hold",
             constraints="", lead=dict(runnerId=runner, adapter="reference"), runnerIds=[runner], publisherId=runner,
             limits=dict(attempts=1, minutes=5)))
-        api(manage, dict(type="pause", paused=False))
+        work = next(job for job in api(path)["jobs"] if job["mode"] == "implement")
+        assert work["status"] == "queued" and work["attempt"] == 0
+        pc.once("dialog", lambda dialog: dialog.accept())
+        resume.click()
+        expect(pause).to_be_visible()
+        assert api("runners")[0]["control"] == dict(paused=False, version=before["version"] + 2)
+        pc.close()
+        print(width, "computer pause, selective hold and resume passed")
     for _ in range(180):
         view = api(path)
         if view["project"]["phase"] in ("delivered", "blocked"):

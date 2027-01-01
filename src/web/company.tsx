@@ -106,11 +106,14 @@ export function CompanyBoard({ projects, employees, runners, open, employee, sel
             {items.map(card => {
               const runner = machines.get(card.runnerId);
               const other = card.employeeId && busy.get(card.employeeId);
+              const held = runner?.control?.paused && !runner.revoked && ['queued', 'running'].includes(card.state);
               const offline = !runner || runner.revoked || Date.now() - Date.parse(runner.lastSeen) >= 60000;
               return <article key={card.key}>
                 <small>{projectName(card.projectId)} · R{card.revision}</small>
                 <button className="card-title" onClick={() => open(card)}>{card.title}</button>
-                <span className={'card-state ' + card.state}>{card.state}</span>
+                <span className={'card-state ' + (held ? 'held' : card.state)}>
+                  {held ? card.state === 'running' ? 'Stop requested' : 'Computer paused' : card.state}
+                </span>
                 <p>{card.employeeName ?? card.role}{card.desk === '$reviewer' && ' · Review'}</p>
                 {card.state === 'queued' && other && <p>Waiting for {projectName(other.projectId)} · {other.title}</p>}
                 {offline && ['queued', 'running'].includes(card.state) && <p>Computer offline</p>}

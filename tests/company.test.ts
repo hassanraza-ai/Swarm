@@ -141,3 +141,58 @@ test('a selective pause keeps just the reviewed run and never grants another roo
     await rm(root, { recursive: true, force: true, maxRetries: 3 });
   }
 });
+
+test('a computer pause fences leases across packages, token rotation and selective company resume', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'swarm-computer-'));
+  let store = await LocalStore.open(root);
+  try {
+    const registration = { name: 'Local', slots: 2, publisher: true, timed: true as const,
+      adapters: [{ name: 'reference', modes: [...agentModes] }] };
+    let token = await store.setLocalRunner(registration);
+    const setup = {
+      name: 'Reports', repository: 'local', objective: 'Monitor work', constraints: '', branch: 'main',
+      lead: { runnerId: localRunnerId, adapter: 'reference' }, runnerIds: [localRunnerId], publisherId: localRunnerId,
+      limits: { attempts: 2, minutes: 5 },
+    };
+    const project = await store.createProject(setup);
+    const inspect = await store.claim(token);
+    assert.ok(inspect && inspect.job.mode === 'inspect');
+    await store.transaction({ project }, async db => workflow.complete(db, await workflow.identifyRunner(db, token),
+      inspect.job.id, inspect.lease, { ok: true, result: { sha: 'a'.repeat(40) } }));
+    const job = await store.claim(token);
+    assert.ok(job && job.job.mode === 'delegate');
+    await store.createProject({ ...setup, name: 'Accounts' });
+    const pause = { version: 0, paused: true }, resume = { version: 1, paused: false };
+    assert.deepEqual(await store.changeRunner(localRunnerId, pause), { version: 1, paused: true });
+    await assert.rejects(store.changeRunner(localRunnerId, pause), /changed/);
+    await assert.rejects(store.changeRunner(localRunnerId, resume), /outstanding/);
+    assert.equal(await store.claim(token), null);
+    await store.company({ version: 0, paused: true, keep: { id: project, generation: 1 },
+      preview: (await store.previewCompany()).preview });
+    const heartbeat = () => store.transaction({ project }, async db =>
+      workflow.heartbeat(db, await workflow.identifyRunner(db, token), job.job.id, job.lease));
+    await assert.rejects(heartbeat(), /Computer paused/);
+    await assert.rejects(store.transaction({ project }, async db => workflow.complete(db, await workflow.identifyRunner(db, token),
+      job.job.id, job.lease, { ok: false, error: 'Old result' })), /Computer paused/);
+    await store.transaction({ project }, db => db.query("UPDATE jobs SET lease_until=$1 WHERE status='running'", [new Date(0).toISOString()]));
+    await store.sweep();
+    assert.equal((await store.company()).queued, 2);
+    assert.equal((await store.detail(project)).project.budget?.used, 1);
+    await store.stop();
+    store = await LocalStore.open(root);
+    token = await store.setLocalRunner(registration);
+    assert.deepEqual((await store.transaction('catalog', workflow.runners))[0].control, { version: 1, paused: true });
+    assert.equal(await store.claim(token), null);
+    assert.deepEqual(await store.changeRunner(localRunnerId, resume), { version: 2, paused: false });
+    await assert.rejects(store.changeRunner(localRunnerId, pause), /changed/);
+    const next = await store.claim(token);
+    assert.equal(next?.job.id, job.job.id);
+    assert.equal(next?.job.attempt, 2);
+    assert.equal((await store.detail(project)).project.budget?.used, 2);
+    assert.equal(await store.claim(token), null);
+    await assert.rejects(heartbeat(), /no longer owns/);
+  } finally {
+    await store.stop();
+    await rm(root, { recursive: true, force: true });
+  }
+});

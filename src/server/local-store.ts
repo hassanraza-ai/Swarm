@@ -1,3 +1,4 @@
+import { changeRunner, outstanding, runnerControlSchema, type RunnerControl } from './runner-control.js';
 import { allocations, UsageReport } from './usage.js';
 import { affectedRooms } from './impact.js';
 import type { RoomImpact } from '../shared/impact.js';
@@ -179,6 +180,7 @@ export class LocalStore {
           registration TEXT NOT NULL, last_seen TEXT NOT NULL DEFAULT (now()), revoked INTEGER NOT NULL DEFAULT 0);
         CREATE TABLE IF NOT EXISTS packages(id TEXT PRIMARY KEY, path TEXT NOT NULL UNIQUE);
       `);
+      db.exec(runnerControlSchema);
       db.exec(controlSchema);
       db.exec(directorySchema + templateSchema + departmentSchema);
       db.exec(loginSchema);
@@ -346,6 +348,19 @@ export class LocalStore {
       rooms.push(...await this.use(pkg, db => affectedRooms(db, true), 'read'));
     }
     return rooms;
+  }
+
+  changeRunner(id: string, change: RunnerControl) {
+    return this.serial(async () => {
+      let busy = false;
+      if (!change.paused) {
+        for (const pkg of this.packages.values()) {
+          busy = await this.use(pkg, db => outstanding(db, id), 'read');
+          if (busy) break;
+        }
+      }
+      return this.use(undefined, db => changeRunner(db, id, change, busy));
+    });
   }
 
   companyUsage() {

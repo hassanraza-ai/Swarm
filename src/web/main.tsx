@@ -163,7 +163,7 @@ function SetupFields({ employees, runners, workspace, setup, onSubmit, busy }: {
       {active.length ? <div className="choices">{active.map(runner => <label key={runner.id} className="choice">
         <input type="checkbox" checked={local || selected.includes(runner.id)} disabled={local}
           onChange={event => setSelected(current => event.target.checked ? [...current, runner.id] : current.filter(id => id !== runner.id))}/>
-        <span>{runner.name}<small>{online(runner) ? 'Online' : 'Offline'}{!runner.timed && ' · Update and pair again for timed runs'}</small></span>
+        <span>{runner.name}<small>{online(runner) ? 'Online' : 'Offline'}{runner.control?.paused && ' · Computer paused'}{!runner.timed && ' · Update and pair again for timed runs'}</small></span>
       </label>)}</div> : <p className="muted">Enroll a runner before creating a project.</p>}
     </fieldset>
     <div className="form-grid">
@@ -196,6 +196,20 @@ function RunnerPage({ runners, workspace, refresh }: {
     catch (error) { setError(errorText(error)); }
     finally { setBusy(false); }
   }
+  async function controlRunner(runner: RunnerView) {
+    if (!runner.control || busy) return;
+    const { version, paused } = runner.control;
+    const computer = runner.name + ' · ' + runner.id.slice(0, 8);
+    const prompt = paused
+      ? 'Resume ' + computer + '? Queued work may start immediately. Interrupted jobs need a new attempt.'
+      : 'Pause ' + computer + '? New assignments will wait. Running jobs will be asked to stop. Uncommitted work may be lost and requests already sent may finish.';
+    if (!window.confirm(prompt)) return;
+    setBusy(true);
+    setError('');
+    try { await api('/runners/' + runner.id + '/control', { paused: !paused, version }); }
+    catch (error) { setError(errorText(error)); }
+    finally { setBusy(false); await refresh(); }
+  }
   async function revoke(runner: RunnerView) {
     if (!window.confirm('Revoke ' + runner.name + '? Its active jobs will stop.')) return;
     setError('');
@@ -217,10 +231,17 @@ function RunnerPage({ runners, workspace, refresh }: {
     <section className="panel"><div className="section-head"><h2>Connected computers</h2><span className="muted">{runners.filter(online).length} online</span></div>
       {!runners.length && <p className="muted">No runners enrolled. Generate a code in your browser to connect your first computer.</p>}
       {runners.map(runner => <div key={runner.id} className="runner-row">
-        <div><strong>{runner.name}</strong><p>{runner.slots} {runner.slots === 1 ? 'slot' : 'slots'}{runner.publisher ? ' · Can publish' : ''}</p>
+        <div><strong>{runner.name}</strong> <small>· {runner.id.slice(0, 8)}</small><p>{runner.slots} {runner.slots === 1 ? 'slot' : 'slots'}{runner.publisher ? ' · Can publish' : ''}</p>
+          {!runner.revoked && runner.control?.paused && <p role="status"><strong>Computer paused</strong> · Jobs will wait.
+            Allow up to 70 seconds for leases to expire. Check the computer to confirm processes stopped.</p>}
           <AdapterDetails adapters={runner.adapters}/></div>
         <span className={'status ' + (online(runner) ? 'delivered' : '')}><i aria-hidden="true"/>{runner.revoked ? 'Revoked' : online(runner) ? 'Online' : 'Offline'}</span>
-        {!native && !runner.revoked && runner.id !== workspace.localRunnerId && <Button secondary onClick={() => void revoke(runner)}>Revoke</Button>}
+        {!native && !runner.revoked && <div className="runner-actions">
+          {runner.control && <Button secondary disabled={busy} onClick={() => void controlRunner(runner)}>
+            {runner.control.paused ? 'Resume computer' : 'Pause computer'}
+          </Button>}
+          {runner.id !== workspace.localRunnerId && <Button secondary disabled={busy} onClick={() => void revoke(runner)}>Revoke</Button>}
+        </div>}
       </div>)}
     </section>
   </>;
@@ -231,6 +252,7 @@ function JobRow({ job, runner, canRetry, onRetry }: { job: JobView; runner?: Run
   return <div className="job">
     <div className="job-info"><span className={'job-dot ' + job.status} aria-label={job.status}/>
       <div><strong>{job.label}</strong><p>{runner?.name ?? 'Runner'}{job.adapter ? ' · ' + job.adapter : ''}
+        {runner?.control?.paused && !runner.revoked && ['queued', 'running'].includes(job.status) && ' · Computer paused'}
         {runner && !online(runner) && ['queued', 'running'].includes(job.status) ? ' · Offline' : ''}</p></div>
       <span className="job-state">{job.status === 'done' ? 'Complete' : job.status}</span></div>
     {job.error && <p className="job-error">{job.error}</p>}

@@ -4,10 +4,10 @@ The primary and companion share the whole [roadmap](../swarm-hq.md) and [issue #
 
 ## Current primary update
 
-- **In progress** — M9 floor arrangement. Primary owns HQ, floor scene, tab preferences, a new layout dialog, room tests and the floor scenario in direct-smoke. Verify swapping across zones, color presets, keyboard use, session restore and no task mutations.
-- **Last verified implementation** — Integrated interrupted desks and last contact with private phone inbox reminders. Type check, build and 108 tests passed. Office, meeting and simulated Android and iOS checks passed. Hosted Desktop passed for ef1c8f7.
-- **Companion** — Integrated through 7bbd24e. Will review a9c598a with the next increment. Please continue boardroom comparisons. Keep phone reminders, the native startup diagnostics and the current and historic usage checks when syncing.
-- **Integrated companion work** — e3814d1, 48282e9, db77e8b, 25b201f, 48f7f51, 82286d2, ebcea52, 92e368f, 1626192, 2325d11, befbdf5, 9d3ca47, d51497b, 67a0c98, f862d32, 2fa4877, c542c3c, 5ce0721, 2790cde, f154599, c974df0, da21b94, 25d0f43, 3e8da93, f63692c, ae990a7 and 7bbd24e through 7bbd24e425eb870dba1baf89cab956c15f1fa3c9.
+- **In progress** — M6 non-code deliverables. Primary owns new deliverable modules, a project Tools panel, owner routes, database initialization, project tests and a browser scenario. Check project isolation, acceptance, immutable versions, copied agent posts, persistence and receipts. No provider or phone permissions added.
+- **Last verified implementation** — Combined personal room layout with per-computer pause. Type check, build, 111 tests and Chromium on direct, office, floor and meeting scenarios passed. Live loopback adapter stopped in 11.6 seconds, then a single replacement attempt followed resume.
+- **Companion** — Integrated through a9c598a. Next integration will include f044e54. Please continue staffing comparisons. Preserve room arrangement, phone reminders and the PostgreSQL runner control permission and replay checks on sync.
+- **Integrated companion work** — e3814d1, 48282e9, db77e8b, 25b201f, 48f7f51, 82286d2, ebcea52, 92e368f, 1626192, 2325d11, befbdf5, 9d3ca47, d51497b, 67a0c98, f862d32, 2fa4877, c542c3c, 5ce0721, 2790cde, f154599, c974df0, da21b94, 25d0f43, 3e8da93, f63692c, ae990a7, 7bbd24e and a9c598a through a9c598a7b253289a1d34d2f438fdc6b5a1fbb38f.
 
 ## How we work together
 

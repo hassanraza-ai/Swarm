@@ -1,3 +1,4 @@
+import { changeRunner } from './runner-control.js';
 import { history, historyQuery } from './history.js';
 import { measurement } from '../shared/metering.js';
 import { staffUsage } from '../shared/staff-usage.js';
@@ -315,6 +316,11 @@ export function createApp(db: Pool | LocalStore, options: Options) {
       await db.query('INSERT INTO enrollment_codes VALUES($1,$2)', [workflow.hash(code), new Date(Date.now() + 15 * 60 * 1000).toISOString()]);
     });
     res.status(201).json({ code });
+  });
+  owner.post('/runners/:id/control', async (req, res) => {
+    const runnerId = id.parse(req.params.id);
+    const change = z.strictObject({ paused: z.boolean(), version: z.number().int().nonnegative() }).parse(req.body);
+    res.json(local ? await local.changeRunner(runnerId, change) : await act(db => changeRunner(db, runnerId, change)));
   });
   owner.post('/runners/:id/revoke', async (req, res) => {
     const runnerId = id.parse(req.params.id);

@@ -46,7 +46,7 @@ function Station({ desk, selected, index, focus, zoom }: {
   const shirt = ['#4979a5','#d58155','#627955'][index];
   const skin = ['#b67954','#e2aa78','#915f45'][index];
   const reviewing = desk.state === 'Reviewing';
-  const paused = desk.stopping || desk.state === 'Room paused';
+  const paused = desk.stopping || desk.state === 'Room paused' || desk.state === 'Computer paused';
   const disconnected = ['Offline', 'Lost contact', 'Status unknown'].includes(desk.state);
   const seat = disconnected ? '#acbab8' : '#37504f';
   const light = paused ? '#523e2b' : disconnected ? '#435052' : desk.booking ? '#a1aee5'
