@@ -1,9 +1,9 @@
 # Swarm HQ companion
 
-- **Base** — 19b6bee78744c4a299aba10e405fcce6d8d1b6db merged at efe92e568095dbe3562a0147aace32b2f34ef968 after b06fc28 at 84228330c8c4c9a6067b7c5a3190d4667e99999a. Preserved scheduled work, Tools, mobile gates and office parity.
-- **Ready through** — 09f14839550bec4dddab2451ba78777c2cd20370.
-- **Primary** — Ready through 09f1483. Retain the shared plan validator and your optional task knowledge input. No job payload changes. The offline checker supplies no live discussions, grants or wiki data. Verify passed a05aa03. Mobile verification is still open.
-- **In progress** — M5 runner Git cache isolation in src/runner/git.ts and dedicated regression tests. Two different local repos named Desk and desk returned the first SHA twice on Linux. Preserve exact local path identity and prevent stale or mismatched remotes from redirecting reads or publications. Test with disposable local Git repositories and existing offline GitHub delivery coverage.
+- **Base** — cad90d7547d4d0311c72c486f5954b62363cc008 merged at afdb53a1232114b15e871de31ffd6b2a7dc3b957. Preserved primary replay navigation and Android startup tests.
+- **Ready through** — de758b7b11851bbeb635fc7ab022f957381b7004.
+- **Primary** — Ready through de758b7 including 09f1483. Merge normally. Cache keys change once and existing directories stay untouched. The runner re-fetches assigned objects into a fresh cache. See docs/setup.md for mismatch recovery. Android launch failed on 9a91158, new Mobile 53143721690 on cad90d7 queued at review.
+- **In progress** — M5 and M9 prevent a live discussion credential copied into a task file or path from reaching task branches and package exports. Own src/runner/git.ts, a Git content check, tests and docs/adapter.md. Verify real offline custom child processes, changed files, diagnostics and normal delivery. No edits to primary knowledge inputs or provider context.
 
 ## Verification
 
@@ -76,3 +76,5 @@
 - **aef9ad5** — Reproduced two consecutive failures before patching. An injected first-room write error prevented another room from scheduling or clearing an expired lease. npm run check, build and 125 tests passed with SQLite and PostgreSQL 17. SQLite triggers and a PostgreSQL constraint simulated late failures. Verified rollback, healthy room progress, shutdown, sanitized diagnostics, one occurrence after repair and concurrent coordinators. Chromium --meetings exercised the live scheduler and simulated phone bridges. node scripts/runner-pause-smoke.mjs stopped a real local child in 11.875s and cleared the lease in 60.348s with exactly one replacement. No live provider, second PC or physical phone.
 
 - **09f1483** — npm run check, npm run build, 129 tests passed with SQLite and PostgreSQL 17, zero skips. Built CLI check-adapter ran 8 reference samples. Offline custom executables covered cancellation, temporary file cleanup, private diagnostics, stage results, plan validation, read-only files and rejecting an incorrect submission. Requires a trusted executable. No paid calls, external vendor certification, sandbox or live messaging verification.
+
+- **de758b7** — npm run check, npm run build and all 133 tests passed on SQLite and PostgreSQL 17. Before fix, two local case-distinct repos returned the first SHA twice. After fix, checked real local refs, an alternate push URL during lease renewal, three new regression tests, scripted Android launch cases and Chromium --parity. Office and keyboard produced matching tree b2989556ae1e5437a126df4b0d5399365ef024d4. GitHub delivery simulated locally. No physical-device run.
