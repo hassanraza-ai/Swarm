@@ -457,7 +457,7 @@ function ProjectPage({ view, runners, workspace, refresh, room, updateRoom, empl
           <summary>{decision.question}</summary><p className="preserve">{decision.answer}</p></details>)}
       </section>}
       <section className="panel">
-        <div className="section-head wrap"><h2>Activity timeline</h2><Replay project={project.id} labels={labels}/></div>
+        <div className="section-head wrap"><h2>Activity timeline</h2><Replay key={project.id} view={view} labels={labels} stale={stale || busy}/></div>
         {view.events.map(event => <div key={event.id} className="event"><span>{event.message}</span>
           <time dateTime={event.createdAt}>Run {event.generation} · {time(event.createdAt)}</time></div>)}
       </section>

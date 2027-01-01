@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import test from 'node:test';
@@ -8,7 +8,8 @@ import { LocalStore, localRunnerId } from '../src/server/local-store.js';
 import { hire, manageEmployee } from '../src/server/employees.js';
 import { savePolicy } from '../src/server/employee-access.js';
 import { removeTeam, teams, saveTeam } from '../src/server/teams.js';
-import { approve, previewTeam } from '../src/server/workflow.js';
+import { changePage, searchPages } from '../src/server/knowledge.js';
+import { approve, cancel, previewTeam } from '../src/server/workflow.js';
 import { standardPolicy } from '../src/shared/employee-policy.js';
 import { agentModes } from '../src/shared/protocol.js';
 import { teamDraft, teamMapping } from '../src/shared/teams.js';
@@ -52,14 +53,42 @@ test('a reusable team survives restart but carries no project state or approval 
       await db.query("UPDATE jobs SET status='done'");
       await db.query('INSERT INTO revisions(id,project_id,generation,number,plan) VALUES($1,$2,1,1,$3)', [revisionId, project, plan]);
     });
-    const saved = await store.transaction('catalog', db => saveTeam(db, draft));
+    // Reuse real assignments from an approved project that has its own
+    // private source, runner credentials, wiki index and approval history.
+    const source = await store.createProject({ ...setup, name: 'Source', objective: 'Private source objective' });
+    const original = randomUUID();
+    const canary = 'wiki' + randomUUID().replaceAll('-', '');
+    const leaseMarker = randomUUID();
+    const people = [{ employeeId: b.id, roleId: 'csv' }, { employeeId: a.id, roleId: 'test' }];
+    await store.transaction({ project: source }, async db => {
+      await db.query("UPDATE projects SET phase='review',base=$1", ['b'.repeat(40)]);
+      await db.query("UPDATE jobs SET status='done',lease_hash=$1", [leaseMarker]);
+      await db.query('INSERT INTO revisions(id,project_id,generation,number,plan) VALUES($1,$2,1,1,$3)', [original, source, plan]);
+      const page = await changePage(db, source, 'Owner', { action: 'create', generation: 1,
+        title: 'Private procedure', source: 'Source evidence', body: canary, expiresAt: new Date(Date.now() + 86400000).toISOString() });
+      await changePage(db, source, 'Owner', { action: 'verify', id: page.id, revision: 1, generation: 1 });
+      await approve(db, source, original, people, undefined, { ...agent, employeeId: qa.id });
+      await cancel(db, source);
+    });
+    const lookup = (id: string) => store.transaction({ project: id, readOnly: true }, db =>
+      searchPages(db, id, { query: canary, offset: 0, includeUnverified: true }));
+    assert.equal((await lookup(source)).pages[0].status, 'verified');
+    const roster = await store.detail(source);
+    assert.equal(roster.revisions[0].approved, true);
+    const members = roster.assignments!.map(person => person.id).sort();
+    assert.deepEqual(members, [...draft.members].sort());
+    const saved = await store.transaction('catalog', db =>
+      saveTeam(db, { name: draft.name, members, reviewerId: roster.reviewer!.id }));
+    assert.deepEqual(saved, { ...draft, members, id: saved.id });
     await assert.rejects(store.transaction('catalog', db => saveTeam(db, { ...draft, name: ' CORE ' })), /already/);
     await store.stop();
     store = await LocalStore.open(root);
     const token = await store.setLocalRunner(registration);
-    assert.deepEqual(await store.transaction('catalog', teams), [{ ...draft, id: saved.id }]);
+    assert.deepEqual(await store.transaction('catalog', teams), [saved]);
+    assert.deepEqual((await lookup(project)).pages, []);
     const before = await store.detail(project);
-    const people = [{ employeeId: b.id, roleId: 'csv' }, { employeeId: a.id, roleId: 'test' }];
+    assert.equal(before.revisions[0].approved, false);
+    await assert.rejects(store.transaction({ project }, db => approve(db, project, original, people)), /revision|approval/i);
     const mapping = { templateId: saved.id, revisionId, people };
     const check = (input = mapping) => store.transaction({ project, readOnly: 'with-catalog' }, db => previewTeam(db, project, input));
     await assert.rejects(check({ ...mapping, revisionId: randomUUID() }), /no longer/);
@@ -96,7 +125,14 @@ test('a reusable team survives restart but carries no project state or approval 
     assert.equal(started.assignments?.length, 2);
     assert.equal(started.reviewer?.id, qa.id);
     assert.ok(!JSON.stringify(started).includes(saved.id));
-    assert.equal((await store.claim(token))?.job.mode, 'implement');
+    const next = await store.claim(token);
+    assert.equal(next?.job.mode, 'implement');
+    assert.equal(next?.job.project.id, project);
+    const exported = await readFile(join(started.project.packagePath!, 'project.json'), 'utf8');
+    const destination = JSON.stringify({ saved, started, claim: next?.job, exported });
+    for (const privateValue of [source, original, leaseMarker, canary, token, 'Private source objective']) {
+      assert.ok(!destination.includes(privateValue), 'Destination must contain only its own project data');
+    }
   } finally {
     await store.stop();
     await rm(root, { recursive: true, force: true, maxRetries: 3 });

@@ -355,3 +355,26 @@ test('the approval sheet hides unrelated staffing and compares review computers 
   first.department = { id: 'group', version: 1, name: 'QA', director: 'reviewer', directorName: 'Mira', attempts: 2, minutes: 5 };
   equal(render(agent.runnerId).includes('No department'), true);
 });
+
+test('a historical failure opens only the same live run, revision, task, assignment and attempt', async () => {
+  const { recoveryLinks } = await import('../src/shared/recovery-link.js');
+  const view = fixture();
+  view.project.phase = 'blocked';
+  view.project.base = 'a'.repeat(40);
+  view.jobs[1] = { ...job, status: 'failed' };
+  const failed = { ...job, status: 'failed' as const, employee: 'Sam', sha: null };
+  const frame = { phase: 'blocked' as const, base: view.project.base, delivered: null,
+    revision: { number: 1, approved: true }, jobs: [failed] };
+  deepStrictEqual([...recoveryLinks(view, 2, frame)], [['job', 'plan/write']]);
+  equal(recoveryLinks(view, 1, frame).size, 0);
+  for (const update of [{ id: 'other' }, { taskId: 'edit' }, { runnerId: 'other' }, { adapter: 'other' },
+    { attempt: 2 }, { status: 'running' as const }, { mode: 'review' as const }]) {
+    equal(recoveryLinks(view, 2, { ...frame, jobs: [{ ...failed, ...update }] }).size, 0);
+  }
+  for (const update of [{ base: 'other' }, { revision: undefined }, { revision: { approved: false, number: 1 } },
+    { revision: { approved: true, number: 2 } }, { phase: 'delivered' as const }]) {
+    equal(recoveryLinks(view, 2, { ...frame, ...update }).size, 0);
+  }
+  view.jobs[1].status = 'queued';
+  equal(recoveryLinks(view, 2, frame).size, 0);
+});

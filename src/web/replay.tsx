@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Checkpoint, HistoryPage } from '../shared/history.js';
-import type { Phase } from '../shared/views.js';
+import { recoveryLinks } from '../shared/recovery-link.js';
+import type { Phase, ProjectView } from '../shared/views.js';
 import { api } from './mobile.js';
 import { createReader } from './poll.js';
 
 type Labels = Record<Phase, string>;
 
-function Snapshot({ state, labels }: { state: Checkpoint; labels: Labels }) {
+function Snapshot({ state, labels, links }: { state: Checkpoint; labels: Labels; links?: Map<string, string> }) {
   const { phase, revision, base, delivered, jobs } = state;
   return <section aria-label="Recorded state">
     <div className="inline wrap">
@@ -21,6 +22,11 @@ function Snapshot({ state, labels }: { state: Checkpoint; labels: Labels }) {
       <div>
         <strong>{job.label}</strong>
         <small>{job.employee && job.employee + ' · '}{job.mode} · {job.adapter ?? 'Runner'} · PC {job.runnerId.slice(0, 8)}</small>
+        {links?.has(job.id) && <a href={'#task/' + links.get(job.id)} onClick={event => {
+          if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+            event.currentTarget.closest('dialog')?.close();
+          }
+        }}>Inspect current failure</a>}
         {job.sha && <small>Commit <code>{job.sha}</code></small>}
       </div>
       <div><span className={'card-state ' + job.status}>{job.status}</span>
@@ -29,7 +35,10 @@ function Snapshot({ state, labels }: { state: Checkpoint; labels: Labels }) {
   </section>;
 }
 
-function Timeline({ project, labels }: { project: string; labels: Labels }) {
+type ReplayProps = { view: ProjectView; labels: Labels; stale: boolean };
+
+function Timeline({ view, labels, stale }: ReplayProps) {
+  const project = view.project.id;
   // Fetch just one page at a time. Save upper bounds, not mutable offsets,
   // so new events cannot shift the slider when revisiting a newer page.
   const [bounds, setBounds] = useState<string[]>([]);
@@ -109,12 +118,12 @@ function Timeline({ project, labels }: { project: string; labels: Labels }) {
       {event.boundary && event.boundary !== event.id &&
         <small>Saved together with event {event.boundary}. Showing their combined result.</small>}
     </div>
-    {frame ? <Snapshot state={frame} labels={labels}/> :
+    {frame ? <Snapshot state={frame} labels={labels} links={stale ? undefined : recoveryLinks(view, event.generation, frame)}/> :
       <p>No state was recorded for this event. Only the original message is available.</p>}
   </>;
 }
 
-export function Replay({ project, labels }: { project: string; labels: Labels }) {
+export function Replay(props: ReplayProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState(false);
   return <>
@@ -127,7 +136,7 @@ export function Replay({ project, labels }: { project: string; labels: Labels })
         <div><small>Read only</small><h2 id="replay-title">Project replay</h2></div>
         <button className="button secondary" onClick={() => dialog.current?.close()}>Close</button>
       </header>
-      {open && <Timeline project={project} labels={labels}/>}
+      {open && <Timeline key={props.view.project.id} {...props}/>}
     </dialog>
   </>;
 }
