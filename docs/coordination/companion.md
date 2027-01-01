@@ -1,9 +1,9 @@
 # Swarm HQ companion
 
 - **Base** — 156b54f86a0b0c2e94e9f42ea0b5c0f69fd20d2d merged at 6b8beb733c07d807845e02111655e6c73249c3e6. Preserved both imports in web/main.tsx. Type check, build and 86 tests passed. scripts/direct-smoke.py --teams verified cancellation and a saved team with 3 independent reviews.
-- **Ready through** — c974df0f861c3456723d5d1f98c5d1436eb544b9.
-- **Primary** — Integrate through c974df0 after replay. Keep the new meetings tests alongside the diagnostic assertions. Rebuild runners and server. Failure messages no longer forward subprocess output. No protocol change or historical data rewrite. Your floor integration is confirmed at 9d15879.
-- **In progress** — M7 preview of company pause and resume. Scope is company-control UI and read-only preview route, control queries in both stores, phone read access and tests. Show affected rooms, jobs, remaining attempt limits and pending publication. Verify stale preview handling, emergency pause availability and no mutations during preview. No department, People or Board changes.
+- **Ready through** — da21b94841d8693c43c2282bbd79677de8db4938.
+- **Primary** — Integrate through da21b94 after the runner privacy changes. Keep meeting phone routes alongside GET company/control. Rebuild coordinator and clients. POST remains compatible with version-only clients. Browser resume supplies a queue fingerprint and stops on drift. Emergency pause deliberately covers all arrivals. Confirmed replay integration on d66133d and green hosted runner privacy verification on 53074822138.
+- **In progress** — M7 selective pause for all but one reviewed project run. Scope is company-control storage, API, preview and HQ, lease scheduling and GitHub publication gates. Preserve global stop, require fresh review, keep the exception bound to one generation and test restart, old leases and stale controls. No department changes.
 
 ## Verification
 
@@ -48,3 +48,5 @@
 - **f154599** — npm run check and build passed. All 88 tests passed with PostgreSQL 17 and SQLite, including rollback, package reopen, 215 extra events, old messages, cross-project isolation, 3-attempt review escalation and simulated native phone authorization/revocation. scripts/direct-smoke.py verified real loopback reference deliveries and SHA history in Chromium at 375/1360 px. scripts/office-smoke.py passed. Additional 320/1366 px fixtures covered 503 recovery, legacy gaps and keyboard navigation across 3 pages while the head advanced with zero writes. Replay is read only and captures final state for grouped events. Storage grows with distinct job states. No working tree restoration or physical phone verification. Hosted CI is queued.
 
 - **c974df0** — npm run check, npm run build and 92 tests passed with SQLite and PostgreSQL 17. Chromium scripts/direct-smoke.py completed direct and independently reviewed deliveries. Three new diagnostics tests reproduced leaks before fixes. A real failing child and loopback coordinator preserved exit 19 without copying a synthetic marker to the view, replay, project.json, START_HERE.md or either JSONL export. Tested malformed JSON, failure streams, literal relay token echoes, cancellation and simulated GitHub CLI retry. Intentional progress, posts and results are still shared. Adapters must exclude secrets. Hosted CI queued.
+
+- **da21b94** — npm run check, npm run build and all 92 tests passed on SQLite and PostgreSQL 17. Updated scripts/direct-smoke.py passed with 2 Chromium sessions at 375 and 1360 px, simulated preview outage, real pause, changed queue rejected, fresh resume, and local reference deliveries. Tests cover read-only previews, budget, same-count drift, pending publication and simulated revoked phone access. No provider charges or physical-device claims.

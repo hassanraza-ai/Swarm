@@ -1,5 +1,14 @@
 import type { JobView, ProjectSummary, CompanyControl } from './views.js';
 
+export function kept(state: Pick<CompanyControl, 'keep'>, room: { id: string; generation?: number }) {
+  return state.keep?.id === room.id && state.keep.generation === room.generation;
+}
+
+export function interrupted(preview: ControlPreview) {
+  return preview.rooms.reduce((total, room) => total +
+    (kept(preview, room) ? 0 : room.jobs.filter(job => job.status === 'running').length), 0);
+}
+
 export interface RoomImpact {
   id: string;
   name: string;
@@ -11,6 +20,7 @@ export interface RoomImpact {
 }
 
 export interface ControlPreview extends CompanyControl {
+  selective?: boolean;
   rooms: RoomImpact[];
   preview: string;
 }

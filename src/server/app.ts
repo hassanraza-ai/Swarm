@@ -221,6 +221,7 @@ export function createApp(db: Pool | LocalStore, options: Options) {
   });
   owner.post('/company/control', async (req, res) => {
     const change = z.object({ paused: z.boolean(), version: z.number().int().nonnegative(),
+      keep: z.object({ id, generation: z.number().int().positive() }).strict().optional(),
       preview: z.string().regex(/^[a-f0-9]{64}$/).optional() }).parse(req.body);
     res.json(local ? await local.company(change) : await act(db => control(db, change)));
   });

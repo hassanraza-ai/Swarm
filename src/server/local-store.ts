@@ -4,7 +4,7 @@ import { historySchema, withCheckpoints } from './history.js';
 import { departmentSchema } from './departments.js';
 import { templateSchema } from './teams.js';
 import { companyBoard } from './board.js';
-import { controlSchema, control, countWork, dispatchState, previewControl, type ControlChange } from './control.js';
+import { controlSchema, control, countWork, pausedFor, previewControl, type ControlChange } from './control.js';
 import { transferSchema } from './transfers.js';
 import { knowledgeSchema } from './knowledge.js';
 import { budgetSchema } from './budgets.js';
@@ -450,7 +450,7 @@ export class LocalStore {
   applyDelivery(projectId: string) {
     return this.transaction({ project: projectId }, async db => {
       const { project } = await workflow.details(db, projectId);
-      requireCondition(!(await dispatchState(db)).paused, 'Company paused. Resume before applying a delivery.');
+      requireCondition(!await pausedFor(db, projectId, project.generation), 'Company paused. Resume before applying a delivery.');
       requireCondition(project.setup.repository === 'local' && project.phase === 'delivered' &&
         project.delivery?.branch && !project.delivery.url, 'No verified local branch is ready to apply');
       const delivery = project.delivery;

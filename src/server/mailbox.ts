@@ -1,6 +1,6 @@
 import { accessHold, mailboxAvailable } from './github-access.js';
 import { deferGitHub, GitHubRateLimit } from './github-rate.js';
-import { dispatchState } from './control.js';
+import { canDispatch, dispatchState } from './control.js';
 import { randomUUID } from 'node:crypto';
 import type { Pool } from 'pg';
 import type { Plan } from '../shared/protocol.js';
@@ -82,14 +82,15 @@ interface Pending {
 }
 
 async function claimPublication(db: Database, destination: Destination) {
-  if ((await dispatchState(db)).paused) return;
+  const state = await dispatchState(db);
+  if (state.paused && !state.keep) return;
   await db.query(`UPDATE github_threads SET state='reconcile', attempt=NULL
     WHERE state='working' AND started_at<$1`, [new Date(Date.now() - 5 * 60_000).toISOString()]);
   const { rows: [row] } = await db.query<Pending>(`
     SELECT t.*,root.issue AS parent FROM github_threads t
     JOIN projects p ON p.id=t.project_id AND p.generation=t.generation
     JOIN github_threads root ON root.project_id=t.project_id AND root.generation=t.generation AND root.task_id='$goal'
-    WHERE p.phase IN ('executing','blocked') AND t.state IN ('queued','reconcile')
+    WHERE p.phase IN ('executing','blocked') AND t.state IN ('queued','reconcile') AND ${canDispatch}
       AND (t.task_id='$goal' OR root.issue IS NOT NULL)
       AND t.repository_id=$1 AND t.repository=$2 AND ${mailboxAvailable}
     ORDER BY t.started_at NULLS FIRST,t.id LIMIT 1`, [String(destination.repositoryId), destination.repository]);
@@ -119,7 +120,7 @@ export async function flushPublication(pool: Pool, mailbox: Mailbox,
         JOIN projects p ON p.id=t.project_id AND p.generation=t.generation
         WHERE t.repository_id=$1 AND t.id=$2 AND t.attempt=$3 AND t.state='working'
           AND p.phase IN ('executing','blocked') AND ${mailboxAvailable}
-          AND EXISTS (SELECT 1 FROM company_control WHERE singleton=1 AND NOT paused)`,
+          AND ${canDispatch}`,
       [String(mailbox.repositoryId), row.id, attempt]);
       requireCondition(valid.rowCount, 'Publication is no longer authorized.');
     });
