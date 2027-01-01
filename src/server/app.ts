@@ -21,6 +21,7 @@ import { requestPairing, previewPairing, decidePairing, confirmPairing } from '.
 import { mountGitHubLogin, type GitHubLogin, type Identity } from './github-login.js';
 import { employeePolicy } from '../shared/employee-policy.js';
 import { readPolicy, savePolicy } from './employee-access.js';
+import { createStarterTeam, starterRequest } from './starter-team.js';
 import { teams, saveTeam, removeTeam } from './teams.js';
 import { teamDraft, teamMapping } from '../shared/teams.js';
 import { directory, hire, manageEmployee } from './employees.js';
@@ -268,6 +269,10 @@ export function createApp(db: Pool | LocalStore, options: Options) {
   owner.post('/team-templates', async (req, res) => {
     const draft = teamDraft.parse(req.body);
     res.status(201).json(await act(db => saveTeam(db, draft)));
+  });
+  owner.post('/team-templates/start', async (req, res) => {
+    const draft = starterRequest.parse(req.body);
+    res.status(201).json(await act(db => createStarterTeam(db, draft)));
   });
   owner.post('/team-templates/:id/remove', async (req, res) => {
     const templateId = id.parse(req.params.id);

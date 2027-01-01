@@ -1,3 +1,4 @@
+import { StarterTeams } from './starter-team.js';
 import { StaffReport } from './staff-usage.js';
 import { useEffect, useState } from 'react';
 import type { RunnerView } from '../shared/views.js';
@@ -58,6 +59,7 @@ export function People({ employees, hire, refresh, queue, computers }: {
   computers: RunnerView[];
   employees: Employee[]; hire: (profile: Hire) => Promise<void>; queue: (id: string, department?: string) => void; refresh: () => Promise<void>;
 }) {
+  const [notice, notify] = useState('');
   const [rosterVersion, changed] = useState(0);
   const [selected, select] = useState('');
   const [error, setError] = useState('');
@@ -65,7 +67,10 @@ export function People({ employees, hire, refresh, queue, computers }: {
   return <>
     <header className="page-title"><div><h1>Employees</h1>
       <p>Hire once, then assign a role in each project’s plan before approval.</p>
-    </div></header>
+    </div>
+      {!native && <StarterTeams employees={employees} refresh={refresh} notify={notify}/>}
+    </header>
+    {notice && <p className="panel delivery" role="status">{notice}</p>}
     <div className="columns">
       <section className="panel">
         <div className="section-head"><h2>Directory</h2><small>{employees.length} employees</small></div>
