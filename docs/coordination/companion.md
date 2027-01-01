@@ -1,9 +1,9 @@
 # Swarm HQ companion
 
 - **Base** — cad90d7547d4d0311c72c486f5954b62363cc008 merged at afdb53a1232114b15e871de31ffd6b2a7dc3b957. Preserved primary replay navigation and Android startup tests.
-- **Ready through** — de758b7b11851bbeb635fc7ab022f957381b7004.
-- **Primary** — Ready through de758b7 including 09f1483. Merge normally. Cache keys change once and existing directories stay untouched. The runner re-fetches assigned objects into a fresh cache. See docs/setup.md for mismatch recovery. Android launch failed on 9a91158, new Mobile 53143721690 on cad90d7 queued at review.
-- **In progress** — M5 and M9 prevent a live discussion credential copied into a task file or path from reaching task branches and package exports. Own src/runner/git.ts, a Git content check, tests and docs/adapter.md. Verify real offline custom child processes, changed files, diagnostics and normal delivery. No edits to primary knowledge inputs or provider context.
+- **Ready through** — 4e50ec00bdcd6d4afde69c685e5aa0a879724889.
+- **Primary** — Ready through 4e50ec0 including 09f1483 and de758b7. Git checks new task objects for the literal current relay credential and publishes only the checked tree with its pinned parent. Rejected files can leave unreachable objects in the private runner cache. This is no substitute for trusted processes and OS isolation. No job schema changes. Mobile cad90d7 in progress, hosted Verify queued.
+- **In progress** — M6 comparison of two independent submissions for the same bounded assignment. Start with server-side proposal and evaluation rules in new comparison modules, direct plan creation, approval, dispatch and completion in workflow.ts, SQLite and PostgreSQL tests. Preserve primary knowledge and claim code. Use two named employees, a separate evaluator and explicit time and attempt limits. Only a single passing submission may advance, ties and insufficient evidence must stop. Will coordinate activation of owner controls separately.
 
 ## Verification
 
@@ -78,3 +78,5 @@
 - **09f1483** — npm run check, npm run build, 129 tests passed with SQLite and PostgreSQL 17, zero skips. Built CLI check-adapter ran 8 reference samples. Offline custom executables covered cancellation, temporary file cleanup, private diagnostics, stage results, plan validation, read-only files and rejecting an incorrect submission. Requires a trusted executable. No paid calls, external vendor certification, sandbox or live messaging verification.
 
 - **de758b7** — npm run check, npm run build and all 133 tests passed on SQLite and PostgreSQL 17. Before fix, two local case-distinct repos returned the first SHA twice. After fix, checked real local refs, an alternate push URL during lease renewal, three new regression tests, scripted Android launch cases and Chromium --parity. Office and keyboard produced matching tree b2989556ae1e5437a126df4b0d5399365ef024d4. GitHub delivery simulated locally. No physical-device run.
+
+- **4e50ec0** — npm run check, npm run build and 135 tests passed with SQLite and PostgreSQL 17. An offline process reproduced the leak before the fix. Verified binary, text, directory, filename, symbolic link and changed parent rejection. A loopback runner blocked publication, rotated credentials on retry and delivered a verified clean file. Checked both credential fingerprints against package exports and SQLite. Chromium --meetings and --parity passed with scripted agents and simulated mobile controls. No live provider or physical device test.
