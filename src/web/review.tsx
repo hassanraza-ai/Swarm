@@ -102,7 +102,8 @@ export function Review({ view, revision, runners, employees, staffing, mailbox, 
           <code>{executable} {args.map(arg => JSON.stringify(arg)).join(' ')}</code></li>)}</ul>
         <p>{setup.repository === 'local' ? 'You decide whether to apply the verified local branch.' :
           'Runners can push work branches. After verification, the publisher can open a pull request. You decide whether to merge.'}</p>
-        {mailbox && <p><strong>Share with {mailbox}</strong> · Issue readers can see task titles, dependencies, roles, employee names, attempts and commit IDs.</p>}
+        {mailbox && <p><strong>Share with {mailbox}</strong> · Issue readers can see task titles, dependencies, roles, employee names, attempts and commit IDs.
+          {employeeId && ' Each submission and repair is posted before review. Acceptance is posted separately.'}</p>}
       </section>
       <button type="button" className="button" disabled={busy || !valid} onClick={() => {
         dialog.current?.close();

@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { dispatchState } from './control.js';
 import { deadlineFor, projectWithUsage, reserve, usage, withinBudget } from './budgets.js';
 import { dependants } from '../shared/cards.js';
-import { threads, recordReceipt, queueThreads } from './mailbox.js';
+import { threads, recordReceipt, queueReviewReceipt, queueThreads } from './mailbox.js';
 import type { Destination } from './github-issues.js';
 import { assignments, assignPeople, occupied, directory, reviewerFor } from './employees.js';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
@@ -352,11 +352,26 @@ async function dispatchTasks(db: Database, p: Project, revision: Revision) {
       { plan, ...(reviewer && p.base ? { reviewedBase: p.base } : {}), commits: order.map(task => completed.get(task.id)!) });
   }
 }
-export async function resumeAfterPublication(db: Database, projectId: string, generation: number) {
+async function enqueueReview(db: Database, p: Project, plan: Plan, worker: Job, submission: Commit,
+  reviewer: NonNullable<Awaited<ReturnType<typeof reviewerFor>>>) {
+  const { runnerId, adapter, ...employee } = reviewer;
+  await enqueue(db, p, 'review', ('Review · ' + worker.label).slice(0, 100), runnerId, adapter, {
+    employee, task: worker.input.task, plan, submission,
+  }, worker.task_id);
+}
+
+export async function resumeAfterPublication(db: Database, projectId: string, generation: number,
+  review?: { task: string; attempt: number }) {
   const p = await project(db, projectId);
   if (p.generation !== generation || !['executing', 'blocked'].includes(p.phase)) return;
   const revision = (await revisions(db, p)).find(item => item.generation === generation && item.approved);
-  if (revision) await dispatchTasks(db, p, revision);
+  if (!revision) return;
+  if (!review) return dispatchTasks(db, p, revision);
+  const worker = (await jobs(db, p)).find(job => job.mode === 'implement' && job.task_id === review.task &&
+    job.status === 'done' && job.attempt === review.attempt);
+  const reviewer = await reviewerFor(db, revision.id);
+  requireCondition(worker && reviewer, 'Review receipt no longer matches the approved submission.');
+  await enqueueReview(db, p, revision.plan, worker, completionSchemas.implement.parse(worker.result), reviewer);
 }
 
 export async function approve(db: Database, projectId: string, revisionId: string, staffing: Staffing = [], dest?: Destination, review?: Reviewer) {
@@ -603,11 +618,13 @@ export async function complete(db: Database, runner: Runner, jobId: string, leas
     requireCondition(commit.task === j.task_id &&
       commit.ref === 'swarm/' + p.id + '/' + p.generation + '/' + j.task_id + '/' + worker.attempt,
       'Task commit is outside this attempt', 422);
+    const author = worker.input.employee?.name ?? worker.input.task.role;
     if (j.mode === 'implement' && reviewer) {
-      const { runnerId, adapter, ...employee } = reviewer;
-      await enqueue(db, p, 'review', ('Review · ' + j.label).slice(0, 100), runnerId, adapter, {
-        employee, task: worker.input.task, plan: approved.plan, submission: commit,
-      }, j.task_id);
+      const held = await queueReviewReceipt(db, p, commit.task, worker.attempt,
+        [author + ' submitted ' + commit.task + ' on attempt ' + worker.attempt, 'Commit ' + commit.sha,
+          'Next: independent review by ' + reviewer.name].join('\n\n'));
+      if (held) await activity(db, p, 'Waiting for GitHub before review of ' + commit.task + ' at ' + commit.sha);
+      else await enqueueReview(db, p, approved.plan, worker, commit, reviewer);
       return;
     }
     if (j.mode === 'review') {
@@ -633,9 +650,9 @@ export async function complete(db: Database, runner: Runner, jobId: string, leas
       await activity(db, p, reviewer.name + ' accepted ' + commit.task + ' at ' + commit.sha);
     }
     const next = approved.plan.tasks.filter(task => task.dependsOn.includes(commit.task)).map(task => task.role);
-    const author = worker.input.employee?.name ?? worker.input.task?.role ?? 'Agent';
     await recordReceipt(db, p, commit.task,
       [author + ' completed ' + commit.task + ' on attempt ' + worker.attempt, 'Commit ' + commit.sha,
+        ...(reviewer ? ['Accepted by ' + reviewer.name] : []),
         'Next: ' + (next.join(', ') || 'integrated verification')].join('\n\n'));
     await dispatchTasks(db, p, approved);
   } else {

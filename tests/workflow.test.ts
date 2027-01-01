@@ -473,10 +473,29 @@ test('two runners plan, recover a lease, verify Git work, and retry pull request
     const mira = await ok<{ id: string }>('/employees', { name: 'Mira', title: 'Reviewer' });
     const reviewer = { runnerId: beta.id, adapter: 'reference', employeeId: mira.id };
     assert.equal((await request(path + '/approve', { revisionId, review: { ...reviewer, runnerId: isolated.id } })).status, 422);
-    await ok(path + '/approve', { revisionId, review: reviewer, people: [{ roleId: 'writer-a', employeeId: hire.id }] });
+    await ok(path + '/approve', { revisionId, review: reviewer, mailbox: destination, people: [{ roleId: 'writer-a', employeeId: hire.id }] });
     const independent = await next(beta, 'implement');
     assert.ok((await complete(beta, independent)).ok);
+    // Implementation finished before the issue was even created. Neither issue
+    // creation nor a lost submission response may dispatch the reviewer.
+    assert.equal(await claim(beta), null);
+    for (let i = 0; i < 4; i++) assert.ok(await flush());
+    assert.equal(await claim(beta), null);
+    missing = '';
+    assert.ok(await flush());
+    const lost = published.at(-1)!;
+    assert.equal(lost.reviewAttempt, 1);
+    assert.equal(lost.reconcile, false);
+    assert.equal(await claim(beta), null);
+    assert.deepEqual((await Promise.all([flush(), flush()])).sort(), [false, true]);
+    assert.deepEqual(published.at(-1), { ...lost, reconcile: true });
     await run(beta, 'review');
+    assert.equal(await claim(beta), null);
+    assert.equal((await board()).find(item => item.key === revisionId + '/second')?.state, 'publishing');
+    assert.ok(await flush());
+    assert.equal(published.at(-1)?.reviewAttempt, undefined);
+    assert.match(published.at(-1)!.body, /Accepted by Mira/);
+    assert.equal((await board()).find(item => item.key === revisionId + '/second')?.state, 'done');
     for (let round = 1; round <= 3; round++) {
       const broken = await next(alpha, 'implement');
       assert.equal(broken.job.input.task?.id, 'first');
@@ -484,9 +503,14 @@ test('two runners plan, recover a lease, verify Git work, and retry pull request
       broken.job.input.task!.title = 'Wrong title ' + round;
       assert.ok((await complete(alpha, broken)).ok);
       assert.equal(await claim(alpha), null);
+      assert.equal(await claim(beta), null);
+      assert.equal((await board()).find(item => item.key === revisionId + '/first')?.state, 'publishing');
+      assert.ok(await flush());
+      assert.equal(published.at(-1)?.reviewAttempt, round);
       assert.equal((await board()).find(item => item.key === revisionId + '/first')?.employeeId, mira.id);
       const inspect = await next(beta, 'review');
       assert.equal(inspect.job.input.employee?.id, mira.id);
+      assert.ok(published.at(-1)!.body.includes('Commit ' + inspect.job.input.submission!.sha));
       assert.ok((await complete(beta, inspect)).ok);
       if (round === 3) {
         const escalated = await view();
