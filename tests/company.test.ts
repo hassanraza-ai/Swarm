@@ -22,6 +22,16 @@ test('company pause fences current work, holds other rooms and survives restart'
     await store.createProject({ ...setup, name: 'Website' });
     const claim = await store.claim(token);
     assert.ok(claim && claim.job.project.id === project);
+    const impact = await store.previewCompany();
+    assert.equal(impact.version, 0);
+    assert.equal(impact.active, 1);
+    assert.equal(impact.queued, 1);
+    assert.equal(impact.rooms.length, 2);
+    assert.equal(impact.rooms.find(room => room.id === project)?.jobs[0].id, claim.job.id);
+    assert.ok(!JSON.stringify(impact).includes(claim.lease));
+    assert.ok(!JSON.stringify(impact).includes(setup.objective));
+    assert.deepEqual(await store.previewCompany(), impact);
+    assert.equal((await store.company()).paused, false);
     const pause = { paused: true, version: 0 };
     assert.deepEqual(await store.company(pause), { version: 1, paused: true, active: 1, queued: 1, publishing: 0 });
     await assert.rejects(store.company(pause), /changed/);
@@ -35,12 +45,23 @@ test('company pause fences current work, holds other rooms and survives restart'
     await store.transaction({ project }, db => db.query("UPDATE jobs SET lease_until=$1 WHERE status='running'", [new Date(0).toISOString()]));
     await store.sweep();
     assert.equal((await store.company()).queued, 2);
+    const before = await store.previewCompany();
+    assert.notEqual(before.preview, impact.preview);
     await store.stop();
     store = await LocalStore.open(root);
     token = await store.setLocalRunner(registration);
     assert.equal(await store.claim(token), null);
     assert.deepEqual(await store.company(), { version: 1, paused: true, active: 0, queued: 2, publishing: 0 });
-    assert.equal((await store.company(resume)).paused, false);
+    assert.deepEqual(await store.previewCompany(), before);
+    // A different assignment with matching counts must invalidate the decision.
+    await store.transaction({ project }, db => db.query("UPDATE jobs SET label='Reinspect repository' WHERE id=$1", [claim.job.id]));
+    const after = await store.previewCompany();
+    assert.equal(after.queued, before.queued);
+    assert.notEqual(after.preview, before.preview);
+    await assert.rejects(store.company({ ...resume, preview: before.preview }), /affected work changed/);
+    assert.equal((await store.company()).paused, true);
+    assert.deepEqual(await store.company({ ...resume, preview: after.preview }),
+      { version: 2, paused: false, active: 0, queued: 2, publishing: 0 });
     const claims = await Promise.all([store.claim(token), store.claim(token)]);
     const retry = claims.find(item => item?.job.id === claim.job.id);
     assert.equal(retry?.job.attempt, 2);

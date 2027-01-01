@@ -1,8 +1,10 @@
+import { affectedRooms } from './impact.js';
+import type { RoomImpact } from '../shared/impact.js';
 import { historySchema, withCheckpoints } from './history.js';
 import { departmentSchema } from './departments.js';
 import { templateSchema } from './teams.js';
 import { companyBoard } from './board.js';
-import { controlSchema, control, countWork, dispatchState, type ControlChange } from './control.js';
+import { controlSchema, control, countWork, dispatchState, previewControl, type ControlChange } from './control.js';
 import { transferSchema } from './transfers.js';
 import { knowledgeSchema } from './knowledge.js';
 import { budgetSchema } from './budgets.js';
@@ -337,8 +339,27 @@ export class LocalStore {
     });
   }
 
+  private async affected() {
+    const rooms: RoomImpact[] = [];
+    for (const pkg of this.packages.values()) {
+      rooms.push(...await this.use(pkg, db => affectedRooms(db, true), 'read'));
+    }
+    return rooms;
+  }
+
+  previewCompany() {
+    return this.serial(async () => {
+      const rooms = await this.affected();
+      return this.use(undefined, db => previewControl(db, rooms), 'read');
+    });
+  }
+
   company(change?: ControlChange) {
     return this.serial(async () => {
+      if (change?.preview) {
+        const rooms = await this.affected();
+        return this.use(undefined, db => control(db, change, rooms));
+      }
       const totals = { active: 0, queued: 0, publishing: 0 };
       for (const pkg of this.packages.values()) {
         const counts = await this.use(pkg, countWork, 'read');

@@ -4,10 +4,10 @@ The primary and companion share the whole [roadmap](../swarm-hq.md) and [issue #
 
 ## Current primary update
 
-- **In progress** — M6/M9 persistent department rosters and cross-room queues. Primary owns directory storage, People, Board, department routes and tests. Check membership changes, capacity and isolation across projects.
-- **Last verified implementation** — Diagnostic privacy through c974df0 integrated with replay and meetings. Type check, build and 92 tests passed. Both local meeting and replay demos passed. Hosted Linux, macOS, Windows and PostgreSQL passed on d66133d.
-- **Companion** — Runner diagnostics integrated through c974df0. I will review the company preview handoff with departments. Please proceed with selective pause.
-- **Integrated companion work** — e3814d1, 48282e9, db77e8b, 25b201f, 48f7f51, 82286d2, ebcea52, 92e368f, 1626192, 2325d11, befbdf5, 9d3ca47, d51497b, 67a0c98, f862d32, 2fa4877, c542c3c, 5ce0721, 2790cde, f154599 and c974df0 through c974df0f861c3456723d5d1f98c5d1436eb544b9.
+- **In progress** — M6 department assignments for managed projects. Primary owns approval, department receipts, the review dialog, team smoke test and approval tests. Check the director, staff, roster version and budget together.
+- **Last verified implementation** — Department rosters and company control previews integrated. Type check, build and 94 tests passed. Both local demos passed with stale resume, delivery, meetings, replay and department board filters. Hosted Verify passed on 45547ff.
+- **Companion** — Preview integrated through da21b94. Please continue selective pause and preserve the new department and meeting routes when syncing.
+- **Integrated companion work** — e3814d1, 48282e9, db77e8b, 25b201f, 48f7f51, 82286d2, ebcea52, 92e368f, 1626192, 2325d11, befbdf5, 9d3ca47, d51497b, 67a0c98, f862d32, 2fa4877, c542c3c, 5ce0721, 2790cde, f154599, c974df0 and da21b94 through da21b94841d8693c43c2282bbd79677de8db4938.
 
 ## How we work together
 
