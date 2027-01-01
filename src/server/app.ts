@@ -16,7 +16,7 @@ import { z } from 'zod';
 import { budgetIncrease, hireProfile, staffAction, staffing, reviewer, id, message, projectSetup, runnerRegistration, townHallCursor, townHallMessage } from '../shared/protocol.js';
 import { HttpError, requireCondition } from './errors.js';
 import { transaction, type Database } from './db.js';
-import { LocalStore, localRunnerId } from './local-store.js';
+import { archivesSource, LocalStore, localRunnerId } from './local-store.js';
 import * as workflow from './workflow.js';
 
 const secret = z.string().regex(/^[\w-]{43}$/);
@@ -133,7 +133,7 @@ export function createApp(db: Pool | LocalStore, options: Options) {
     const archive = await asRunner(req, jobId, async (db, runner) => {
       const { j, p } = await workflow.leasedJob(db, runner, jobId, body.lease);
       await workflow.complete(db, runner, jobId, body.lease, body);
-      return body.ok && p.setup.repository !== 'local' && ['inspect', 'implement', 'deliver'].includes(j.mode) ? p.id : null;
+      return body.ok && p.setup.repository !== 'local' && archivesSource(j.mode) ? p.id : null;
     });
     if (archive) local?.archiveSource(archive, jobId);
     res.json({ ok: true });

@@ -20,6 +20,10 @@ import { HttpError, requireCondition } from './errors.js';
 import * as workflow from './workflow.js';
 import { backfillDiscussion, townHallSchema } from './town-hall.js';
 
+export function archivesSource(mode: string): mode is 'inspect' | 'implement' | 'review' | 'deliver' {
+  return mode === 'inspect' || mode === 'implement' || mode === 'review' || mode === 'deliver';
+}
+
 export const localRunnerId = 'b4f9dd11-17c9-49c2-9267-a0cbe1484761';
 const manifest = z.object({ format: z.literal('swarm'), version: z.literal(1), id });
 const projectSchema = `
@@ -377,12 +381,13 @@ export class LocalStore {
         if (view.project.repository === 'local') return;
         const revisions = new Set<string>();
         for (const job of view.jobs) {
-          if (job.status !== 'done' || (jobId && job.id !== jobId)) continue;
-          if (job.mode === 'inspect' || job.mode === 'implement' || job.mode === 'deliver') {
-            const outcome = completionSchemas[job.mode].parse(job.result);
-            revisions.add(outcome.sha);
-            if ('base' in outcome && typeof outcome.base === 'string') revisions.add(outcome.base);
-          }
+          if ((jobId && job.id !== jobId) || !archivesSource(job.mode)) continue;
+          // Repair reuses the implementation job and clears its result. The review
+          // retains the rejected SHA, even on a final verdict that exhausted repairs.
+          if (job.status !== 'done' && !(job.mode === 'review' && job.status === 'failed' && job.result)) continue;
+          const outcome = completionSchemas[job.mode].parse(job.result);
+          revisions.add(outcome.sha);
+          if ('base' in outcome && typeof outcome.base === 'string') revisions.add(outcome.base);
         }
         return { revisions, path: this.packages.get(projectId)!.path };
       });

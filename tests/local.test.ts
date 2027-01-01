@@ -311,8 +311,15 @@ test('a .swarm package carries source and planning history to a fresh installati
     await app.close();
     const next = await copyPackage('backup', copied, join(root, 'follow-up'));
     assert.equal(next.head, ref);
-    assert.ok(next.recordedCommits >= 6, 'initial, rejected, repaired, two remaining tasks and delivery');
+    // Integration can reproduce the handoff commit exactly when both cherry-picks
+    // happen within one second. Verify the actual objects, including the rejected one.
+    const expected = new Set([first.project.base!, repair.input.repair!.submission.sha,
+      ...delivery.input.commits.map(commit => commit.sha), ref]);
+    assert.equal(next.recordedCommits, expected.size);
     const recovered = await copyPackage('restore', next.path, join(root, 'fresh-copy'));
+    const types = await checked('git', ['cat-file', '--batch-check=%(objectname) %(objecttype)'],
+      'Check all restored commits', { cwd: join(recovered.path, 'repository'), input: [...expected].join('\n') + '\n' });
+    assert.deepEqual(types.split('\n'), [...expected].map(sha => sha + ' commit'));
     app = await serve(join(root, 'last-install'), join(root, 'runner-four'));
     await app.call('/projects/open', { path: recovered.path });
     const reopened = await view();
@@ -329,7 +336,7 @@ test('a .swarm package carries source and planning history to a fresh installati
   }
 });
 
-test('a GitHub-backed package retains a remote runner’s planning commit in its own checkout', {
+test('a GitHub-backed package archives planning and recovers a rejected submission after restart', {
   skip: process.platform === 'win32', timeout: 25_000,
 }, async () => {
   const root = await mkdtemp(join(tmpdir(), 'swarm-source-archive-'));
@@ -379,6 +386,53 @@ test('a GitHub-backed package retains a remote runner’s planning commit in its
     }
     assert.equal(archived, sha);
     assert.equal(await git(['show', sha + ':evidence.txt'], checkout), 'Created after project import');
+
+    // Complete a small plan. The simulated remote runner can see the rejected
+    // submission before the coordinator's Git mirror catches up.
+    const complete = async (mode: string, result: object) => {
+      const claim = await app!.call<Claim>('/runner/claim', {}, remoteRunner.token);
+      assert.equal(claim.job.mode, mode);
+      await app!.call('/runner/jobs/' + claim.job.id + '/complete',
+        { lease: claim.lease, ok: true, result }, remoteRunner.token);
+    };
+    const agent = { runnerId: remoteRunner.id, adapter: 'reference' };
+    const plan = { summary: 'Review evidence', teams: [{ id: 'dev', name: 'Dev', mission: 'Build' }],
+      roles: [{ id: 'author', team: 'dev', title: 'Author', agent }],
+      tasks: [{ id: 'notes', role: 'author', title: 'Notes', instructions: 'Write notes', dependsOn: [], acceptance: ['Checked'] }],
+      checks: [{ executable: 'node', args: ['--version'] }] };
+    await complete('delegate', { question: null, investigations: ['architecture', 'implementation', 'verification']
+      .map(focus => ({ focus, brief: 'Inspect' })) });
+    for (let i = 0; i < 3; i++) await complete('investigate', { summary: 'Inspected', findings: [] });
+    await complete('draft', { plan, question: null });
+    await complete('critique', { summary: 'Ready', findings: [] });
+    await complete('revise', { plan, question: null });
+    const revisionId = (await app.call<ProjectView>('/projects/' + id)).revisions[0].id;
+    const person = await app.call<{ id: string }>('/employees', { name: 'Mira', title: 'Reviewer' });
+    await app.call('/projects/' + id + '/approve', { revisionId, review: { ...agent, employeeId: person.id } });
+    await writeFile(join(seed, 'notes.txt'), 'Needs review\n');
+    await git(['add', 'notes.txt']);
+    await commit();
+    const rejected = await git(['rev-parse', 'HEAD']);
+    const ref = 'swarm/' + id + '/1/notes/1';
+    await complete('implement', { task: 'notes', ref, sha: rejected, summary: 'Draft', checks: [] });
+    await complete('review', { sha: rejected, criteria: [{ passed: false, evidence: 'Missing evidence' }] });
+    const repair = (await app.call<ProjectView>('/projects/' + id)).jobs.find(job => job.mode === 'implement');
+    assert.equal(repair?.status, 'queued');
+    assert.equal(repair?.result, null);
+    await app.close();
+    app = undefined;
+    const backup = join(root, 'archive');
+    await assert.rejects(copyPackage('backup', view.project.packagePath!, backup), /recorded commit/);
+    await git(['push', remote, 'HEAD:refs/heads/' + ref]);
+    app = await serve(join(root, 'installation'), join(root, 'runner'));
+    const recovered = 'refs/swarm/archive/' + rejected;
+    for (let i = 0; i < 40 && !await git(['for-each-ref', '--format=%(objectname)', recovered], checkout); i++) {
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    assert.equal(await git(['for-each-ref', '--format=%(objectname)', recovered], checkout), rejected);
+    await app.close();
+    app = undefined;
+    assert.equal((await copyPackage('backup', view.project.packagePath!, backup)).recordedCommits, 2);
   } finally {
     if (app) await app.close();
     if (previousConfig === undefined) delete process.env.GIT_CONFIG_GLOBAL;

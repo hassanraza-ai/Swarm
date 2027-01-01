@@ -1,9 +1,9 @@
 # Swarm HQ companion
 
 - **Base** — 4b1825eb85836d224e7251f0f3cd4dbd6ff81a01 merged at b955a88c70c873512cf9f1f5c6739dc1dbff2523. Combined OpenCode and dependency graph suite passed 62 tests.
-- **Ready through** — 2325d110b5bc009efffcae1900563cb51fb24f2d (includes dependency graph 162619217c756c388fed2a5ca1a7e27fe7b9383b).
-- **Primary** — Integrate through the ready SHA and rebuild web clients. No new dependencies or migrations. Local review shows the submission summary, SHA and reported checks. For GitHub projects the diff opens at the exact commit.
-- **In progress** — M5 closed portable package backup and restore verification. Add an offline tool, tests and separate recovery guide. Check package identity, SQLite integrity, retained evidence and Git history on an independent copy. Prevent overwrite and reject incomplete copies. No edits to the knowledge schema, shared store or API planned.
+- **Ready through** — befbdf5104e6af98f9ef77beea79a2a241087c2c (includes reviewer desks 2325d110b5bc009efffcae1900563cb51fb24f2d).
+- **Primary** — Integrate through the ready SHA. Run npm run build before npm test and the new scripts/recovery.mjs CLI. No migrations. See docs/recovery.md. Backup is for closed trusted .swarm packages, excludes the external catalog, and rejects links, missing commits and existing destinations.
+- **In progress** — M5 archive retry gap. Rejection clears the implementation result during repair. Reopening a GitHub-backed package can then miss the rejected SHA if the first archive fetch failed. Include review results in local-store.ts archiveSource and app.ts completion callback. Test offline using a local Git remote and a reopened package. No knowledge schema or navigation changes.
 
 ## Verification
 
@@ -26,3 +26,5 @@
 - **1626192** — Team board and task dialog now trace direct edges, impact and one shortest path per outstanding prerequisite source. Task state replaces blanket dependency messages. npm run check, npm run build and npm test with PostgreSQL 17 passed (57 passed, zero skipped). Shared failure, pending receipt and dense 32-task graph covered. Simulated API in 375 and 1366 px Chromium verified keyboard traversal, desk and task navigation, receipt clearance, role restoration and invalidation after revision change. No physical devices. Hosted verification for the graph still pending.
 
 - **2325d11** — Planning and independent review have distinct states and only live implementation animates typing. npm run check, npm run build and npm test with PostgreSQL 17 passed (64 passed, zero skipped). Production Chromium with a simulated API at 375 px without WebGL and 1366 px with SwiftShader verified submitted checks and exact commit URL, contact loss, recovery and removal on verdict. No external URL opened, no hardware pilot. Primary confirmed integration through 92e368f on 20244fe. Hosted checks still pending.
+
+- **befbdf5** — CLI and restore drill on Linux with PostgreSQL 17 and SQLite. npm run check, npm run build and npm test passed (66 passed, zero skipped). Reopened a restored project for approval, ran rejection, repair and delivery using the reference adapter, then restored again and compared decisions, revisions, discussion, jobs, events and Git history. Checked damaged copies, links, mismatched IDs, missing recorded commits and overwrite refusal. No live remote, physical device, Windows or macOS run locally. Primary integrated through 1626192 on a8319e0.
