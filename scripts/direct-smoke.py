@@ -429,6 +429,9 @@ def exercise(page, url, api, width, paths, runner, worker, reviewer, meetings):
         exercise_board_sync(page, url, api, title)
     exercise_finance(page, url, api, width, title, meetings)
     exercise_department(page, url, api, width, worker, reviewer)
+    if meetings:
+        from output_check import exercise_outputs
+        exercise_outputs(page, url, api, width, view)
     if meetings and width == 375:
         from phone_link import exercise_link
         exercise_link(page.context.browser, url, api, view)

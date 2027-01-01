@@ -1,3 +1,4 @@
+import { deliverableSchema } from './deliverables.js';
 import { runnerControlSchema } from './runner-control.js';
 import { historySchema, withCheckpoints } from './history.js';
 import { departmentSchema } from './departments.js';
@@ -89,6 +90,7 @@ export async function migrate(db: pg.Pool) {
     await client.query(runnerControlSchema);
     await client.query(budgetSchema);
     await client.query(knowledgeSchema);
+    await client.query(deliverableSchema);
     await client.query(transferSchema);
     await client.query(directorySchema + templateSchema + departmentSchema);
     await client.query(loginSchema);

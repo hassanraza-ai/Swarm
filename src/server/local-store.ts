@@ -1,4 +1,5 @@
 import { changeRunner, outstanding, previewRunner, runnerControlSchema, type RunnerChange } from './runner-control.js';
+import { deliverableSchema } from './deliverables.js';
 import { allocations, UsageReport } from './usage.js';
 import { affectedRooms } from './impact.js';
 import type { RoomImpact } from '../shared/impact.js';
@@ -257,7 +258,7 @@ export class LocalStore {
         requireCondition(row.length === 1 && row[0].id === meta.id, 'Package database does not match its manifest', 422);
         if (!existing) {
           db.exec('BEGIN IMMEDIATE');
-          db.exec(historySchema + townHallSchema + meetingSchema + staffingSchema + mailboxSchema + budgetSchema + knowledgeSchema + transferSchema);
+          db.exec(historySchema + townHallSchema + meetingSchema + staffingSchema + mailboxSchema + budgetSchema + knowledgeSchema + deliverableSchema + transferSchema);
           await backfillDiscussion(adapt(db));
           await withCheckpoints(adapt(db), client => workflow.requeueLocalAttempts(client, pkg.id, localRunnerId));
           db.exec('COMMIT');
@@ -309,7 +310,7 @@ export class LocalStore {
         const db = this.connectProject(staging);
         try {
           db.exec(projectSchema);
-          db.exec(historySchema + townHallSchema + meetingSchema + staffingSchema + mailboxSchema + budgetSchema + knowledgeSchema + transferSchema);
+          db.exec(historySchema + townHallSchema + meetingSchema + staffingSchema + mailboxSchema + budgetSchema + knowledgeSchema + deliverableSchema + transferSchema);
           db.exec('BEGIN IMMEDIATE');
           await withCheckpoints(adapt(db), client => workflow.createProject(client, setup, id));
           db.exec('COMMIT');

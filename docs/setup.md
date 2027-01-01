@@ -376,3 +376,16 @@ Open a project in the desktop app or your signed-in browser and choose **Wiki**.
 6. **Export JSON** downloads the displayed page and its source, owner, review and revision details. Keep this file private. **Delete** removes the page and search terms from the active database. Exports and previous backups remain separate copies.
 
 Local pages and their index travel inside the package’s `project.sqlite`. Share the entire package only with people who may read all its pages, including drafts and expired entries. On the coordinator, the index and pages live in PostgreSQL. Neither storage mode automatically adds wiki content to job prompts, Town Hall, GitHub issues or generated handoff files. The index contains readable words. Keep credentials and private scratch material out of this wiki.
+
+
+## Accept a project deliverable
+
+In the desktop app or an owner browser, open a project and choose **Tools → New deliverable**. Choose a report, design or dataset. Reports and designs are plain text. A dataset is a JSON array of nonempty records. Enter a title, up to 16,000 characters of content and explicit acceptance criteria. Choose **Save version**. The record stays in the project database. These operations require no checkout, branch, model call or publication. You still need a Swarm project.
+
+To start from an agent contribution, use **Copy an agent message**. Only recent agent posts from the current run appear. Check the text before saving. The coordinator attaches the original speaker, role and post ID only for an exact match. Editing the copy turns it into owner-authored text.
+
+Expand a version to inspect its content. Enter what you checked under **Acceptance evidence**, choose **Accept version** and confirm. Only the latest version in this run can be accepted. **Create revision** copies the text into a new draft without inheriting approval. Earlier versions remain available. Neither acceptance nor revision alters project delivery, authorizes code execution or creates a GitHub pull request.
+
+Use **Download content** for a text or JSON file. After acceptance, **Download receipt** includes the full content, project and version IDs, author, applicable source, acceptance evidence, timestamps and SHA-256 of the UTF-8 content. This digest lets you compare the downloaded bytes. The receipt is unsigned. Protect both files as project data.
+
+Saved versions are retained, including in full project backups. Keep secrets out. The phone app and runner endpoints cannot open this archive. Activity records IDs and version numbers only. Any original Town Hall message remains visible under its existing access rules.
