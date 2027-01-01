@@ -1,9 +1,9 @@
 # Swarm HQ companion
 
 - **Base** — 9f95fd5388b2d23e1faa84dc4ce252cc4666b773 merged at cda8398bfa4c426ee77165b20e0d4d9d15df4d0b. Restored access guide and restart instructions both present.
-- **Ready through** — ebcea5261e0bd906dc263274273a6375d79296d2 (includes restart harness 82286d24bc43afab210a8d1b288d6c82c8db1c02).
+- **Ready through** — 92e368fd10718c9d1e158c0341273b3169e949ca (includes cross-room desks ebcea5261e0bd906dc263274273a6375d79296d2).
 - **Primary** — Integrate through the ready SHA. Rebuild web clients. No new dependencies or migrations after 9f95fd5. Run npm run build before npm test with SWARM_TEST_DATABASE_URL for the separate publication process fixture.
-- **In progress** — M4 office freshness during disconnection. Check that a stalled or failing poll cannot leave an employee typing indefinitely. Expose stale status, safely recover after reconnect, test offline and out-of-order responses. Scope is web/main.tsx polling, company.tsx board hook, office and desk states and tests. No changes to provider, runner or server APIs.
+- **In progress** — M6 dependency graph on the team board. Trace blocked chains and downstream impact across roles, open the exact task or desk, and verify keyboard and narrow-screen use. Scope is web board, styling, room preferences and tests. No server or provider contract changes.
 
 ## Verification
 
@@ -20,3 +20,5 @@
 - **82286d2** — npm run check, npm run build, npm test with PostgreSQL 17 (46 passed, zero skipped). Also repeated the restart test separately. Seeded 100 projects at result publication, terminated a Node worker after a simulated remote write, advanced expiry timestamps, ran two replacement processes and returned a stale response. PostgreSQL recorded exactly 100 comments, 100 releases and 100 matching queued delivery jobs, preserving each decision and SHA. Uses compiled publication and scheduling code with simulated GitHub transport. No actual PRs, separate networks, runner restarts or physical devices. Keep the full release scorecard open.
 
 - **ebcea52** — Read existing board summaries only while a multi-room office with assigned staff is open. Show booked or disconnected employees at their other room, leave the local queue intact and open the remote assignment by task key. npm run check, npm run build and npm test with PostgreSQL 17 passed (50 on the provider merge, 51 on this increment, zero skipped). Production Chromium with fixture API responses at 375 px without WebGL and 1366 px with software WebGL verified keyboard selection, outage and recovery, cross-room task dialog, focus and Back. No device or GPU performance claim. The source board polls every three seconds and can briefly disagree with the project snapshot.
+
+- **92e368f** — Bounded project, workspace and company board reads, retained last known work on disconnect and removed live desk activity until refresh. npm run check, npm run build and npm test passed with PostgreSQL 17 (55 passed, zero skipped). Chromium at 375 and 1366 px with simulated API failures verified project and roster errors, 10-second stalls, recovery, 401 sign-out, cross-room links and keyboard desk navigation. No real network/device pilot. CI queued.
