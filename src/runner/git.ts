@@ -4,6 +4,7 @@ import { access, mkdir, mkdtemp, rename, rm } from 'node:fs/promises';
 import { basename, isAbsolute, join } from 'node:path';
 import { z } from 'zod';
 import { adapterJob, completionSchemas, sha, type Commit, type RunnerJob, type TownHallConnection, type TownHallMessage } from '../shared/protocol.js';
+import { checkTaskTree } from './task-privacy.js';
 import { runAdapter } from './adapter.js';
 import type { Config } from './config.js';
 import { checked, commandError, execute, isolatedEnvironment } from './process.js';
@@ -186,8 +187,10 @@ export async function perform(job: RunnerJob, config: Config, options: RunOption
 
     const adapter = config.adapters.find(adapter => adapter.name === job.adapter);
     if (!adapter) throw new Error('Configured adapter is missing: ' + job.adapter);
+    let taskParent = checkout;
     if (job.mode === 'implement') {
       await apply(input.commits);
+      taskParent = sha.parse(await work(['rev-parse', 'HEAD'], 'Resolve task parent'));
       if (input.repair) {
         const { submission } = input.repair;
         if (submission.task !== input.task?.id || await lookup('refs/heads/' + submission.ref) !== submission.sha) {
@@ -211,10 +214,15 @@ export async function perform(job: RunnerJob, config: Config, options: RunOption
     const task = input.task;
     if (!task) throw new Error('Implementation job is missing a task');
     const implementation = z.object({ summary: z.string(), checks: z.array(z.string()) }).parse(result);
+    if (taskParent !== await work(['rev-parse', 'HEAD'], 'Confirm task parent')) {
+      throw new Error('Implementation changed the task commit. Leave edits in the worktree.');
+    }
     await work(['add', '-A', '--'], 'Stage task files');
-    await work(['-c', 'user.name=Swarm', '-c', 'user.email=swarm@users.noreply.github.com',
-      '-c', 'commit.gpgsign=false', 'commit', '--allow-empty', '-m', task.title], 'Commit task work');
-    const commit = sha.parse(await work(['rev-parse', 'HEAD'], 'Resolve task commit'));
+    const tree = sha.parse(await work(['write-tree'], 'Record task tree'));
+    if (options.townHall) await checkTaskTree(workspace, taskParent, tree, options.townHall.token, signal);
+    // Bind the task to exactly the checked tree and approved prerequisites.
+    const commit = sha.parse(await work(['-c', 'user.name=Swarm', '-c', 'user.email=swarm@users.noreply.github.com',
+      '-c', 'commit.gpgsign=false', 'commit-tree', tree, '-p', taskParent, '-m', task.title], 'Commit task work'));
     const ref = prefix + '/' + task.id + '/' + job.attempt;
     await confirmLease();
     await work(['push', origin, commit + ':refs/heads/' + ref], 'Publish task commit');

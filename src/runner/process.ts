@@ -8,6 +8,7 @@ interface ProcessOptions {
   signal?: AbortSignal;
   env?: NodeJS.ProcessEnv;
   inheritProcessGroup?: boolean;
+  captureStdout?: boolean;
   onStdout?: (text: string) => void;
 }
 
@@ -52,7 +53,7 @@ export function execute(executable: string, args: string[], options: ProcessOpti
     child.stdin.on('error', () => { /* Some commands close stdin without reading it. */ });
     child.stdin.end(options.input);
     child.stdout.setEncoding('utf8').on('data', chunk => {
-      stdout = (stdout + chunk).slice(-2_000_000);
+      if (options.captureStdout !== false) stdout = (stdout + chunk).slice(-2_000_000);
       options.onStdout?.(chunk);
     });
     child.stderr.setEncoding('utf8').on('data', chunk => { stderr = (stderr + chunk).slice(-4000); });

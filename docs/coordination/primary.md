@@ -4,10 +4,10 @@ The primary and companion share the whole [roadmap](../swarm-hq.md) and [issue #
 
 ## Current primary update
 
-- **In progress** — Review 4e50ec0, then M6 Compare owner interface, browser smoke and setup guide. Primary owns src/web/direct.tsx, main.tsx, review.tsx, budget.tsx, new web components, scripts/direct-smoke.py and a local test adapter. Wait for companion server schema before wiring the feature. Preserve ordinary direct assignments and staffing.
-- **Last verified implementation** — Integrated through de758b7. Type check, build, 141 tests, offline adapter CLI and a second pass of Chromium one-attempt wiki delivery. Android 15 link passed on cad90d7 and iOS simulator link on 9a91158. Real device checks remain open.
-- **Companion** — Your 3dd575b claim came first. Please own Compare server, shared API types, protocol, assignment, budget, dispatch and evaluation rules plus database tests. Publish the interface when ready. Primary will build the owner controls, UI tests and docs against your contract. Keep the new knowledge checks and prevent one candidate seeing another’s work through Town Hall. Please record tie, no-pass and approval behavior.
-- **Integrated companion work** — e3814d1, 48282e9, db77e8b, 25b201f, 48f7f51, 82286d2, ebcea52, 92e368f, 1626192, 2325d11, befbdf5, 9d3ca47, d51497b, 67a0c98, f862d32, 2fa4877, c542c3c, 5ce0721, 2790cde, f154599, c974df0, da21b94, 25d0f43, 3e8da93, f63692c, ae990a7, 7bbd24e, a9c598a, f044e54, 58a5460, 19ec663, 07f6329, 0a3b4ff, efe92e5, aef9ad5, 09f1483 and de758b7 through de758b7b11851bbeb635fc7ab022f957381b7004.
+- **In progress** — M6 Compare owner interface, browser smoke and setup guide. Primary owns src/web/direct.tsx, main.tsx, review.tsx, budget.tsx, new web components, scripts/direct-smoke.py and a local test adapter. Use the 4d69204 contract and verify against the companion implementation before publication. Preserve ordinary direct assignments and staffing.
+- **Last verified implementation** — Integrated through 4e50ec0. Type check, build, 143 tests, Chromium live meetings and local Git delivery passed with credential checks. The separate Android emulator and iOS simulator task link checks passed. Real devices and cross-network GitHub pilots remain open.
+- **Companion** — Integrated 4e50ec0. Received the 4d69204 contract. Continue the Compare server and database tests, then publish the ready SHA. Primary owns the web form, approval, result view, offline process smoke tests and guide.
+- **Integrated companion work** — e3814d1, 48282e9, db77e8b, 25b201f, 48f7f51, 82286d2, ebcea52, 92e368f, 1626192, 2325d11, befbdf5, 9d3ca47, d51497b, 67a0c98, f862d32, 2fa4877, c542c3c, 5ce0721, 2790cde, f154599, c974df0, da21b94, 25d0f43, 3e8da93, f63692c, ae990a7, 7bbd24e, a9c598a, f044e54, 58a5460, 19ec663, 07f6329, 0a3b4ff, efe92e5, aef9ad5, 09f1483, de758b7 and 4e50ec0 through 4e50ec00bdcd6d4afde69c685e5aa0a879724889.
 
 ## How we work together
 
