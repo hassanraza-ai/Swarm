@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import { dispatchState } from './control.js';
 import { deadlineFor, projectWithUsage, reserve, usage, withinBudget } from './budgets.js';
 import { dependants } from '../shared/cards.js';
@@ -8,7 +9,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { QueryResultRow } from 'pg';
 import type { Database } from './db.js';
 import { z } from 'zod';
-import { completionSchemas, jobInput, type BudgetIncrease, type Agent, type AgentMode, type Commit, type JobInput,
+import { projectSetup, completionSchemas, jobInput, type BudgetIncrease, type Agent, type AgentMode, type Commit, type JobInput,
   type Mode, type Staffing, type Reviewer, type Plan, type ProjectSetup, type Question, type Registration, type RunnerJob, type TownHallMessage } from '../shared/protocol.js';
 import type { JobView, Phase, ProjectSummary, ProjectView, RunnerView } from '../shared/views.js';
 import { requireCondition } from './errors.js';
@@ -19,7 +20,7 @@ export const token = () => randomBytes(32).toString('base64url');
 
 interface Project extends QueryResultRow {
   used: string | number; waiting: string | number;
-  id: string; setup: ProjectSetup; phase: Phase; generation: number; base: string | null;
+  id: string; setup: ProjectSetup & { providers?: Pick<RunnerView, 'id' | 'adapters'>[] }; phase: Phase; generation: number; base: string | null;
   question: Question | null; question_job: string | null; feedback: string | null;
   delivery: ProjectView['project']['delivery']; updated_at: Date;
   decisions: { question: string; answer: string }[];
@@ -88,7 +89,7 @@ export async function details(db: Reader, id: string, fullHistory = false): Prom
   const { rows: events } = await db.query<{ id: string; generation: number; message: string; created_at: Date }>(
     'SELECT * FROM events WHERE project_id=$1 ORDER BY id DESC' + (fullHistory ? '' : ' LIMIT 200'), [id]);
   return {
-    project: { ...projectSummary(p), setup: p.setup, base: p.base, generation: p.generation, question: p.question,
+    project: { ...projectSummary(p), setup: projectSetup.parse(p.setup), base: p.base, generation: p.generation, question: p.question,
       questionJob: p.question_job, decisions: p.decisions, delivery: p.delivery },
     threads: await threads(db, p),
     reviewer: history[0]?.generation === p.generation ? await reviewerFor(db, history[0].id) : undefined,
@@ -155,6 +156,16 @@ async function checkSetup(db: Reader, setup: ProjectSetup) {
     requireCondition(roster.some(r => r.adapters.some(a => a.modes.includes(mode))),
       'An eligible adapter must support ' + mode, 422);
   }
+  // The coordinator takes the snapshot. Client input never supplies these permissions or budgets.
+  return { ...setup, providers: roster.map(({ id, adapters }) => ({ id, adapters })) };
+}
+function unchangedProvider(p: Project, runnerId: string, registration: Registration, job: Job) {
+  const current = registration.adapters.find(a => a.name === job.adapter && a.modes.includes(job.mode as AgentMode));
+  if (!current) return false;
+  // Legacy projects must explicitly revise their setup before using a newly introduced metered provider.
+  if (!p.setup.providers) return current.manifest?.provider !== 'claude';
+  const selected = p.setup.providers.find(r => r.id === runnerId)?.adapters.find(a => a.name === job.adapter);
+  return selected?.modes.includes(job.mode as AgentMode) && isDeepStrictEqual(selected.manifest, current.manifest);
 }
 export function orderedTasks(plan: Plan) {
   const completed = new Set<string>();
@@ -211,8 +222,8 @@ function specialist(roster: RunnerView[], mode: 'investigate' | 'critique', pref
   return undefined;
 }
 export async function createProject(db: Database, setup: ProjectSetup, id = randomUUID()) {
-  await checkSetup(db, setup);
-  await db.query("INSERT INTO projects(id,setup,phase) VALUES($1,$2,'planning')", [id, setup]);
+  const pinned = await checkSetup(db, setup);
+  await db.query("INSERT INTO projects(id,setup,phase) VALUES($1,$2,'planning')", [id, pinned]);
   const p = await project(db, id);
   await activity(db, p, 'Project objective: ' + setup.objective + (setup.constraints ? '\nConstraints: ' + setup.constraints : ''));
   if (setup.limits) await activity(db, p, 'Owner allowed ' + setup.limits.attempts + ' agent attempts of ' + setup.limits.minutes + ' minutes each');
@@ -254,7 +265,7 @@ export async function requestRevision(db: Database, projectId: string, feedback:
     requireCondition(!p.setup.limits || setup.limits, 'Retain agent limits when revising a bounded run.', 422);
     requireCondition(setup.repository === p.setup.repository && setup.branch === p.setup.branch,
       'Create a separate project for a different repository or branch', 422);
-    await checkSetup(db, setup);
+    setup = await checkSetup(db, setup);
   }
   await db.query("UPDATE jobs SET status='cancelled',lease_hash=NULL WHERE project_id=$1 AND generation=$2 AND status IN ('queued','running')",
     [p.id, p.generation]);
@@ -390,9 +401,13 @@ export async function identifyRunner(db: Database, secret: string) {
 }
 async function replacement(db: Database, p: Project, job: Job) {
   if (!job.adapter || !['implement', 'investigate', 'critique'].includes(job.mode)) return job.runner_id;
-  const roster = await eligible(db, p.setup);
-  return roster.find(r => r.id !== job.runner_id && Date.now() - Date.parse(r.lastSeen) < 60_000 &&
-    supports(r, job.adapter!, job.mode as AgentMode))?.id ?? job.runner_id;
+  const roster = await runners(db);
+  const prior = roster.find(r => r.id === job.runner_id);
+  if (!prior || !unchangedProvider(p, prior.id, prior, job)) return job.runner_id;
+  const expected = prior.adapters.find(a => a.name === job.adapter)!.manifest;
+  return roster.find(r => r.id !== job.runner_id && !r.revoked && p.setup.runnerIds.includes(r.id) &&
+    Date.now() - Date.parse(r.lastSeen) < 60_000 && unchangedProvider(p, r.id, r, job) &&
+    isDeepStrictEqual(r.adapters.find(a => a.name === job.adapter)?.manifest, expected))?.id ?? job.runner_id;
 }
 async function fail(db: Database, p: Project, j: Job, error: string) {
   await db.query("UPDATE jobs SET status='failed',error=$2,lease_hash=NULL,lease_until=NULL WHERE id=$1", [j.id, error]);
@@ -475,6 +490,11 @@ export async function claim(db: Database, runner: Runner, limit = runner.registr
   if (!j) return null;
   const p = await project(db, j.project_id);
   requireCondition(p.setup.runnerIds.includes(runner.id), 'Runner is outside the project scope', 403);
+  if (j.adapter && !unchangedProvider(p, runner.id, runner.registration, j)) {
+    await fail(db, p, j, 'Adapter capabilities changed. Restore the provider configuration or revise the project.');
+    return null;
+  }
+  const expectedManifest = runner.registration.adapters.find(a => a.name === j.adapter)?.manifest;
   const lease = token();
   const start = Date.now();
   const deadline = await reserve(db, p, j, start);
@@ -485,7 +505,8 @@ export async function claim(db: Database, runner: Runner, limit = runner.registr
   const { name, repository, branch, objective, constraints } = p.setup;
   return { lease, leaseSeconds, job: {
     version: 1, id: j.id, attempt: j.attempt + 1, mode: j.mode, label: j.label, adapter: j.adapter,
-    ...(j.adapter ? { liveDiscussion: true as const } : {}),
+    ...(expectedManifest ? { expectedManifest } : {}),
+    ...(j.adapter && expectedManifest?.discussion !== 'snapshot' ? { liveDiscussion: true as const } : {}),
     project: { id: p.id, generation: p.generation, base: p.base, name, repository, branch, objective, constraints },
     input: jobInput.parse({ ...j.input, decisions: p.decisions,
       ...(j.adapter ? { discussion: await posts(db, p.id, 24) } : {}) }),

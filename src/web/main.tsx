@@ -1,3 +1,4 @@
+import { AdapterDetails, ProviderNotice } from './adapter-details.js';
 import { DispatchControl } from './control.js';
 import { BudgetFields, RunBudget } from './budget.js';
 import { CompanyBoard } from './company.js';
@@ -152,6 +153,7 @@ function SetupFields({ runners, workspace, setup, onSubmit, busy }: {
         {publishers.map(runner => <option key={runner.id} value={runner.id}>{runner.name}</option>)}
       </select></label>
     </div>
+    <ProviderNotice runners={eligible}/>
     <Button submit disabled={busy || !leadValue || !publisherValue}>{setup ? 'Start revised planning' : 'Start planning'}</Button>
   </form>;
 }
@@ -191,7 +193,8 @@ function RunnerPage({ runners, workspace, refresh }: {
     <section className="panel"><div className="section-head"><h2>Connected computers</h2><span className="muted">{runners.filter(online).length} online</span></div>
       {!runners.length && <p className="muted">No runners enrolled. Generate a code in your browser to connect your first computer.</p>}
       {runners.map(runner => <div key={runner.id} className="runner-row">
-        <div><strong>{runner.name}</strong><p>{runner.adapters.map(adapter => adapter.name).join(', ')} · {runner.slots} {runner.slots === 1 ? 'slot' : 'slots'}{runner.publisher ? ' · Can publish' : ''}</p></div>
+        <div><strong>{runner.name}</strong><p>{runner.slots} {runner.slots === 1 ? 'slot' : 'slots'}{runner.publisher ? ' · Can publish' : ''}</p>
+          <AdapterDetails adapters={runner.adapters}/></div>
         <span className={'status ' + (online(runner) ? 'delivered' : '')}><i aria-hidden="true"/>{runner.revoked ? 'Revoked' : online(runner) ? 'Online' : 'Offline'}</span>
         {!native && !runner.revoked && runner.id !== workspace.localRunnerId && <Button secondary onClick={() => void revoke(runner)}>Revoke</Button>}
       </div>)}

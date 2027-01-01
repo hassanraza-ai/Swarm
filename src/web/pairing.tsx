@@ -1,3 +1,4 @@
+import { AdapterDetails } from './adapter-details.js';
 import { useState, type FormEvent } from 'react';
 import type { Registration } from '../shared/protocol.js';
 
@@ -46,7 +47,7 @@ export function DevicePairing({ api, refresh }: {
     </> : <>
       <h3>{device.name}</h3>
       <p>{device.slots} job {device.slots === 1 ? 'slot' : 'slots'} · {device.publisher ? 'Can publish branches and pull requests' : 'No publishing role'}</p>
-      <ul>{device.adapters.map(adapter => <li key={adapter.name}><strong>{adapter.name}</strong> · {adapter.modes.join(', ')}</li>)}</ul>
+      <AdapterDetails adapters={device.adapters}/>
       <p>Confirm the machine, tools and code <strong>{code}</strong>. This computer can receive source code and execute tasks for projects it joins.</p>
       <div className="inline wrap">
         <button className="button" disabled={busy} onClick={() => void decide(true)}>Approve computer</button>

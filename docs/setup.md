@@ -33,6 +33,8 @@ Choose **New project** to start with an empty local repository, import the commi
 
 Copy a package while its app is stopped to bring it to another installation. Choose **Open .swarm project** and enter the package folder's absolute path. Use `START_HERE.md` for agent handoffs and `history.jsonl` for the complete activity log. See the [local-first development plan](local-first.md) for the format and lifecycle.
 
+To use [Claude Code](adapter.md#claude-code), configure an explicit per-attempt USD estimate in the adapter file. Review the computer's advertised tools and limits under **Runners**. All eligible computers may receive source and discussion during planning. Pair updated remote runners again before using new capabilities.
+
 For a local demonstration, start with `SWARM_LOCAL_ADAPTER=reference npm start` in a POSIX shell, or set `SWARM_LOCAL_ADAPTER` to `reference` in your shell before starting. The reference adapter uses deterministic fixture tasks and works without an agent-provider account.
 
 ## Connect remote runners to a local installation
@@ -199,7 +201,7 @@ New plans created from the app start with editable limits of 40 agent attempts a
 
 **When work stops.** A full budget holds queued agent assignments. Other rooms continue. Open the alert at HQ or go to the project's Overview, set a new total and confirm the increase. Each change is recorded and applies only to the displayed run and previous limit. A timed-out attempt needs a manual retry. The runner stops work slightly before the deadline to allow process cleanup. A job already sent to a remote provider may still consume resources there.
 
-**Provider charges.** One agent attempt can issue many model requests. These limits do not cap tokens or money. Provider cost is unknown. Set spending limits with your provider before using metered accounts. Use the reference adapter for an offline demonstration.
+**Provider charges.** One agent attempt can issue many model requests. These limits do not cap tokens or money. Total cost is unknown. Claude Code can report an estimate for a successful attempt in the activity log. Set spending limits with your provider before using metered accounts. Use the reference adapter for an offline demonstration.
 
 ## Pause all rooms
 

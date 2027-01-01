@@ -16,7 +16,20 @@ export const agentMode = z.enum(agentModes);
 export const modes = [...agentModes, 'inspect', 'deliver'] as const;
 export type Mode = typeof modes[number];
 export type AgentMode = typeof agentModes[number];
-export const capability = z.object({ name: key, modes: z.array(agentMode).min(1) });
+export const adapterManifest = z.object({
+  version: z.literal(1),
+  provider: z.enum(['codex', 'reference', 'claude', 'process']),
+  start: z.literal('process'), prompt: z.literal('stdin'), cancellation: z.literal('process-tree'),
+  stream: z.enum(['status', 'events']), resume: z.literal(false), structured: z.literal(true),
+  permissions: z.enum(['restricted-files', 'codex-sandbox', 'trusted-process']),
+  discussion: z.enum(['live', 'snapshot']), artifacts: z.literal('worktree'),
+  usage: z.enum(['unknown', 'estimate', 'offline']),
+  maxBudgetUsd: z.number().min(0.01).max(10000).optional(),
+}).refine(value => value.provider === 'claude'
+  ? value.maxBudgetUsd !== undefined && value.usage === 'estimate' && value.permissions === 'restricted-files' && value.discussion === 'snapshot'
+  : value.maxBudgetUsd === undefined && value.usage !== 'estimate', 'Invalid provider budget or permissions');
+export type AdapterManifest = z.infer<typeof adapterManifest>;
+export const capability = z.object({ name: key, modes: z.array(agentMode).min(1).max(agentModes.length), manifest: adapterManifest.optional() });
 export const agent = z.object({ runnerId: id, adapter: key });
 export type Agent = z.infer<typeof agent>;
 
@@ -134,7 +147,7 @@ export type JobInput = z.input<typeof jobInput>;
 export const runnerJob = z.object({
   version: z.literal(protocolVersion), id, attempt: z.number().int().positive(),
   mode: z.enum(modes), label: name, project: contextSchema, input: jobInput,
-  adapter: key.nullable(), liveDiscussion: z.literal(true).optional(),
+  adapter: key.nullable(), expectedManifest: adapterManifest.optional(), liveDiscussion: z.literal(true).optional(),
 });
 export type RunnerJob = z.infer<typeof runnerJob>;
 export const adapterJob = runnerJob.extend({ mode: agentMode, workspace: z.string().min(1), townHall: townHallConnection.optional() });

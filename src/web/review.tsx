@@ -1,3 +1,4 @@
+import { ProviderNotice } from './adapter-details.js';
 import { useRef, useState } from 'react';
 import type { Employee, Plan, Reviewer, Staffing } from '../shared/protocol.js';
 import type { ProjectView, RunnerView } from '../shared/views.js';
@@ -76,6 +77,7 @@ export function Review({ view, revision, runners, employees, staffing, mailbox, 
         <p>Expect at least {plan.tasks.length * (employeeId ? 2 : 1)} more attempts for this plan.
           Work will wait if you reach your limit. Provider cost is unknown.</p>
       </section>}
+      <ProviderNotice runners={runners.filter(r => !r.revoked && setup.runnerIds.includes(r.id))}/>
       <section><h3>Independent task review</h3>
         <label>Reviewer<select value={employeeId} onChange={event => setEmployee(event.target.value)}>
           <option value="">Use final verification only</option>
