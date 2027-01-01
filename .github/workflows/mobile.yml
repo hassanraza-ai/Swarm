@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main, feat/swarm-hq]
-    paths: ['.github/workflows/mobile.yml', 'scripts/mobile.mjs', 'scripts/android-build.sh', 'tests/android-build.sh', 'scripts/*-smoke.*', 'capacitor.config.json', 'package*.json', 'src/web/**', 'src/shared/**', 'index.html', 'public/**']
+    paths: ['.github/workflows/mobile.yml', 'scripts/mobile.mjs', 'scripts/android-build.sh', 'tests/android-build.sh', 'scripts/*-smoke.*', 'tests/*-smoke.*', 'capacitor.config.json', 'package*.json', 'src/web/**', 'src/shared/**', 'index.html', 'public/**']
 
 permissions:
   contents: read
@@ -77,10 +77,15 @@ jobs:
             console.log(runtimes.flatMap(key=>devices[key]).find(d=>d.name.startsWith("iPhone")).udid)')
           echo "DEVICE=$DEVICE" >> "$GITHUB_ENV"
           xcrun simctl boot "$DEVICE"
-      - name: Build simulator app
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.3'
+      - name: Build simulator app and task link test
         run: |
-          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug \
-            -destination 'generic/platform=iOS Simulator' -derivedDataPath artifacts/ios build
+          gem install xcodeproj -v 1.27.0 --no-document
+          ruby scripts/ios-smoke.rb
+          xcodebuild build-for-testing -project ios/App/Smoke.xcodeproj -scheme TaskLinks \
+            -destination "platform=iOS Simulator,id=$DEVICE" -derivedDataPath artifacts/ios
           ditto -c -k --keepParent artifacts/ios/Build/Products/Debug-iphonesimulator/App.app artifacts/swarm-simulator.zip
       - uses: actions/upload-artifact@v4
         with:
@@ -112,14 +117,25 @@ jobs:
           done
           exit 1
       - name: Open a task link on the unpaired iPhone
-        timeout-minutes: 2
+        id: task-link
+        timeout-minutes: 8
         run: |
-          xcrun simctl openurl "$DEVICE" 'swarmhq://task/663ad637-4c38-477e-80bc-02ef17aa7af8/1aef2986-bf8c-4c5b-98fd-d134c67f69a0/csv-1'
-          for attempt in {1..10}; do
-            sleep 3
-            xcrun simctl io "$DEVICE" screenshot artifacts/link.png
-            if artifacts/ios-smoke artifacts/link.png --linked; then exit 0; fi
+          plist=artifacts/ios/Build/Products/Debug-iphonesimulator/App.app/Info.plist
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleURLTypes:0:CFBundleURLSchemes:0' "$plist")" = swarmhq
+          xcodebuild test-without-building -project ios/App/Smoke.xcodeproj -scheme TaskLinks \
+            -destination "platform=iOS Simulator,id=$DEVICE" -parallel-testing-enabled NO \
+            -derivedDataPath artifacts/ios -resultBundlePath artifacts/TaskLinks.xcresult
+      - name: Check the linked pairing screenshot
+        if: ${{ !cancelled() && steps.task-link.outcome != 'skipped' }}
+        run: |
+          xcrun xcresulttool export attachments --path artifacts/TaskLinks.xcresult --output-path artifacts/links
+          for image in artifacts/links/*; do
+            if [[ "$(file -b --mime-type "$image")" == image/png ]] && artifacts/ios-smoke "$image" --linked; then
+              cp "$image" artifacts/link.png
+              exit 0
+            fi
           done
+          echo "::error::No screenshot showed both pairing and the task notice."
           exit 1
       - uses: actions/upload-artifact@v4
         if: always()
@@ -128,6 +144,7 @@ jobs:
           path: |
             artifacts/launch.png
             artifacts/link.png
+            artifacts/links/*.png
           if-no-files-found: error
       - name: Check unsigned device compilation
         if: ${{ !cancelled() }}

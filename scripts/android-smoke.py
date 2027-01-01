@@ -14,7 +14,7 @@ def check_screen(xml):
     titles = [node.get("text", "").replace("’", "'").strip(". ") for node in system
               if node.get("resource-id") in ("android:id/alertTitle", "android:id/message")]
     if buttons or any("isn't responding" in title or "keeps stopping" in title for title in titles):
-        if titles.count("Pixel Launcher isn't responding") != 1 or len(buttons) != 1:
+        if titles != ["Pixel Launcher isn't responding"] or len(buttons) != 1:
             return "blocked"
         button = buttons[0]
         if (button.get("text", "").lower() != "wait" or button.get("enabled") != "true"
@@ -26,9 +26,10 @@ def check_screen(xml):
             if x2 > x1 and y2 > y1:
                 return f"wait {(x1 + x2) // 2} {(y1 + y2) // 2}"
         return "blocked"
-    if any(node.get("package") == "ai.hassanraza.swarmhq" and
-           "connect your phone" in node.get("text", "").lower() for node in nodes):
-        return "pairing-screen"
+    text = " ".join(node.get("text", "").lower() for node in nodes
+                    if node.get("package") == "ai.hassanraza.swarmhq")
+    if "connect your phone" in text:
+        return "linked" if "task link received" in text else "pairing"
     return "unknown"
 
 
