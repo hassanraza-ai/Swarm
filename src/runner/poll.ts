@@ -1,3 +1,4 @@
+import { measurement, type Measurement, type Progress } from '../shared/metering.js';
 import { setTimeout as delay } from 'node:timers/promises';
 import { z } from 'zod';
 import type { Config } from './config.js';
@@ -57,7 +58,9 @@ async function runClaim(config: Config, auth: string, claim: Claim, shutdown: Ab
   startWatchdog(Date.now() - 8000);
   const heartbeat = setInterval(() => void renew().catch(() => {}), 12_000);
   let events = Promise.resolve();
-  const progress = (text: string) => {
+  let usage: Measurement | undefined;
+  const progress: Progress = (text, metrics) => {
+    if (metrics) usage = measurement.safeParse(metrics).data;
     events = events.then(async () => {
       if (!signal.aborted) await post(config, endpoint + 'event', { lease, text: text.slice(0, 220) }, auth, signal);
     }).catch(() => {});
@@ -70,7 +73,7 @@ async function runClaim(config: Config, auth: string, claim: Claim, shutdown: Ab
   const finish = async (result: { ok: true; result: unknown } | { ok: false; error: string }) => {
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
-        await post(config, endpoint + 'complete', { lease, ...result }, auth, signal);
+        await post(config, endpoint + 'complete', { lease, ...result, usage }, auth, signal);
         return;
       } catch (error) {
         if (error instanceof ApiError || attempt === 2) throw error;

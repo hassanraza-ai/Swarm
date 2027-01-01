@@ -1,4 +1,5 @@
-import { runUsage } from './usage.js';
+import { measurement } from '../shared/metering.js';
+import { recordUsage, runUsage } from './usage.js';
 import { accessHold, restoreAccess } from './github-access.js';
 import { wikiChange, wikiSearch, changePage, searchPages } from './knowledge.js';
 import { control } from './control.js';
@@ -25,9 +26,10 @@ import * as workflow from './workflow.js';
 
 const secret = z.string().regex(/^[\w-]{43}$/);
 const leaseBody = z.object({ lease: secret });
+const completedLease = leaseBody.extend({ usage: measurement.optional() });
 const completionBody = z.discriminatedUnion('ok', [
-  leaseBody.extend({ ok: z.literal(true), result: z.json() }),
-  leaseBody.extend({ ok: z.literal(false), error: message }),
+  completedLease.extend({ ok: z.literal(true), result: z.json() }),
+  completedLease.extend({ ok: z.literal(false), error: message }),
 ]);
 
 interface Options {
@@ -136,6 +138,11 @@ export function createApp(db: Pool | LocalStore, options: Options) {
     const body = completionBody.parse(req.body);
     const archive = await asRunner(req, jobId, async (db, runner) => {
       const { j, p } = await workflow.leasedJob(db, runner, jobId, body.lease);
+      if (body.usage && p.setup.limits) {
+        const approved = p.setup.providers?.find(item => item.id === runner.id)
+          ?.adapters.find(item => item.name === j.adapter)?.manifest;
+        await recordUsage(db, j.id, j.attempt, approved, body.usage);
+      }
       await workflow.complete(db, runner, jobId, body.lease, body);
       return body.ok && p.setup.repository !== 'local' && archivesSource(j.mode) ? p.id : null;
     });

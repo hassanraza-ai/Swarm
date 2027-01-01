@@ -5,6 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import pg from 'pg';
+import { measurement } from '../src/shared/metering.js';
+import { recordUsage, runUsage } from '../src/server/usage.js';
 import { migrate } from '../src/server/db.js';
 import { runAdapter } from '../src/runner/adapter.js';
 import { claudeArgs, parseClaude } from '../src/runner/claude.js';
@@ -44,6 +46,17 @@ test('registration publishes adapter capabilities without commands, credentials 
   assert.equal(configSchema.safeParse({ ...base, adapters: [{
     builtin: 'claude', name: 'ambiguous', command: 'something', modes: ['implement'],
   }] }).success, false);
+});
+
+test('provider measurements reject foreign fields, impossible token counts and non-finite estimates', () => {
+  for (const usage of [
+    { provider: 'claude', estimateUsd: Infinity }, { provider: 'claude', estimateUsd: -1 },
+    { provider: 'gemini', tokens: 1.1 }, { provider: 'gemini', tokens: Number.MAX_SAFE_INTEGER },
+    { provider: 'opencode', requests: 0 }, { provider: 'opencode', requests: 2, estimateUsd: 0 },
+    { provider: 'process', tokens: 55 }, { provider: 'gemini', tokens: 10, extra: 'private' },
+  ]) assert.equal(measurement.safeParse(usage).success, false);
+  assert.ok(measurement.safeParse({ provider: 'claude', estimateUsd: 0 }).success);
+  assert.ok(measurement.safeParse({ provider: 'opencode', requests: 1 }).success);
 });
 
 test('provider instructions omit paths and relay credentials and restrict writes by assignment', () => {
@@ -116,6 +129,17 @@ test('a project remembers its provider across restarts and refuses a budget chan
     assert.deepEqual(restored?.job.expectedManifest, manifest(claude));
     assert.equal(restored?.job.liveDiscussion, undefined);
     assert.ok(restored?.job.input.discussion);
+    await store.transaction({ project }, async db => {
+      await recordUsage(db, restored.job.id, restored.job.attempt, restored.job.expectedManifest,
+        { provider: 'claude', estimateUsd: 0.01234 });
+      await workflow.complete(db, await workflow.identifyRunner(db, token), restored.job.id, restored.lease,
+        { ok: false, error: 'Verification failed after provider returned' });
+    });
+    await store.stop();
+    store = await LocalStore.open(root);
+    const report = await store.transaction({ project, readOnly: true }, db => runUsage(db, project, 1, 0));
+    assert.deepEqual(report.groups[0].metrics, { estimateUsd: { value: 0.01234, reports: 1 } });
+    assert.deepEqual(report.attempts[0].metrics, report.groups[0].metrics);
   } finally {
     await store.stop();
     await rm(root, { force: true, recursive: true });

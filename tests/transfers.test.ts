@@ -189,8 +189,19 @@ test('one reviewer spans five rooms, loses a lease and switches providers withou
       assert.equal(await claim(room.id), null);
       if (room !== first) assert.ok(!JSON.stringify(retry.job).includes(room.project));
     }
-    await complete(target, retry, verdict('b'.repeat(40)), 422);
-    await complete(target, retry, verdict(first.sha));
+    const withReport = (usage: object, status: number, sha = first.sha) => send(
+      'runner/jobs/' + retry.job.id + '/complete', { lease: retry.lease, ok: true, result: verdict(sha), usage },
+      status, auth(target));
+    const reported = { provider: 'opencode', requests: 2, tokens: 125 };
+    await withReport({ ...reported, requests: 4 }, 422);
+    await withReport({ ...reported, tokens: -1 }, 422);
+    await withReport({ ...reported, secret: 'private' }, 422);
+    await withReport({ provider: 'claude', estimateUsd: 0.3 }, 422);
+    await withReport(reported, 422, 'b'.repeat(40));
+    assert.equal((await pool.query('SELECT count(*) FROM attempt_measurements')).rows[0].count, '0');
+    await withReport(reported, 200);
+    await withReport({ ...reported, tokens: 500 }, 409);
+    await migrate(pool);
     assert.equal((await send(route, undefined)).project.budget.used, 10);
     const usage = route + '/usage?generation=1';
     await send(usage, undefined, 401, auth(target));
@@ -213,6 +224,10 @@ test('one reviewer spans five rooms, loses a lease and switches providers withou
     assert.deepEqual(reviews.map(row => [row.runnerId, row.adapter, row.employee, row.attempt, row.taskId]),
       [[target, 'coder', 'Mira', 2, 'export'], [first.id, 'demo', 'Mira', 1, 'export']]);
     assert.equal(report.groups.find(group => group.runnerId === target)?.provider, 'opencode');
+    const observed = { tokens: { value: 125, reports: 1 }, requests: { value: 2, reports: 1 } };
+    assert.deepEqual(report.groups.find(group => group.runnerId === target)?.metrics, observed);
+    assert.deepEqual(reviews[0].metrics, observed);
+    assert.equal(reviews[1].metrics, undefined);
     assert.equal(report.groups.reduce((sum, group) => sum + group.repeats, 0), 1);
     assert.ok(reservations.every(row => Date.parse(row.deadline) - Date.parse(row.startedAt) === 300000));
     assert.doesNotMatch(JSON.stringify([report, previous]), /Room boundary|Review CSV|Columns verified|manifest|lease|input/);

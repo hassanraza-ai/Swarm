@@ -257,6 +257,8 @@ New plans created from the app start with editable limits of 40 agent attempts a
 
 **Check usage.** Open **Overview → Agent budget → Attempt history** for a bounded run. The report groups reservations by stage, adapter and computer. It uses the provider approved for this run and shows the current computer name with a short ID. Each entry keeps the computer and adapter that received that attempt even after a transfer. A repeated job consumes another slot, including after a lost connection. Times use the device’s local zone. A deadline does not establish how long an agent worked or what a provider billed. The list covers the current run only.
 
+**Reported usage.** Updated runners attach available Gemini token counts, OpenCode request and token counts, or Claude Code USD estimates when the coordinator accepts an attempt result or failure. Each total shows how many attempts supplied that measurement. Missing reports can occur on disconnect, cancellation, unsupported providers or earlier clients. An explicit zero means the runner reported zero. Values come from runners and are advisory. Use the provider account for billing reconciliation. Older activity messages remain readable and are excluded from these totals.
+
 **Provider charges.** One agent attempt can issue many model requests. These limits do not cap tokens or money. Total cost is unknown. Claude Code can report an estimate for a successful attempt in the activity log. Set spending limits with your provider before using metered accounts. Use the reference adapter for an offline demonstration.
 
 ## Pause all rooms

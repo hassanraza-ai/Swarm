@@ -11,6 +11,12 @@ export const budgetSchema = `
     started_at timestamptz NOT NULL, deadline timestamptz NOT NULL,
     PRIMARY KEY(job_id,attempt)
   );
+  CREATE TABLE IF NOT EXISTS attempt_measurements (
+    job_id uuid NOT NULL, attempt integer NOT NULL,
+    tokens bigint, model_requests integer, estimate_usd double precision,
+    PRIMARY KEY(job_id,attempt),
+    FOREIGN KEY(job_id,attempt) REFERENCES agent_attempts(job_id,attempt)
+  );
   CREATE INDEX IF NOT EXISTS agent_attempts_run ON agent_attempts(project_id,generation);
 `;
 

@@ -1,3 +1,4 @@
+import type { Progress } from '../shared/metering.js';
 import { isDeepStrictEqual } from 'node:util';
 import { runOpenCode } from './opencode.js';
 import { runGemini } from './gemini.js';
@@ -8,7 +9,7 @@ import { manifest, type Adapter } from './config.js';
 import { checked, isolatedEnvironment } from './process.js';
 
 export async function runAdapter(adapter: Adapter, job: AdapterJob, signal: AbortSignal,
-  progress: (message: string) => void, postMessage?: (message: TownHallMessage) => void) {
+  progress: Progress, postMessage?: (message: TownHallMessage) => void) {
   if (job.expectedManifest ? !isDeepStrictEqual(job.expectedManifest, manifest(adapter))
     : 'builtin' in adapter && ['gemini', 'claude', 'opencode'].includes(adapter.builtin)) {
     throw new Error('Adapter does not match registration. Check the runner configuration and pair again.');
