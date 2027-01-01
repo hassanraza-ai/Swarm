@@ -1,4 +1,5 @@
-import { deferGitHub, GitHubRateLimit, rateAvailable } from './github-rate.js';
+import { holdAccess, mailboxAvailable } from './github-access.js';
+import { deferGitHub, GitHubRateLimit } from './github-rate.js';
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import express, { type Router } from 'express';
 import type { Pool } from 'pg';
@@ -43,11 +44,16 @@ export function mountReplies(router: Router, pool: Pool, config: Webhook) {
       requireCondition(Buffer.isBuffer(req.body) && /^sha256=[0-9a-f]{64}$/.test(signature), 'Missing signature', 401);
       const expected = createHmac('sha256', config.secret).update(req.body).digest();
       requireCondition(timingSafeEqual(expected, Buffer.from(signature.slice(7), 'hex')), 'Invalid signature', 401);
-      if (req.header('X-GitHub-Event') !== 'issue_comment') return res.sendStatus(204);
+      const event = req.header('X-GitHub-Event') ?? '';
+      if (!['issue_comment', 'installation', 'installation_repositories'].includes(event)) return res.sendStatus(204);
       const delivery = z.uuid().parse(req.header('X-GitHub-Delivery'));
       let input: unknown;
       try { input = JSON.parse(req.body.toString('utf8')); }
       catch { return res.sendStatus(400); }
+      if (event !== 'issue_comment') {
+        const applied = await holdAccess(pool, config, event, input, delivery);
+        return res.sendStatus(applied ? 202 : 204);
+      }
       const parsed = payload.safeParse(input);
       if (!parsed.success) return res.sendStatus(204);
       const { repository, installation, issue, comment } = parsed.data;
@@ -85,17 +91,17 @@ interface Receipt {
 
 export async function ingestReply(pool: Pool, source: ReplyReader) {
   // Reserve a short lease without blocking other coordinator processes during IO.
-  const { rows: [row] } = await pool.query<Receipt>(`
+  const { rows: [row] } = await transaction(pool, db => db.query<Receipt>(`
     WITH candidate AS (
       SELECT r.delivery,t.project_id,t.generation FROM github_replies r
       JOIN github_threads t ON t.id=r.thread_id AND t.issue=r.issue
       JOIN projects p ON p.id=t.project_id AND p.generation=t.generation
-      WHERE t.repository_id=$1 AND t.repository=$2 AND ${rateAvailable} AND r.state='pending' AND r.retry_at<=now()
+      WHERE t.repository_id=$1 AND t.repository=$2 AND ${mailboxAvailable} AND r.state='pending' AND r.retry_at<=now()
       ORDER BY r.created_at,r.delivery LIMIT 1 FOR UPDATE OF r SKIP LOCKED
     )
     UPDATE github_replies r SET attempts=attempts+1,retry_at=now()+interval '1 minute'
     FROM candidate c WHERE r.delivery=c.delivery
-    RETURNING r.*,c.project_id,c.generation`, [String(source.repositoryId), source.repository]);
+    RETURNING r.*,c.project_id,c.generation`, [String(source.repositoryId), source.repository]));
   if (!row) return false;
   let comment;
   try { comment = await source.readReply(row.issue, 'swarm-' + row.thread_id, row.comment_id, row.author_id); }
@@ -135,16 +141,16 @@ export type ReplyScanner = Destination & {
 // minutes. The same uniqueness constraint covers webhooks and recovered rows.
 export async function scanReplies(pool: Pool, source: ReplyScanner) {
   const attempt = randomUUID();
-  const { rows: [thread] } = await pool.query<{ id: string; issue: number; scan_page: number }>(`
+  const { rows: [thread] } = await transaction(pool, db => db.query<{ id: string; issue: number; scan_page: number }>(`
     WITH due AS (
       SELECT t.id FROM github_threads t JOIN projects p ON p.id=t.project_id AND p.generation=t.generation
-      WHERE t.repository_id=$1 AND t.repository=$2 AND ${rateAvailable} AND t.issue IS NOT NULL AND t.scan_at<=now()
+      WHERE t.repository_id=$1 AND t.repository=$2 AND ${mailboxAvailable} AND t.issue IS NOT NULL AND t.scan_at<=now()
         AND p.phase IN ('executing','verifying','blocked')
       ORDER BY t.scan_at,t.id LIMIT 1 FOR UPDATE OF t SKIP LOCKED
     )
     UPDATE github_threads t SET scan_at=now()+interval '5 minutes',scan_attempt=$3
     FROM due WHERE t.id=due.id RETURNING t.id,t.issue,t.scan_page`,
-  [String(source.repositoryId), source.repository, attempt]);
+  [String(source.repositoryId), source.repository, attempt]));
   if (!thread) return false;
   let page;
   try { page = await source.listReplies(thread.issue, 'swarm-' + thread.id, thread.scan_page); }

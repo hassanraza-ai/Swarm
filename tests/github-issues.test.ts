@@ -148,3 +148,14 @@ test('a review handoff receipt belongs only to its submission attempt, never to 
   await assert.rejects(client.publish(lookup), /No confirmed receipt/);
   assert.equal(comments.length, 1);
 });
+
+test('restoration uses fresh authorization and the same private repository checks as publication', async () => {
+  const refreshed: boolean[] = [];
+  let visible = false;
+  const client = issueClient(destination, async refresh => { refreshed.push(refresh); return 'fixture'; },
+    async () => Response.json({ ...metadata, private: !visible }));
+  await client.verifyAccess();
+  visible = true;
+  await assert.rejects(client.verifyAccess(), /repository changed/);
+  assert.deepEqual(refreshed, [true, true]);
+});

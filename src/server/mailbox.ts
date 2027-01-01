@@ -1,4 +1,5 @@
-import { deferGitHub, GitHubRateLimit, rateAvailable } from './github-rate.js';
+import { accessHold, mailboxAvailable } from './github-access.js';
+import { deferGitHub, GitHubRateLimit } from './github-rate.js';
 import { dispatchState } from './control.js';
 import { randomUUID } from 'node:crypto';
 import type { Pool } from 'pg';
@@ -20,6 +21,7 @@ export const mailboxSchema = `
 
 type Scope = { id: string; generation: number };
 export async function queueThreads(db: Database, project: Scope, name: string, plan: Plan, dest: Destination) {
+  requireCondition(!await accessHold(db, dest), 'GitHub sync is paused. Restore access before sharing a new run.');
   const add = (task: string, title: string, brief: string) => db.query(`
     INSERT INTO github_threads(id,project_id,generation,task_id,repository,repository_id,title,brief,state)
     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'queued')`,
@@ -68,7 +70,7 @@ export async function recoverThread(db: Database, destination: Destination, proj
   recoveryId: string, confirmedAbsent: boolean) {
   const changed = await db.query(`UPDATE github_threads SET state=$6,attempt=NULL
     WHERE repository_id=$1 AND repository=$2 AND id=$3 AND project_id=$4 AND state='uncertain'
-    AND attempt=$5 AND ${rateAvailable} AND generation=(SELECT generation FROM projects WHERE id=$4)`,
+    AND attempt=$5 AND ${mailboxAvailable} AND generation=(SELECT generation FROM projects WHERE id=$4)`,
   [String(destination.repositoryId), destination.repository, id, projectId, recoveryId, confirmedAbsent ? 'queued' : 'reconcile']);
   requireCondition(changed.rowCount, 'GitHub recovery is unavailable or has changed. Refresh the project and check the destination.');
 }
@@ -89,7 +91,7 @@ async function claimPublication(db: Database, destination: Destination) {
     JOIN github_threads root ON root.project_id=t.project_id AND root.generation=t.generation AND root.task_id='$goal'
     WHERE p.phase IN ('executing','blocked') AND t.state IN ('queued','reconcile')
       AND (t.task_id='$goal' OR root.issue IS NOT NULL)
-      AND t.repository_id=$1 AND t.repository=$2 AND ${rateAvailable}
+      AND t.repository_id=$1 AND t.repository=$2 AND ${mailboxAvailable}
     ORDER BY t.started_at NULLS FIRST,t.id LIMIT 1`, [String(destination.repositoryId), destination.repository]);
   if (!row) return;
   const attempt = randomUUID();
@@ -110,7 +112,18 @@ export async function flushPublication(pool: Pool, mailbox: Mailbox,
   const { row, item, attempt } = work;
   let issue: number | undefined;
   let limit: GitHubRateLimit | undefined;
-  try { issue = await mailbox.publish(item); }
+  try {
+    issue = await mailbox.publish(item, async () => {
+      // The installation or the project can change during GitHub preflight.
+      const valid = await pool.query(`SELECT 1 FROM github_threads t
+        JOIN projects p ON p.id=t.project_id AND p.generation=t.generation
+        WHERE t.repository_id=$1 AND t.id=$2 AND t.attempt=$3 AND t.state='working'
+          AND p.phase IN ('executing','blocked') AND ${mailboxAvailable}
+          AND EXISTS (SELECT 1 FROM company_control WHERE singleton=1 AND NOT paused)`,
+      [String(mailbox.repositoryId), row.id, attempt]);
+      requireCondition(valid.rowCount, 'Publication is no longer authorized.');
+    });
+  }
   catch (error) {
     if (error instanceof GitHubRateLimit) limit = error;
   }

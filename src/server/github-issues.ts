@@ -31,12 +31,15 @@ export type Publication = {
   reviewAttempt?: number;
 };
 export interface Mailbox extends Destination {
-  publish: (item: Publication) => Promise<number>;
+  publish: (item: Publication, beforeWrite?: () => Promise<void>) => Promise<number>;
 }
 
-export function githubIssues(config: z.infer<typeof settings>): Mailbox & ReplyReader & ReplyScanner {
+type Client = Mailbox & ReplyReader & ReplyScanner & { verifyAccess(): Promise<void> };
+
+export function githubIssues(config: z.infer<typeof settings>): Client {
   const auth = createAppAuth({ appId: config.appId, privateKey: config.privateKey });
-  return issueClient(config, async () => (await auth({
+  return issueClient(config, async refresh => (await auth({
+    refresh,
     type: 'installation', installationId: config.installationId,
     repositoryIds: [config.repositoryId], permissions: { issues: 'write' },
   })).token);
@@ -55,11 +58,11 @@ function checkIssue(item: z.infer<typeof resource>, botId: number) {
 
 // The caller stores only opaque operation IDs and public issue numbers. Credentials
 // stay server-side and never travel to the browser, agents or portable packages.
-export function issueClient(config: Destination & { botId: number }, authorize: () => Promise<string>,
-  request: typeof fetch = fetch): Mailbox & ReplyReader & ReplyScanner {
+export function issueClient(config: Destination & { botId: number }, authorize: (refresh: boolean) => Promise<string>,
+  request: typeof fetch = fetch): Client {
   const { repository, repositoryId, botId } = config;
-  async function connection() {
-    const token = await authorize();
+  async function connection(refresh = false) {
+    const token = await authorize(refresh);
     async function api(path: string, body?: { title?: string; body: string }) {
       const response = await request('https://api.github.com/repos/' + repository + path, {
         method: body ? 'POST' : 'GET', redirect: 'error', signal: AbortSignal.timeout(12000),
@@ -80,7 +83,7 @@ export function issueClient(config: Destination & { botId: number }, authorize: 
     if (checkIssue(ticket, botId) !== issue || !ticket.body?.endsWith('<!-- ' + marker + ':issue -->'))
       throw new Error('Issue identity changed.');
   }
-  return { repository, repositoryId, async listReplies(issue, marker, page) {
+  return { repository, repositoryId, async verifyAccess() { await connection(true); }, async listReplies(issue, marker, page) {
     const api = await connection();
     await verifyThread(api, issue, marker);
     const path = '/issues/' + issue;
@@ -102,7 +105,7 @@ export function issueClient(config: Destination & { botId: number }, authorize: 
       value.issue_url.toLowerCase() !== 'https://api.github.com/repos/' + repository.toLowerCase() + '/issues/' + issue)
       return null;
     return { login: value.user.login, text: value.body.trim() };
-  }, async publish(item) {
+  }, async publish(item, beforeWrite) {
     const api = await connection();
     const path = item.issue ? '/issues/' + item.issue + '/comments' : '/issues';
     if (item.issue) await verifyThread(api, item.issue, item.marker);
@@ -122,6 +125,7 @@ export function issueClient(config: Destination & { botId: number }, authorize: 
       }
       throw new Error('No confirmed receipt found.');
     }
+    await beforeWrite?.();
     const result = resource.parse(await api(path, {
       ...(item.issue ? {} : { title: item.title }),
       body,

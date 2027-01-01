@@ -1,3 +1,4 @@
+import { accessSchema } from './github-access.js';
 import { phoneSchema } from './phones.js';
 import { replySchema } from './github-replies.js';
 import { controlSchema } from './control.js';
@@ -85,6 +86,7 @@ export async function migrate(db: pg.Pool) {
     await client.query('ALTER TABLE github_threads ADD COLUMN IF NOT EXISTS review_attempt integer');
     await client.query("UPDATE github_threads SET attempt=gen_random_uuid() WHERE state='uncertain' AND attempt IS NULL");
     await client.query(replySchema);
+    await client.query(accessSchema);
     await client.query(staffingSchema);
     await client.query(townHallSchema);
     await backfillDiscussion(client);

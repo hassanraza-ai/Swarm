@@ -1,3 +1,4 @@
+import { GitHubHold, type Hold } from './github-hold.js';
 import { Handoffs } from './handoffs.js';
 import { AdapterDetails, ProviderNotice } from './adapter-details.js';
 import { DispatchControl } from './control.js';
@@ -26,6 +27,7 @@ interface WorkspaceSettings {
   signIn: boolean;
   managePhones?: boolean;
   githubLogin?: string;
+  githubHold?: Hold;
   mailbox?: { repository: string; repositoryId: number };
   projectsRoot?: string;
   localRunnerId?: string;
@@ -304,7 +306,7 @@ function ProjectPage({ view, runners, workspace, refresh, room, updateRoom, empl
         await api('/projects/' + project.id + '/town-hall', message);
         await refresh();
       }}/>}
-    {!!view.threads?.length && <Handoffs threads={view.threads} busy={busy}
+    {!!view.threads?.length && <Handoffs threads={view.threads} busy={busy || !!workspace.githubHold}
       recover={(id, recoveryId, confirmedAbsent) => void action('threads/' + id + '/recover', { recoveryId, confirmedAbsent })}/>}
     {section === 'Office' && <Office desks={desksFor(view, runners, Date.now(), employees)} selected={room.desk}
       zoomed={!!room.zoomed} angle={room.angle ?? 1} camera={updateRoom}
@@ -398,7 +400,7 @@ function ProjectPage({ view, runners, workspace, refresh, room, updateRoom, empl
     </div>}
     {section === 'Plan' && project.phase === 'review' && revision && workspace.mailbox &&
       <section className="panel"><label className="choice">
-        <input type="checkbox" checked={!!confirmedMailbox} disabled={busy} onChange={event =>
+        <input type="checkbox" checked={!!confirmedMailbox} disabled={busy || (!!workspace.githubHold && !confirmedMailbox)} onChange={event =>
           setConsent(event.target.checked ? { ...workspace.mailbox!, revision: revision.id } : undefined)}/>
         <span>Share task handoffs with everyone who can read {workspace.mailbox.repository}
           <small>Creates private issues with project and task titles, roles and dependencies. Comments include employee names, attempts and commit IDs. Dependent work waits for GitHub.</small>
@@ -407,7 +409,7 @@ function ProjectPage({ view, runners, workspace, refresh, room, updateRoom, empl
     <div className="project-actions">
       {section === 'Plan' && project.phase === 'review' && revision && <Review
         key={JSON.stringify([revision.id, people, confirmedMailbox])} view={view} revision={revision} runners={runners}
-        employees={employees} staffing={people} mailbox={confirmedMailbox?.repository} busy={busy}
+        employees={employees} staffing={people} mailbox={confirmedMailbox?.repository} busy={busy || !!(confirmedMailbox && workspace.githubHold)}
         approve={review => void action('approve', { revisionId: revision.id, people, mailbox: confirmedMailbox, review })}/>}
       {project.phase === 'delivered' && <Button secondary onClick={() => setRevising(prev => !prev)}>Plan next run</Button>}
       {['blocked', 'cancelled', 'owner_input'].includes(project.phase) && <Button secondary onClick={() => setRevising(prev => !prev)}>Request revision</Button>}
@@ -522,6 +524,8 @@ function App() {
           onClick={() => navigate('/projects/' + project.id)}>{project.name}</button>)}</nav>}
       <main className="content">
         <ErrorNotice>{error}</ErrorNotice>
+        {workspace.githubHold && workspace.mailbox && <GitHubHold key={workspace.githubHold.version}
+          hold={workspace.githubHold} destination={workspace.mailbox} refresh={refresh}/>}
         {workspace.control?.paused && <DispatchControl state={workspace.control} refresh={refresh}/>}
         {path === '/board' ? <CompanyBoard projects={projects} employees={employees} runners={runners}
           employee={employeeFilter} select={filterEmployee} open={card => {

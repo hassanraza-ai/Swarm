@@ -88,7 +88,8 @@ test('two runners plan, recover a lease, verify Git work, and retry pull request
     } };
     const flush = () => flushPublication(db, mailbox, resumeAfterPublication);
     const webhook = { ...destination, installationId: 33, secret: 'test-secret-used-only-in-postgres-fixtures' };
-    server = createApp(db, { origin, ownerPassword: password, mailbox, webhook }).listen(0, '127.0.0.1');
+    let verifyAccess: () => Promise<void> = async () => { throw Error('Installation unavailable'); };
+    server = createApp(db, { origin, ownerPassword: password, mailbox: { ...mailbox, verifyAccess: () => verifyAccess() }, webhook }).listen(0, '127.0.0.1');
     await once(server, 'listening');
     const endpoint = 'http://127.0.0.1:' + (server.address() as AddressInfo).port + '/api/v1';
     let cookie = '';
@@ -199,7 +200,7 @@ test('two runners plan, recover a lease, verify Git work, and retry pull request
     assert.deepEqual(attempts.map(item => item.status).sort(), [201, 401]);
     const { credential } = await attempts.find(item => item.ok)!.json();
     assert.equal((await request('/projects', undefined, credential)).status, 401);
-    for (const route of ['/enrollment-codes', '/phones/code', '/pairings/preview']) {
+    for (const route of ['/enrollment-codes', '/phones/code', '/pairings/preview', '/github/restore']) {
       assert.equal((await phone(route, 'POST', android, credential, {})).status, 403);
     }
     const settings = await (await phone('/workspace', 'GET', ios, credential)).json();
@@ -258,6 +259,36 @@ test('two runners plan, recover a lease, verify Git work, and retry pull request
     const hire = await ok<{ id: string }>('/employees', { name: 'Atlas', title: 'Writer' });
     assert.equal((await request(path + '/approve', { revisionId: review.revisions[0].id,
       mailbox: { ...destination, repositoryId: 99 } })).status, 409);
+    const installation = { id: webhook.installationId };
+    const suspension = { action: 'suspend', installation };
+    const suspend = (delivery = randomUUID()) => sendEvent(suspension, delivery, webhook.secret, 'installation');
+    const removeRepo = (id: number) => sendEvent({ action: 'removed', installation, repositories_removed: [{ id }] },
+      randomUUID(), webhook.secret, 'installation_repositories');
+    const hold = async () => (await ok('/workspace')).githubHold;
+    const restore = (version: string) => request('/github/restore', { version, repositoryId: destination.repositoryId });
+    assert.equal(await sendEvent(suspension, randomUUID(), 'wrong', 'installation'), 401);
+    assert.equal(await sendEvent({ ...suspension, installation: { id: 7 } }, randomUUID(), webhook.secret, 'installation'), 204);
+    assert.equal(await removeRepo(77), 204);
+    assert.equal(await hold(), undefined);
+    assert.equal(await sendEvent({ action: 'removed', installation, repositories_removed: [], repository_selection: 'selected' },
+      randomUUID(), webhook.secret, 'installation_repositories'), 202);
+    assert.equal((await hold()).reason, 'selection');
+    const suspensionId = randomUUID();
+    assert.equal(await suspend(suspensionId), 202);
+    const suspended = await hold();
+    assert.equal(suspended.reason, 'suspend');
+    assert.equal(await sendEvent({ action: 'unsuspend', installation }, randomUUID(), webhook.secret, 'installation'), 204);
+    assert.equal((await request(path + '/approve', { revisionId: review.revisions[0].id, mailbox: destination })).status, 409);
+    assert.equal((await restore(suspended.version)).status, 503);
+    verifyAccess = async () => { assert.equal(await removeRepo(destination.repositoryId), 202); };
+    assert.equal((await restore(suspended.version)).status, 409);
+    verifyAccess = async () => {};
+    const removed = await hold();
+    assert.equal(removed.reason, 'removed');
+    assert.equal((await restore(removed.version)).status, 200);
+    assert.equal((await restore(removed.version)).status, 409);
+    assert.equal(await suspend(suspensionId), 202);
+    assert.equal(await hold(), undefined);
     await ok(path + '/approve', { revisionId: review.revisions[0].id, mailbox: destination,
       people: [{ roleId: 'writer-a', employeeId: hire.id }] });
 
@@ -292,10 +323,10 @@ test('two runners plan, recover a lease, verify Git work, and retry pull request
       installation: { id: 33 }, issue: { number: target.issue, body: '<!-- swarm-' + target.id + ':issue -->' },
       comment: { id: 123, user: { type: 'User', id: 19 }, body: 'This is not the canonical body' },
     };
-    async function sendEvent(value: object, delivery = randomUUID(), secret = webhook.secret) {
+    async function sendEvent(value: object, delivery = randomUUID(), secret = webhook.secret, kind = 'issue_comment') {
       const body = JSON.stringify(value);
       const response = await fetch(endpoint + '/github/webhook', {
-        method: 'POST', body, headers: { 'Content-Type': 'application/json', 'X-GitHub-Event': 'issue_comment',
+        method: 'POST', body, headers: { 'Content-Type': 'application/json', 'X-GitHub-Event': kind,
           'X-GitHub-Delivery': delivery, 'X-Hub-Signature-256': 'sha256=' + createHmac('sha256', secret).update(body).digest('hex') },
       });
       return response.status;
@@ -315,6 +346,14 @@ test('two runners plan, recover a lease, verify Git work, and retry pull request
       assert.deepEqual([issue, comment, author], [target.issue, '123', '19']);
       return { text: 'Approved. Please check the title.', login: 'fixture-human' };
     } };
+    assert.ok(await ingestReply(db, { ...destination, async readReply() {
+      await suspend();
+      return { text: 'Response in flight at suspension', login: 'fixture-human' };
+    } }));
+    assert.equal((await view()).discussion.some(post => post.kind === 'github'), false);
+    assert.equal(await ingestReply(db, source), false);
+    assert.equal(await scanReplies(db, { ...destination, async listReplies() { throw Error('unexpected scan'); } }), false);
+    assert.equal((await restore((await hold()).version)).status, 200);
     assert.ok(await scanReplies(db, { ...destination, async listReplies() { throw limited(); } }));
     assert.equal(await ingestReply(db, source), false);
     assert.equal(await scanReplies(db, { ...destination, async listReplies() { throw Error('unexpected scan'); } }), false);
@@ -412,18 +451,23 @@ test('two runners plan, recover a lease, verify Git work, and retry pull request
     assert.ok(handoffResult.ok, handoffResult.ok ? undefined : handoffResult.error);
 
     assert.equal(await claim(alpha), null);
-    // A limit after sending a write must not allow another POST, even if the
-    // subsequent receipt lookup is also throttled.
-    for (const sent of [true, false]) {
-      let lookup: boolean | undefined;
-      assert.ok(await flushPublication(db, { ...destination, async publish(item) {
-        lookup = item.reconcile;
-        throw limited(sent);
-      } }, resumeAfterPublication));
-      assert.equal(lookup, !sent);
-      assert.equal(await flush(), false);
-      await release();
-    }
+    // Deletion during preflight invalidates the attempt. A stale response
+    // cannot release delivery, even if the installation is restored later.
+    let blockedWrite = false;
+    assert.ok(await flushPublication(db, { ...destination, async publish(item, beforeWrite) {
+      assert.equal(item.reconcile, false);
+      await sendEvent({ action: 'deleted', installation }, randomUUID(), webhook.secret, 'installation');
+      await assert.rejects(beforeWrite!(), /no longer authorized/);
+      blockedWrite = true;
+      return item.issue!;
+    } }, resumeAfterPublication));
+    assert.ok(blockedWrite);
+    await migrate(db);
+    assert.equal(await flush(), false);
+    assert.equal(await claim(alpha), null);
+    const deleted = await hold();
+    assert.equal(deleted.reason, 'deleted');
+    assert.equal((await restore(deleted.version)).status, 200);
     assert.ok(await flush());
     assert.equal(published.at(-1)?.reconcile, true);
     assert.equal((await view()).threads?.filter(row => row.state === 'confirmed').length, 3);
@@ -506,6 +550,17 @@ test('two runners plan, recover a lease, verify Git work, and retry pull request
     await run(beta, 'review');
     assert.equal(await claim(beta), null);
     assert.equal((await board()).find(item => item.key === revisionId + '/second')?.state, 'publishing');
+    // Throttled reconciliation stays read-only.
+    for (const sent of [true, false]) {
+      let lookup: boolean | undefined;
+      assert.ok(await flushPublication(db, { ...destination, async publish(item) {
+        lookup = item.reconcile;
+        throw limited(sent);
+      } }, resumeAfterPublication));
+      assert.equal(lookup, !sent);
+      assert.equal(await flush(), false);
+      await release();
+    }
     assert.ok(await flush());
     assert.equal(published.at(-1)?.reviewAttempt, undefined);
     assert.match(published.at(-1)!.body, /Accepted by Mira/);

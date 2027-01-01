@@ -1,3 +1,4 @@
+import { accessHold, restoreAccess } from './github-access.js';
 import { control } from './control.js';
 import { companyBoard } from './board.js';
 import { managePhones, mountPhones } from './phones.js';
@@ -27,7 +28,7 @@ const completionBody = z.discriminatedUnion('ok', [
 interface Options {
   ownerPassword?: string;
   github?: GitHubLogin;
-  mailbox?: Destination;
+  mailbox?: Destination & { verifyAccess?: () => Promise<void> };
   webhook?: Webhook;
   origin: string;
 }
@@ -202,8 +203,18 @@ export function createApp(db: Pool | LocalStore, options: Options) {
     const change = z.object({ paused: z.boolean(), version: z.number().int().nonnegative() }).parse(req.body);
     res.json(local ? await local.company(change) : await act(db => control(db, change)));
   });
+  owner.post('/github/restore', async (req, res) => {
+    const { version, repositoryId } = z.object({ version: z.string().regex(/^[1-9]\d{0,18}$/),
+      repositoryId: z.number().int().positive() }).parse(req.body);
+    const dest = options.mailbox;
+    requireCondition(!(db instanceof LocalStore) && dest?.verifyAccess && dest.repositoryId === repositoryId &&
+      options.webhook && !res.locals.phone, 'Use a signed-in browser with the configured GitHub App.', 403);
+    await restoreAccess(db, dest, version, dest.verifyAccess);
+    res.json({ ok: true });
+  });
   owner.get('/workspace', async (_req, res) => res.json({ local: Boolean(local),
     control: local ? await local.company() : await act(db => control(db)),
+    githubHold: options.mailbox && !local ? await act(db => accessHold(db, options.mailbox!)) : undefined,
     mailbox: options.mailbox && { repository: options.mailbox.repository, repositoryId: options.mailbox.repositoryId },
     managePhones: Boolean(phonePool && !res.locals.phone), signIn, githubLogin: res.locals.githubLogin, projectsRoot: local?.projectsRoot, localRunnerId: local ? localRunnerId : undefined }));
   owner.get('/projects', async (_req, res) => res.json(local ? await local.summaries() : await act(workflow.projects)));

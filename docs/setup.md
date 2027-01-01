@@ -87,6 +87,16 @@ This opt-in integration runs on the PostgreSQL coordinator. Existing projects an
 
 When GitHub [rate limits the REST API](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api#exceeding-the-rate-limit), coordinators sharing PostgreSQL pause new issue publications, reply imports and recovery scans for that repository. Signed webhooks can still queue replies. Swarm waits at least a minute and honors longer retry and quota reset times. Repeated limits increase the minimum delay up to an hour. The GitHub handoffs panel shows the earliest retry time in your local time zone. Restarting the coordinator preserves the wait. Requests already in progress may finish. If a write was attempted, Swarm checks for its receipt after the wait. Avoid manual resends while recovery is pending.
 
+### Recover GitHub App access
+
+Enable the signed webhook below for [installation and repository events](https://docs.github.com/en/webhooks/webhook-events-and-payloads#installation). When GitHub reports suspension, deletion or removal of the configured repository, Swarm pauses GitHub sync for that repository across projects. A change from all repositories to a selection may omit the removal list, so Swarm also pauses on an ambiguous removal. Other work continues. Use company pause to stop dispatch. The coordination app does not control the runner’s separate Git credentials.
+
+The coordinator records the hold in PostgreSQL. It queues signed comment IDs but stops new publications, imports, receipt checks and approvals that opt into this destination. A request already sent may finish. Its result cannot release dependent work during the hold. Replayed deliveries are ignored. A later installation event never grants access automatically.
+
+1. Restore the installation’s Issues write permission on the same private repository. After reinstallation, update the installation ID on every coordinator and restart them. Check the repository ID, app bot, webhook secret, repository visibility and audience.
+2. Open the signed-in dashboard in a browser. Choose **Verify access and resume** and confirm the destination. Swarm requests a fresh installation token and checks the private repository before resuming. A failed check or a new hold leaves sync paused.
+3. Check **GitHub handoffs** for unresolved receipts. Interrupted writes undergo receipt lookup first. Check GitHub’s delivery log for missed installation events and redeliver them if needed. No webhook means no proactive suspension notice.
+
 ### Import human issue comments into Town Hall
 
 Update all runners with this version before enabling comment import. Set `SWARM_ISSUES_WEBHOOK_SECRET` to a fresh random secret of at least 32 characters on the coordinator. In the coordination GitHub App, set that same webhook secret, choose JSON delivery, subscribe to **Issue comment**, and set the webhook URL to `https://YOUR-DOMAIN/api/v1/github/webhook`. Keep the endpoint behind HTTPS and preserve the raw body and signature headers. See [GitHub's webhook validation guide](https://docs.github.com/en/webhooks/using-webhooks/validating-webhook-deliveries).
