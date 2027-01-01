@@ -275,6 +275,9 @@ test('a company pause distinguishes outstanding leases from requeued work withou
   const paused = { paused: true };
   const desks = (control: Parameters<typeof desksFor>[6], stale = false) =>
     desksFor(view, [runner], 1, [], [], stale, control);
+  const computer = () => desksFor(view, [{ ...runner, control: { paused: true, version: 1 } }], 1, [], [], false, { paused: true, keep });
+  equal(computer()[1].state, 'Stop requested');
+  equal(teamWall(computer()).counts.Active, 0);
   const pending = desks(paused);
   equal(pending[1].state, 'Stop requested');
   equal(pending[1].stopping, true);
@@ -288,6 +291,7 @@ test('a company pause distinguishes outstanding leases from requeued work withou
   equal(desks({ paused: true, keep: { ...keep, generation: 1 } })[1].state, 'Stop requested');
   equal(teamWall(desksFor(view, [runner], 60000)).counts.Active, 0);
   view.jobs[1] = { ...job, status: 'queued' };
+  equal(computer()[1].state, 'Computer paused');
   equal(desks(paused)[1].state, 'Room paused');
   equal(desks(paused)[1].stopping, false);
   equal(desks({ paused: false })[1].state, 'Queued');
@@ -309,4 +313,20 @@ test('a remote booking follows the remote run even when only one of two rooms is
   equal(desk('remote', 3).state, 'Stop requested');
   equal(desk('project', 2).state, 'Stop requested');
   equal(desk('project', 2).paused, false);
+});
+
+test('a transferred task on a paused computer cannot stop a live task at the same desk', async () => {
+  const { teamWall } = await import('../src/web/wall.js');
+  const view = fixture();
+  const edit = view.revisions[0].plan.tasks[1];
+  edit.role = 'writer';
+  edit.dependsOn = [];
+  view.jobs.push({ ...job, id: 'edit-job', taskId: 'edit', runnerId: 'other', status: 'queued' });
+  const other = { ...runner, id: 'other', control: { paused: true, version: 1 } };
+  const desks = desksFor(view, [runner, other], 1);
+  equal(desks[1].state, 'Working');
+  const wall = teamWall(desks);
+  equal(wall.counts.Active, 1);
+  equal(wall.items.find(item => item.card.task.id === 'edit')?.status, 'Computer paused');
+  equal(wall.items.find(item => item.card.task.id === 'write')?.status, 'running');
 });

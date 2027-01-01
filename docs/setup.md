@@ -326,6 +326,16 @@ Choose **Rooms** and select a name to inspect the budget in its Overview. Use **
 
 A repeat is another attempt on the same job. For example, a lost lease and a successful retry consume two attempts for one job. Measurement coverage tells you how many attempts reported a value. If one of ten reported USD 0, the remaining nine costs are unknown. This report cannot establish actual charges or historical spending across revisions.
 
+## Pause one computer
+
+Open **Runners** in the desktop app or owner browser. Match the computer name and short ID, then choose **Pause computer**. The pause follows this enrollment across all rooms, including any run kept active during a company pause. It survives restarts and rotation of the built-in runner token. The computer can still report online. Other computers keep working subject to existing staff and project limits.
+
+New jobs for that computer wait. The coordinator rejects renewals and late results. Allow about 70 seconds for outstanding leases to clear, then check the machine for processes that may still be running. An in-flight push or provider request may finish. Uncommitted edits may be lost. The coordinator can still publish GitHub updates. Use **Pause company** for a wider stop or **Revoke** if you no longer trust a remote runner.
+
+Choose **Resume computer** once leases clear. Interrupted jobs need a fresh attempt and previous attempts still count against the budget. Company and employee pauses stay in effect. For eligible tasks you can instead transfer the waiting assignment to another available computer. Paused computers are excluded from transfer destinations and automatic failover. The workspace records changes in `runner_control_changes`.
+
+To check recovery on one computer, run `npm run build` followed by `node scripts/runner-pause-smoke.mjs`. The test starts a temporary loopback workspace and a local Node adapter. It waits for a real heartbeat rejection and lease expiry, then verifies one replacement attempt and a saved owner question. Allow about a minute. The two-PC pilot still needs separate machines.
+
 ## Pause all rooms
 
 From any room, open **Switch room** and select **Company commands** or type `>`. Enter `> pause all rooms`, `> resume` or `pause all except Website`. Use a project name or part of its ID to narrow the list. If names repeat, check the run number and project ID, then use the arrow keys and Enter to choose one. Each command opens a preview. Escape returns to your room without changing dispatch.

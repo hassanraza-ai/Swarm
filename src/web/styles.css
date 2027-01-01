@@ -147,6 +147,11 @@ ul { padding-left: 1.2rem; }
 .project-actions { display: flex; gap: 8px; margin-top: 18px; }
 .runner-row { display: flex; align-items: center; gap: 10px; padding: 12px 0; }
 .runner-row > div { flex: 1; }
+.runner-row .runner-actions { flex: 0 0 auto; display: flex; gap: 8px; flex-wrap: wrap; }
+@media (max-width: 720px) {
+  .runner-row .runner-actions { flex-basis: 100%; }
+  .runner-actions button { min-height: 44px; }
+}
 .event { display: flex; justify-content: space-between; gap: 10px; padding: 11px 0; font-size: .84rem; }
 .event time { color: var(--muted); font-size: .76rem; text-align: right; }
 .error { padding: 10px 13px; margin-bottom: 12px; border: 1px solid #efc6bd; border-radius: 7px; background: #fff2ed; color: #8d332d; font-size: .87rem; }

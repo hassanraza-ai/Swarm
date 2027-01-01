@@ -20,7 +20,7 @@ function groupFor(state: State): Group {
 // Always project the entire revision. The camera only renders one desk zone.
 export function teamWall(desks: Desk[]) {
   const items = desks.flatMap((desk, index) => desk.cards.map(card => {
-    const status = officeStatus(desk, card.state);
+    const status = officeStatus(desk, card.state, card.runnerId);
     const held = status !== card.state && card.state === 'running';
     return { card, owner: desk.title, zone: Math.floor(index / 3) + 1, status,
       group: held ? 'Pending' as const : groupFor(card.state), offline: status === 'Lost contact' };

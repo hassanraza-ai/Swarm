@@ -1,3 +1,4 @@
+import { runnerPaused, runnerState, type RunnerControl } from './runner-control.js';
 import type { DepartmentApproval } from '../shared/departments.js';
 import { assignDepartment, departmentReceipts } from './departments.js';
 import { appendEvent } from './history.js';
@@ -76,8 +77,11 @@ export async function projects(db: Reader): Promise<ProjectSummary[]> {
   });
 }
 export async function runners(db: Reader): Promise<RunnerView[]> {
-  const { rows } = await db.query<Runner>('SELECT * FROM runners ORDER BY registration->>\'name\', id');
-  return rows.map(r => ({ ...r.registration, id: r.id, revoked: r.revoked, lastSeen: r.last_seen.toISOString() }));
+  const { rows } = await db.query<Runner & RunnerControl>(`
+    SELECT r.id,r.registration,r.revoked,r.last_seen,COALESCE(c.paused,false) AS paused,COALESCE(c.version,0) AS version
+    ${runnerState} ORDER BY r.registration->>'name', r.id`);
+  return rows.map(r => ({ ...r.registration, id: r.id, revoked: r.revoked, lastSeen: r.last_seen.toISOString(),
+    control: { paused: r.paused, version: r.version } }));
 }
 async function project(db: Reader, id: string) {
   const { rows: [row] } = await db.query<Project>(projectWithUsage + ' WHERE p.id=$1', [id]);
@@ -532,7 +536,7 @@ async function replacement(db: Database, p: Project, job: Job) {
   const person = job.input.employee;
   const policy = person ? await readPolicy(db, person.id) : null;
   return roster.find(r => (!person || !restriction(policy, p.setup, job.mode, r.id)) &&
-    r.id !== job.runner_id && !r.revoked && p.setup.runnerIds.includes(r.id) &&
+    r.id !== job.runner_id && !r.revoked && !r.control?.paused && p.setup.runnerIds.includes(r.id) &&
     Date.now() - Date.parse(r.lastSeen) < 60_000 && unchangedProvider(p, r.id, r, job) &&
     isDeepStrictEqual(r.adapters.find(a => a.name === job.adapter)?.manifest, expected))?.id ?? job.runner_id;
 }
@@ -542,16 +546,17 @@ async function fail(db: Database, p: Project, j: Job, error: string) {
   await activity(db, p, j.label + ' blocked · ' + error.slice(0, 300));
 }
 export async function reap(db: Database) {
-  const { rows } = await db.query<Job>(`
-    SELECT j.* FROM jobs j JOIN runners r ON r.id=j.runner_id JOIN projects p ON p.id=j.project_id
+  const { rows } = await db.query<Job & { revoked: boolean }>(`
+    SELECT j.*,r.revoked FROM jobs j JOIN runners r ON r.id=j.runner_id JOIN projects p ON p.id=j.project_id
     WHERE p.generation=j.generation AND ((j.status='running' AND j.lease_until<=now())
       OR (j.status IN ('queued','running') AND r.revoked))
   `);
   for (const j of rows) {
     const p = await project(db, j.project_id);
-    if (j.status === 'running' && await pausedFor(db, p.id, p.generation)) {
+    const interrupted = !j.revoked && j.status === 'running' && await runnerPaused(db, j.runner_id);
+    if (j.status === 'running' && (interrupted || await pausedFor(db, p.id, p.generation))) {
       await db.query("UPDATE jobs SET status='queued',lease_hash=NULL,lease_until=NULL WHERE id=$1", [j.id]);
-      await activity(db, p, 'Company pause interrupted ' + j.label + '. Requeued for resume.');
+      await activity(db, p, (interrupted ? 'Computer' : 'Company') + ' pause interrupted ' + j.label + '. Requeued for resume.');
       continue;
     }
     if (j.status === 'running' && (await deadlineFor(db, p, j) ?? Infinity) <= Date.now()) {
@@ -587,7 +592,7 @@ async function transferContext(db: Database, projectId: string, source: Transfer
   const policy = person ? await readPolicy(db, person.id) : null;
   for (const runner of roster) {
     if (person && restriction(policy, p.setup, job.mode, runner.id)) continue;
-    if (Date.now() - Date.parse(runner.lastSeen) >= 60_000) continue;
+    if (runner.control?.paused || Date.now() - Date.parse(runner.lastSeen) >= 60_000) continue;
     for (const { name: adapter, manifest } of runner.adapters) {
       if (!manifest || (runner.id === job.runner_id && adapter === job.adapter)) continue;
       if (!unchangedProvider(p, runner.id, runner, { ...job, adapter })) continue;
@@ -645,6 +650,7 @@ const leaseSeconds = 60;
 export async function claim(db: Database, runner: Runner, limit = runner.registration.slots, busy?: Set<string>): Promise<{ job: RunnerJob; lease: string; leaseSeconds: number } | null> {
   await db.query('UPDATE runners SET last_seen=now() WHERE id=$1', [runner.id]);
   await reap(db);
+  if (await runnerPaused(db, runner.id)) return null;
   const unavailable = busy ?? new Set(await occupied(db));
   // Skip busy employees in SQL so one blocked role cannot stall independent work.
   const params = [runner.id, limit, ...unavailable];
@@ -704,6 +710,7 @@ export async function leasedJob(db: Database, runner: Runner, jobId: string, lea
       AND lease_hash=$3 AND lease_until>now() AND j.status='running' AND j.generation=p.generation
   `, [jobId, runner.id, hash(lease)]);
   requireCondition(j, 'This attempt no longer owns the job');
+  requireCondition(!await runnerPaused(db, runner.id), 'Computer paused. Stop this assignment.');
   requireCondition(!await pausedFor(db, j.project_id, j.generation), 'Company paused. Stop this assignment.');
   const p = await project(db, j.project_id);
   const deadline = await deadlineFor(db, p, j);

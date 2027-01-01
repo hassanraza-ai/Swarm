@@ -84,6 +84,11 @@ test('one reviewer spans five rooms, loses a lease and switches providers withou
     await send('login', { password: 'fixture' });
     const person = await send('employees', { name: 'Mira', title: 'Reviewer' }, 201);
     const target = await enroll(other);
+    const destination = 'runners/' + target + '/control';
+    const pause = { version: 0, paused: true };
+    await send(destination, pause, 401, auth(target));
+    await send(destination, pause);
+    // A paused fallback must not block work on the five other computers.
     const rooms = [];
     for (let i = 0; i < 5; i++) {
       const id = await enroll({ ...computer, name: 'PC ' + i });
@@ -117,8 +122,16 @@ test('one reviewer spans five rooms, loses a lease and switches providers withou
     const path = route + '/transfer';
     const source = { jobId: lost.job.id, attempt: 1, revisionId: first.revisionId, from: first.lead, status: 'queued' };
     await send(path + '/options', source, 409);
+    const sourceControl = 'runners/' + first.id + '/control';
+    await send(sourceControl, pause);
+    await send('runner/jobs/' + lost.job.id + '/heartbeat', { lease: lost.lease }, 409, auth(first.id));
+    await complete(first.id, lost, { summary: 'Old result' }, 409);
+    await send(sourceControl, { version: 1, paused: false }, 409);
     await pool.query("UPDATE jobs SET lease_until=now()-interval '1 second' WHERE id=$1", [lost.job.id]);
     await run(workflow.reap);
+    assert.equal(await claim(first.id), null);
+    await send(sourceControl, { version: 1, paused: false });
+    await send(destination, { version: 1, paused: false });
     await send(path + '/options', source, 401, auth(target));
     await send('projects/' + rooms[(index + 1) % 5].project + '/transfer/options', source, 409);
     const phone = { Origin: 'capacitor://localhost', Cookie: '' };
@@ -128,6 +141,13 @@ test('one reviewer spans five rooms, loses a lease and switches providers withou
     const to = { runnerId: target, adapter: local.name, manifest: manifest(local) };
     const choice = { ...source, version: 0, to, confirmed: true };
     assert.deepEqual(await send(path + '/options', source), { version: 0, destinations: [{ ...to, name: other.name }] });
+    const hold = { paused: true, version: 2 };
+    await send('phone/' + destination, hold, 403, { ...phone, Authorization: 'Bearer ' + credential });
+    await send(destination, hold);
+    await send(destination, hold, 409);
+    assert.deepEqual((await send(path + '/options', source)).destinations, []);
+    await send(path, choice, 409);
+    await send(destination, { version: 3, paused: false });
     // Remove the selected computer after its preview. Neither the stale preview nor
     // a bearer credential may widen the reviewer's allowed computers.
     const permissions = 'employees/' + person.id + '/permissions';

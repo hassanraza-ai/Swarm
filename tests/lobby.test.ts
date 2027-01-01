@@ -37,6 +37,10 @@ test('HQ shows confirmed activity only for current, unrevoked runners and active
   for (const phase of ['review', 'delivered', 'cancelled', 'owner_input'] as const) {
     equal(floorRooms(['docs'], [{ ...project, phase }], [card], [computer], false, now)[0].staffed.length, 0);
   }
+  const [held] = floorRooms(['docs'], [project], [card],
+    [{ ...computer, control: { paused: true, version: 1 } }], false, now);
+  equal(held.staffed.length, 0);
+  equal(held.silent, 0);
   const [paused] = floorRooms(['docs'], [project], [card], [computer], true, now);
   equal(paused.staffed.length, 0);
   equal(paused.silent, 0);

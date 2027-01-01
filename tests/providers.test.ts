@@ -1,3 +1,4 @@
+import { changeRunner } from '../src/server/runner-control.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -149,7 +150,7 @@ test('a project remembers its provider across restarts and refuses a budget chan
   }
 });
 
-test('automatic failover skips aliases with a different provider or per-attempt limit', {
+test('automatic failover skips paused computers, different providers and changed per-attempt limits', {
   skip: !process.env.SWARM_TEST_DATABASE_URL,
 }, async () => {
   const namespace = 'swarm_provider_' + randomUUID().replaceAll('-', '');
@@ -159,7 +160,7 @@ test('automatic failover skips aliases with a different provider or per-attempt 
     await migrate(db);
     const ids = [];
     for (const [index, adapter] of [claude, { name: 'lead', builtin: 'codex' },
-      { ...claude, maxBudgetUsd: 1 }, claude].entries()) {
+      { ...claude, maxBudgetUsd: 1 }, claude, claude].entries()) {
       const id = randomUUID();
       const config = configSchema.parse({ ...base, name: 'Runner ' + index, adapters: [adapter] });
       await db.query('INSERT INTO runners(id,token_hash,registration) VALUES($1,$2,$3)', [id, workflow.hash(id), registration(config)]);
@@ -169,12 +170,15 @@ test('automatic failover skips aliases with a different provider or per-attempt 
       objective: 'Audit', constraints: '', branch: 'main', runnerIds: ids, publisherId: ids[3],
       lead: { runnerId: ids[0], adapter: 'lead' } });
     await db.query("UPDATE jobs SET mode='investigate',adapter='lead' WHERE project_id=$1", [project]);
+    await changeRunner(db, ids[3], { version: 0, paused: true });
     await db.query('UPDATE runners SET revoked=true WHERE id=$1', [ids[0]]);
     await workflow.reap(db);
     const getJob = async (id: string) => workflow.claim(db, await workflow.identifyRunner(db, id));
     assert.equal(await getJob(ids[1]), null);
     assert.equal(await getJob(ids[2]), null);
-    const claim = await getJob(ids[3]);
+    await assert.rejects(changeRunner(db, ids[0], { version: 0, paused: true }), /revoked/);
+    assert.equal(await getJob(ids[3]), null);
+    const claim = await getJob(ids[4]);
     assert.equal(claim?.job.project.id, project);
     assert.deepEqual(claim?.job.expectedManifest, manifest(claude));
     assert.equal(claim?.job.liveDiscussion, undefined);
