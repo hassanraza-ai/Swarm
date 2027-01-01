@@ -6,6 +6,7 @@ Set CHROMIUM to use an existing Chromium executable. Pass --teams to test
 reusing a roster across managed projects instead of direct assignments.
 Pass --meetings to exercise the Town Hall relay during direct assignments.
 Pass --revisions to compare multiple proposals with the last approved plan.
+Pass --parity to recover the same failed assignment via the 3D wall and keyboard-only board.
 Pass --floor to test five rooms in 3D and 2D using software WebGL.
 """
 
@@ -700,7 +701,7 @@ def exercise_revisions(browser, url, api, runner, worker, reviewer):
         page.close()
 
 
-def run(home, teams, meetings, floor, revisions):
+def run(home, teams=False, meetings=False, floor=False, revisions=False, parity=None):
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
         port = listener.getsockname()[1]
@@ -716,10 +717,11 @@ def run(home, teams, meetings, floor, revisions):
     env = {k: v for k, v in os.environ.items() if not k.startswith("SWARM_")}
     env.update(SWARM_STORAGE="local", SWARM_LOCAL_ADAPTER="reference", SWARM_HOME=home,
                PORT=str(port), HOST="127.0.0.1")
-    if meetings:
+    if meetings or parity:
+        actor = "retry-actor" if parity else "meeting-actor"
         config = Path(home, "providers.json")
-        config.write_text(json.dumps([dict(name="meeting-actor", command=shutil.which("node"),
-            args=[str(ROOT / "scripts" / "meeting-actor.mjs")], modes=["implement", "review"])]))
+        config.write_text(json.dumps([dict(name=actor, command=shutil.which("node"),
+            args=[str(ROOT / "scripts" / (actor + ".mjs"))], modes=["implement", "review"])]))
         env.pop("SWARM_LOCAL_ADAPTER")
         env["SWARM_LOCAL_ADAPTERS_FILE"] = str(config)
     server = subprocess.Popen(["node", "dist/server/index.js"], env=env, cwd=ROOT)
@@ -741,9 +743,12 @@ def run(home, teams, meetings, floor, revisions):
         with sync_playwright() as playwright:
             graphics = ["--enable-unsafe-swiftshader", "--use-gl=angle", "--use-angle=swiftshader"]
             browser = playwright.chromium.launch(executable_path=os.getenv("CHROMIUM"),
-                                                 args=graphics if floor else ["--disable-webgl"])
+                                                 args=graphics if floor or parity == "office" else ["--disable-webgl"])
             paths = {}
             try:
+                if parity:
+                    from parity_check import exercise_parity
+                    return exercise_parity(browser, url, api, runner, worker, reviewer, parity == "office")
                 if revisions:
                     return exercise_revisions(browser, url, api, runner, worker, reviewer)
                 if floor:
@@ -773,6 +778,15 @@ if __name__ == "__main__":
     mode.add_argument("--meetings", action="store_true")
     mode.add_argument("--floor", action="store_true")
     mode.add_argument("--revisions", action="store_true")
+    mode.add_argument("--parity", action="store_true")
     args = parser.parse_args()
+    if args.parity:
+        results = []
+        for route in ("office", "keyboard"):
+            with tempfile.TemporaryDirectory() as home:
+                results.append(run(home, parity=route))
+        assert results[0] == results[1], results
+        print("Identical review, attempts, budget, verification checks, board status and delivered tree")
+        raise SystemExit(0)
     with tempfile.TemporaryDirectory() as home:
         run(home, args.teams, args.meetings, args.floor, args.revisions)

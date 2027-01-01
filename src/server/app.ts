@@ -1,5 +1,5 @@
-import { changeRunner, previewRunner } from './runner-control.js';
 import { changeDeliverable, deliverableChange, deliverableQuery, readDeliverables } from './deliverables.js';
+import { changeRunner, previewRunner } from './runner-control.js';
 import { history, historyQuery } from './history.js';
 import { measurement } from '../shared/metering.js';
 import { staffUsage } from '../shared/staff-usage.js';

@@ -198,6 +198,8 @@ To run the restart test alone after `npm run build`, use `npx --no-install tsx -
 
 To check the production UI locally, run `npm run build` and install Python Playwright and its Chromium browser. Run `python3 scripts/direct-smoke.py` for a disposable local Git workflow with employee permissions, direct assignments, optional review, verification and keyboard search. Add `--teams` to check saved teams and fresh approval across two managed projects. Run `python3 scripts/office-smoke.py` for a simulated office with forced graphics loss. Set `CHROMIUM` to use an existing Chromium executable. These scripts do not contact live providers.
 
+To repeat the office and keyboard comparison, run `python3 scripts/direct-smoke.py --parity`. It opens two temporary workspaces with identical direct assignments and an independent reviewer. Expect the first implementation in each to fail deliberately. The first browser clicks the wall in a software-rendered 3D room. The second uses Tab and Enter with WebGL disabled. Each sends one retry and verifies the resulting Git branch against the delivery record. The test compares attempts, review evidence, budget, checks, final board state and Git tree. Commit identifiers can differ because the workspaces have separate histories.
+
 See [the adapter protocol](adapter.md) to connect another agent tool.
 
 ## Switch rooms on a PC or phone
