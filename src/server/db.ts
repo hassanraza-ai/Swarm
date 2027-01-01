@@ -82,6 +82,7 @@ export async function migrate(db: pg.Pool) {
     await client.query(phoneSchema);
     await client.query(pairingSchema);
     await client.query(mailboxSchema);
+    await client.query('ALTER TABLE github_threads ADD COLUMN IF NOT EXISTS review_attempt integer');
     await client.query(replySchema);
     await client.query(staffingSchema);
     await client.query(townHallSchema);

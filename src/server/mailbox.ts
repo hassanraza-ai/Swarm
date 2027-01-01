@@ -37,6 +37,18 @@ export async function recordReceipt(db: Database, project: Scope, task: string, 
     WHERE project_id=$1 AND generation=$2 AND task_id=$3`, [project.id, project.generation, task, body]);
 }
 
+// Local packages share the thread projection but never enable GitHub publication.
+export async function queueReviewReceipt(db: Database, project: Scope, task: string, attempt: number, body: string) {
+  const linked = await threads(db, project);
+  if (!linked.length) return false;
+  const changed = await db.query(`UPDATE github_threads SET receipt=$4,review_attempt=$5,
+    state=CASE WHEN state='posted' THEN 'queued' ELSE state END
+    WHERE project_id=$1 AND generation=$2 AND task_id=$3 AND receipt IS NULL`,
+  [project.id, project.generation, task, body, attempt]);
+  requireCondition(changed.rowCount, 'Missing or busy review handoff thread.');
+  return true;
+}
+
 export async function threads(db: Database, project: Scope) {
   return (await db.query<ThreadView>(`SELECT id,task_id AS "taskId",repository,issue,state FROM github_threads
     WHERE project_id=$1 AND generation=$2 ORDER BY task_id`, [project.id, project.generation])).rows;
@@ -53,7 +65,7 @@ export async function recoverThread(db: Database, projectId: string, id: string,
 interface Pending {
   id: string; task_id: string; project_id: string; generation: number;
   title: string; brief: string; receipt: string | null; issue: number | null;
-  parent: number | null; state: string;
+  parent: number | null; state: string; review_attempt: number | null;
 }
 
 async function claimPublication(db: Database, destination: Destination) {
@@ -73,6 +85,7 @@ async function claimPublication(db: Database, destination: Destination) {
   await db.query("UPDATE github_threads SET state='working',attempt=$2,started_at=now() WHERE id=$1", [row.id, attempt]);
   const item: Publication = {
     title: row.title, issue: row.issue, marker: 'swarm-' + row.id, reconcile: row.state === 'reconcile',
+    ...(row.issue && row.review_attempt ? { reviewAttempt: row.review_attempt } : {}),
     body: row.issue ? row.receipt! : row.brief + (row.parent ? '\n\nObjective #' + row.parent : ''),
   };
   return { row, item, attempt };
@@ -80,7 +93,7 @@ async function claimPublication(db: Database, destination: Destination) {
 
 // No transaction or project lock is held while waiting for GitHub.
 export async function flushPublication(pool: Pool, mailbox: Mailbox,
-  resume: (db: Database, projectId: string, generation: number) => Promise<void>) {
+  resume: (db: Database, projectId: string, generation: number, review?: { task: string; attempt: number }) => Promise<void>) {
   const work = await transaction(pool, db => claimPublication(db, mailbox));
   if (!work) return false;
   const { row, item, attempt } = work;
@@ -102,9 +115,15 @@ export async function flushPublication(pool: Pool, mailbox: Mailbox,
       return;
     }
     const changed = await db.query(`UPDATE github_threads SET issue=$3,attempt=NULL,
-      state=CASE WHEN issue IS NOT NULL THEN 'confirmed' WHEN receipt IS NOT NULL THEN 'queued' ELSE 'posted' END
+      state=CASE WHEN issue IS NULL AND receipt IS NOT NULL THEN 'queued'
+        WHEN issue IS NOT NULL AND review_attempt IS NULL THEN 'confirmed' ELSE 'posted' END,
+      receipt=CASE WHEN issue IS NOT NULL AND review_attempt IS NOT NULL THEN NULL ELSE receipt END,
+      review_attempt=CASE WHEN issue IS NULL THEN review_attempt ELSE NULL END
       WHERE id=$1 AND attempt=$2`, [row.id, attempt, issue]);
-    if (changed.rowCount && item.issue) await resume(db, row.project_id, row.generation);
+    // Confirming a submission releases review only. Acceptance has a distinct
+    // final receipt which releases dependent work and integrated delivery.
+    if (changed.rowCount && item.issue) await resume(db, row.project_id, row.generation,
+      item.reviewAttempt ? { task: row.task_id, attempt: item.reviewAttempt } : undefined);
   });
   return true;
 }

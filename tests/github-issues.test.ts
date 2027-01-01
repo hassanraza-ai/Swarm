@@ -121,3 +121,25 @@ test('GitHub rate limits preserve server deadlines and distinguish permission er
     });
   }
 });
+
+test('a review handoff receipt belongs only to its submission attempt, never to final acceptance', async () => {
+  const comments: object[] = [];
+  const client = issueClient(destination, async () => 'fixture', async (url, init) => {
+    const path = new URL(String(url)).pathname;
+    if (path.endsWith('/issues/17')) return Response.json(issue);
+    if (!path.endsWith('/comments')) return Response.json(metadata);
+    if (init?.method === 'POST') {
+      const comment = { user: issue.user, ...JSON.parse(String(init.body)) };
+      comments.push(comment);
+      return Response.json(comment);
+    }
+    return Response.json(comments);
+  });
+  const submission = { ...operation, issue: 17, reviewAttempt: 1 };
+  assert.equal(await client.publish(submission), 17);
+  const lookup = { ...submission, reconcile: true };
+  assert.equal(await client.publish(lookup), 17);
+  await assert.rejects(client.publish({ ...lookup, reviewAttempt: 2 }), /No confirmed receipt/);
+  await assert.rejects(client.publish({ ...lookup, reviewAttempt: undefined }), /No confirmed receipt/);
+  assert.equal(comments.length, 1);
+});

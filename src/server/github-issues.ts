@@ -28,6 +28,7 @@ export type Publication = {
   body: string;
   marker: string;
   reconcile: boolean;
+  reviewAttempt?: number;
 };
 export interface Mailbox extends Destination {
   publish: (item: Publication) => Promise<number>;
@@ -105,7 +106,7 @@ export function issueClient(config: Destination & { botId: number }, authorize: 
     const api = await connection();
     const path = item.issue ? '/issues/' + item.issue + '/comments' : '/issues';
     if (item.issue) await verifyThread(api, item.issue, item.marker);
-    const key = item.marker + (item.issue ? ':result' : ':issue');
+    const key = item.marker + (!item.issue ? ':issue' : item.reviewAttempt ? ':review-' + item.reviewAttempt : ':result');
     const matches = (row: z.infer<typeof resource>) => row.user?.id === botId && row.body?.endsWith('<!-- ' + key + ' -->');
     if (item.reconcile) {
       // Never blindly repeat a POST after a timeout. Scan for the bot's unique marker.
