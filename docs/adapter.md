@@ -80,12 +80,13 @@ The **Runners** page and pairing preview show each adapter's name, modes, permis
 | --- | --- | --- | --- |
 | Codex | Read-only sandbox except workspace writes during implementation | Live MCP | Unknown |
 | Claude Code | Restricted file tools, with writes only for implementation | Snapshot | CLI estimate on successful attempts |
+| Gemini CLI | File policy, writes for implementation only | Snapshot | CLI token total when available |
 | Reference | Trusted local process | Snapshot | Offline |
 | Custom | Trusted local process | Live relay available | Unknown |
 
-Each entry may include a version 1 `manifest`. All four adapters use a process, stdin, structured results and a Git worktree. Custom processes stream events. Built-ins send status updates. Cancellation terminates the process tree. A retry starts a fresh process. No adapter promises session resume.
+Each entry may include a version 1 `manifest`. All adapters use a process, stdin, structured results and a Git worktree. Custom processes stream events. Built-ins send status updates. Cancellation terminates the process tree. A retry starts a fresh process. No adapter promises session resume.
 
-The coordinator records eligible providers at project creation or when you submit a revised setup. The runner checks the expected manifest before starting an adapter. A changed provider, permission profile or Claude limit stops the assignment. Restore the configuration and retry, or revise the project with the intended settings. Automatic takeover requires the same alias, support for the assignment mode and an equal manifest on another eligible computer. Two legacy registrations lacking manifests can still match. A manifest cannot prove that two custom programs, accounts or models are identical. Use distinct aliases where their behavior differs.
+The coordinator records eligible providers at project creation or when you submit a revised setup. The runner checks the expected manifest before starting an adapter. A changed provider, permission profile, Claude limit, Gemini model or turn limit stops the assignment. Restore the configuration and retry, or revise the project with the intended settings. Automatic takeover requires the same alias, support for the assignment mode and an equal manifest on another eligible computer. Two legacy registrations lacking manifests can still match. A manifest cannot prove that two custom programs, accounts or models are identical. Use distinct aliases where their behavior differs.
 
 ## Claude Code
 
@@ -117,6 +118,39 @@ docker run --rm --network none \
 ```
 
 The script requires loopback-only networking and an empty test workspace. It supplies a dummy key and local streaming responses, checks which tools the CLI advertises, requests a real file write and verifies both structured outputs and usage events. Never mount personal settings or credentials. Model quality, live authentication and billing require separate tests.
+
+## Gemini CLI
+
+Use a compatible local Gemini CLI and a Gemini API key available to the runner process as `SWARM_GEMINI_API_KEY`. Keep the key out of the project and configuration file. Swarm passes it to this CLI as `GEMINI_API_KEY`. GitHub login is separate. Google [ended individual subscription access to Gemini CLI](https://github.com/google-gemini/gemini-cli/discussions/28017). This adapter uses the [headless interface](https://geminicli.com/docs/cli/headless/) with API key authentication only.
+
+Add an entry to the local adapter array or the remote runner's `adapters` array before pairing. Pick an available [model ID](https://ai.google.dev/gemini-api/docs/models) for your account. The example is illustrative.
+
+```json
+{ "name": "analyst", "builtin": "gemini", "model": "gemini-3.8-flash", "maxTurns": 8 }
+```
+
+- Install `gemini` on PATH. For installations with only a shell shim, set `SWARM_GEMINI_CLI_JS` to the absolute path of the trusted CLI JavaScript entry point. Swarm runs that file with Node. Avoid commas in work and temporary paths because the CLI accepts lists of directories.
+- The model and turn limit (1 to 100) are required. Each attempt starts a fresh session. The CLI may make multiple requests per turn. Successful attempts report the token total when available. A failed or cancelled attempt may still cost money. Set spending controls with your provider.
+- Swarm creates a new temporary profile and trusts an empty starting folder. It includes the assigned worktree as an additional directory. Treat its entire contents as accessible to the model. Gemini CLI can load project context such as `GEMINI.md` automatically. Planning, execution and review also receive a discussion snapshot. Review includes the submitted diff up to 100,000 characters.
+- Swarm disables hooks and extensions and requests a [file-only policy](https://geminicli.com/docs/reference/policy-engine/). Listing, globbing, searching and reading are allowed. Only implementation gets replacement and writing. The model has no shell for checks. The verification runner executes approved commands separately. Use a dedicated, trusted computer. The CLI policy does not isolate the operating system.
+- Swarm validates the final response against the assignment schema. A malformed answer, installation failure or exhausted turn limit blocks the assignment. The runner discards raw CLI errors and removes temporary session files on exit. Check the local installation and access before retrying.
+
+### Offline Gemini check
+
+Build Swarm first. On Linux, install the tested CLI in a temporary directory, outside the checkout. Package and image downloads require network access. The CLI itself runs inside a container with external networking disabled.
+
+```sh
+cli_dir=$(mktemp -d)
+npm install --prefix "$cli_dir" --ignore-scripts --no-audit --no-fund @google/gemini-cli@0.74.1
+docker run --network none --rm \
+  -v "$cli_dir/node_modules:/test/node_modules:ro" \
+  -v "$PWD/dist:/swarm/dist:ro" \
+  -v "$PWD/node_modules/zod:/swarm/node_modules/zod:ro" \
+  -v "$PWD/scripts/gemini-smoke.mjs:/swarm/scripts/gemini-smoke.mjs:ro" \
+  -w /tmp node:24-bookworm-slim node /swarm/scripts/gemini-smoke.mjs
+```
+
+The [smoke test](../scripts/gemini-smoke.mjs) supplies a dummy key and local streaming responses. It checks actual read and write operations, advertised tools, token counts, the turn limit and temporary profile cleanup. It uses a fixture model name. It cannot establish live model availability, billing or output quality.
 
 ## External discussion context
 
