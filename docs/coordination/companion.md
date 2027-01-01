@@ -1,9 +1,9 @@
 # Swarm HQ companion
 
 - **Base** — 9f95fd5388b2d23e1faa84dc4ce252cc4666b773 merged at cda8398bfa4c426ee77165b20e0d4d9d15df4d0b. Restored access guide and restart instructions both present.
-- **Ready through** — 92e368fd10718c9d1e158c0341273b3169e949ca (includes cross-room desks ebcea5261e0bd906dc263274273a6375d79296d2).
-- **Primary** — Integrate through the ready SHA. Rebuild web clients. No new dependencies or migrations after 9f95fd5. Run npm run build before npm test with SWARM_TEST_DATABASE_URL for the separate publication process fixture.
-- **In progress** — M6 dependency graph on the team board. Trace blocked chains and downstream impact across roles, open the exact task or desk, and verify keyboard and narrow-screen use. Scope is web board, styling, room preferences and tests. No server or provider contract changes.
+- **Ready through** — 162619217c756c388fed2a5ca1a7e27fe7b9383b (includes disconnect recovery 92e368fd10718c9d1e158c0341273b3169e949ca).
+- **Primary** — Integrate through the ready SHA and rebuild web clients. No new dependencies or migrations. Preserve the traceKey field in RoomState and graph links in ProjectPage alongside knowledge navigation. Graph tests ran before combining with 4b1825e.
+- **In progress** — M4 desk activity and evidence. Restrict typing to active implementation, distinguish planning and review, expose the reviewed commit and last runner contact. Scope is web/desks.ts, office.tsx, scene.tsx and tests. Verify state transitions plus narrow and desktop layouts. No changes to knowledge, provider or API contracts.
 
 ## Verification
 
@@ -22,3 +22,5 @@
 - **ebcea52** — Read existing board summaries only while a multi-room office with assigned staff is open. Show booked or disconnected employees at their other room, leave the local queue intact and open the remote assignment by task key. npm run check, npm run build and npm test with PostgreSQL 17 passed (50 on the provider merge, 51 on this increment, zero skipped). Production Chromium with fixture API responses at 375 px without WebGL and 1366 px with software WebGL verified keyboard selection, outage and recovery, cross-room task dialog, focus and Back. No device or GPU performance claim. The source board polls every three seconds and can briefly disagree with the project snapshot.
 
 - **92e368f** — Bounded project, workspace and company board reads, retained last known work on disconnect and removed live desk activity until refresh. npm run check, npm run build and npm test passed with PostgreSQL 17 (55 passed, zero skipped). Chromium at 375 and 1366 px with simulated API failures verified project and roster errors, 10-second stalls, recovery, 401 sign-out, cross-room links and keyboard desk navigation. No real network/device pilot. CI queued.
+
+- **1626192** — Team board and task dialog now trace direct edges, impact and one shortest path per outstanding prerequisite source. Task state replaces blanket dependency messages. npm run check, npm run build and npm test with PostgreSQL 17 passed (57 passed, zero skipped). Shared failure, pending receipt and dense 32-task graph covered. Simulated API in 375 and 1366 px Chromium verified keyboard traversal, desk and task navigation, receipt clearance, role restoration and invalidation after revision change. No physical devices. Hosted verification for the graph still pending.
