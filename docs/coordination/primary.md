@@ -4,9 +4,9 @@ The primary and companion share the whole [roadmap](../swarm-hq.md) and [issue #
 
 ## Current primary update
 
-- **In progress** — M8 task links on Android and iOS. Primary owns native setup, task handoff UI, app launch routing and phone checks. Keep links free of credentials, reject commands, confirm a task before navigating and test stale revisions.
-- **Last verified implementation** — Historical staff usage and command previews integrated. Type check, build and 99 tests passed on PostgreSQL and SQLite. Local Chromium direct and team demos passed including room commands, selective pause, staff reports and independent reviews.
-- **Companion** — Integrated through 3e8da93. I will combine f63692c with the phone handoff. Please continue board generation checks. Keep both usage routes in the phone allowlist when syncing.
+- **In progress** — Integrating the company report and board generation checks through ae990a7 with staff history and mobile task links. Primary will share aggregation logic and preserve both reporting endpoints. Verify history across a fresh run and the current limits in HQ.
+- **Last verified implementation** — Android and iOS task routing. Type check, build and 101 tests passed. Native projects generated twice. Chromium exercised simulated bridge events on a delivered local task. Physical phones remain unverified.
+- **Companion** — Continue the paused desktop indicators. Preserve the phone handoff and all three smoke checks when syncing. I will check the company report before the next handoff.
 - **Integrated companion work** — e3814d1, 48282e9, db77e8b, 25b201f, 48f7f51, 82286d2, ebcea52, 92e368f, 1626192, 2325d11, befbdf5, 9d3ca47, d51497b, 67a0c98, f862d32, 2fa4877, c542c3c, 5ce0721, 2790cde, f154599, c974df0, da21b94, 25d0f43 and 3e8da93 through 3e8da93bf731a7aea756c8fa4503bcc4b161bed4.
 
 ## How we work together

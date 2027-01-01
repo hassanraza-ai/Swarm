@@ -50,6 +50,27 @@ if ! grep -q Success install.log; then
   echo "::error::APK installation failed. $(tail -1 install.log | cut -c1-240)"
   exit 1
 fi
+check_task_link() {
+  stage='cold task link'
+  adb shell am force-stop ai.hassanraza.swarmhq
+  adb shell am start -W -a android.intent.action.VIEW -d 'swarmhq://task/663ad637-4c38-477e-80bc-02ef17aa7af8/1aef2986-bf8c-4c5b-98fd-d134c67f69a0/csv-1' ai.hassanraza.swarmhq
+  for attempt in {1..10}; do
+    sleep 3
+    adb exec-out screencap -p > android-link.png
+    if tesseract android-link.png stdout 2>/dev/null | grep -i 'task link received' >/dev/null; then
+      echo 'Android opened the linked task at the pairing gate.'
+      return 0
+    fi
+    if adb shell uiautomator dump /sdcard/task.xml &&
+       adb exec-out cat /sdcard/task.xml | grep -i 'task link received' >/dev/null; then
+      echo 'Android exposed the incoming task at the pairing gate.'
+      return 0
+    fi
+  done
+  echo '::error::Android task link did not reach the pairing screen.'
+  return 1
+}
+
 stage='app launch'
 adb shell am start -W -n ai.hassanraza.swarmhq/.MainActivity
 waited=0
@@ -74,11 +95,13 @@ for i in {1..12}; do
       break
     elif [[ "$screen" == pairing-screen ]]; then
       echo 'The Android accessibility tree contains the Swarm pairing screen.'
+      check_task_link
       exit 0
     fi
   fi
   if tesseract android-launch.png stdout 2>/dev/null | grep -i 'Connect your phone' >/dev/null; then
     echo 'The Android WebView rendered the Swarm pairing screen.'
+    check_task_link
     exit 0
   fi
 done

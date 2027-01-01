@@ -10,3 +10,5 @@ artifacts/
 
 /android/
 /ios/
+
+__pycache__/

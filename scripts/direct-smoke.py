@@ -320,6 +320,9 @@ def exercise(page, url, api, width, paths, runner, worker, reviewer, meetings):
         page.get_by_role("dialog", name=f"Direct demo {size}").wait_for()
         dialog.get_by_role("button", name="Close", exact=True).click()
     exercise_department(page, url, api, width, worker, reviewer)
+    if meetings and width == 375:
+        from phone_link import exercise_link
+        exercise_link(page.context.browser, url, api, view)
     assert not errors, errors
     print(width, modes, project["delivery"]["sha"])
 

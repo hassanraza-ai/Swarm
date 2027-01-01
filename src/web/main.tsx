@@ -1,3 +1,4 @@
+import { usePhoneTask, IncomingTask } from './phone-task.js';
 import { Replay } from './replay.js';
 import { Headquarters } from './headquarters.js';
 import { SavedTeams } from './teams.js';
@@ -468,6 +469,7 @@ function ProjectPage({ view, runners, workspace, refresh, room, updateRoom, empl
 }
 
 function App() {
+  const incoming = usePhoneTask();
   const [auth, setAuth] = useState<'loading' | 'in' | 'out'>('loading');
   const [employees, setEmployees] = useState<Employee[]>([]);
   const { tabs, sync: syncTabs, clear: clearTabs, forget, pin, updateRoom } = useRoomTabs();
@@ -543,7 +545,7 @@ function App() {
       <button className="button secondary" onClick={() => void forgetPhone().then(() => location.replace('/'), handle)}>
         Forget this phone locally</button><p>Also revoke this device in your browser.</p></>}
     </div></main>;
-  if (auth === 'out' && native) return <PhoneLogin connected={() => { navigate('/'); setAuth('loading'); }}/>;
+  if (auth === 'out' && native) return <PhoneLogin linked={!!incoming.task} connected={() => { incoming.clear(); navigate('/'); setAuth('loading'); }}/>;
   if (auth === 'out') return <Login onLogin={() => { setError(''); setAuth('loading'); }}/>;
   return <div className="shell">
     <aside className="sidebar"><div className="brand"><Mark/><span>Swarm<small>Agent workspace</small></span></div>
@@ -571,6 +573,13 @@ function App() {
       </div>
       <ProjectTabs tabs={tabs} projects={projects} selected={selected} navigate={navigate} pin={pin}/>
       <main className="content">
+        {incoming.task && <IncomingTask task={incoming.task} projects={projects} stale={!!workspaceStale}
+          dismiss={incoming.clear} open={({ project, key }) => {
+            incoming.clear();
+            updateRoom(project, { section: 'Tasks', filter: '', traceKey: undefined });
+            if (selected === project) location.hash = 'task/' + key;
+            else navigate('/projects/' + project + '#task/' + key);
+          }}/>}
         <ErrorNotice>{error}</ErrorNotice>
         <ErrorNotice>{syncError}</ErrorNotice>
         {workspace.githubHold && workspace.mailbox && <GitHubHold key={workspace.githubHold.version}

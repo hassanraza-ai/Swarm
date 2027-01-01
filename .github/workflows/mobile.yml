@@ -55,7 +55,9 @@ jobs:
         if: always()
         with:
           name: swarm-android-launch
-          path: android-launch.png
+          path: |
+            android-launch.png
+            android-link.png
   ios:
     runs-on: macos-latest
     timeout-minutes: 30
@@ -104,11 +106,23 @@ jobs:
             if artifacts/ios-smoke artifacts/launch.png; then exit 0; fi
           done
           exit 1
+      - name: Open a task link on the unpaired iPhone
+        timeout-minutes: 2
+        run: |
+          xcrun simctl openurl "$DEVICE" 'swarmhq://task/663ad637-4c38-477e-80bc-02ef17aa7af8/1aef2986-bf8c-4c5b-98fd-d134c67f69a0/csv-1'
+          for attempt in {1..10}; do
+            sleep 3
+            xcrun simctl io "$DEVICE" screenshot artifacts/link.png
+            if artifacts/ios-smoke artifacts/link.png --linked; then exit 0; fi
+          done
+          exit 1
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: swarm-ios-launch
-          path: artifacts/launch.png
+          path: |
+            artifacts/launch.png
+            artifacts/link.png
           if-no-files-found: error
       - name: Check unsigned device compilation
         if: ${{ !cancelled() }}

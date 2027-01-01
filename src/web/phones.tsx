@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import { api, connectPhone } from './mobile.js';
 
-export function PhoneLogin({ connected }: { connected: () => void }) {
+export function PhoneLogin({ connected, linked }: { linked: boolean; connected: () => void }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   return <main className="login"><section className="login-card">
     <div className="login-brand"><img width="44" height="44" src="/swarm-192.png" alt=""/><strong>Swarm HQ</strong></div>
     <h1>Connect your phone</h1>
+    {linked && <p role="status">Task link received. Pair this phone first, then reopen the link.</p>}
     <p>Sign in to your workspace in a browser. Under Runners, choose Pair a phone. Use only the address and code shown there.</p>
     <form className="form" onSubmit={async event => {
       event.preventDefault();

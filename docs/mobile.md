@@ -11,7 +11,15 @@ Use the [shared PostgreSQL coordinator](setup.md) with HTTPS, a certificate your
 3. Open HQ to see blockers, switch projects or inspect a plan before approval. The phone can manage every project, hire employees, increase attempt limits and pause or resume the whole company. Only the browser manages device access. Phone access lasts seven days. Pair again after expiration.
 4. To disconnect, sign out on the phone or use **Runners → Revoke phone** in the browser. Browser logout invalidates its outstanding code. Previously paired phones have independent sessions. Revocation rejects future requests, and an online client clears the session on its next check. A disconnected phone may still show its last screen. Use a device lock.
 
-Keep notifications and app links out of the release checklist until tested. The current build requires opening Swarm to refresh. It sends no push notifications. If the workspace becomes unreachable on startup, check the address and certificate. Forgetting a session locally while offline still requires revoking it from a browser.
+If the workspace becomes unreachable on startup, check the address and certificate. Forgetting a session locally while offline still requires revoking it from a browser.
+
+## Open a task from the phone browser
+
+1. Open the task in your shared HTTPS workspace on a PC. Copy the browser address while the task panel is open. Use a trusted channel to move the address to your phone. The address identifies the coordinator, project, revision and task.
+2. Open the address in your phone browser. Sign in if needed. In the task panel choose **Open in Swarm HQ on this phone**. If the app is missing or your browser blocks the prompt, keep using the browser.
+3. The paired app shows **Task link received**. Check the project name and task ID, then choose **View linked task** or **Dismiss**. An unpaired app asks you to pair first. Reopen the link after pairing. A task from an older plan can show **Task unavailable**.
+
+The app link contains only the project ID, revision ID and task key. An app link cannot configure a server, pair a device, authorize a task or submit a decision. The app uses the workspace already paired on that device. Treat identifiers as private. [Other applications can register the same custom URL scheme](https://developer.apple.com/documentation/Xcode/defining-a-custom-url-scheme-for-your-app). Share the HTTPS browser address and check which app opens. The current clients do not send push notifications.
 
 ## Build development packages
 
@@ -47,4 +55,4 @@ Select the App scheme and an iPhone simulator. For a physical phone, select an a
 
 The [secure storage plugin](https://github.com/aparajita/capacitor-secure-storage) holds the coordinator address and phone credential. Swarm requests device-only, unlocked access on iOS and disables Android app backup. Browser fallback storage is disabled for the phone flow. The API accepts only native shell origins with a dedicated bearer credential. The coordinator stores hashes of codes and phone tokens.
 
-On each physical platform record the OS, build SHA, network, permission prompts and time to first usable view. Test cold launch, an invalid certificate, offline startup, lock and resume, room switching, blocked work, rejected stale approval, sign-out and remote revocation. Confirm exactly one corresponding decision on a separate PC. Keep secrets, repository text and user data out of evidence.
+On each physical platform record the OS, build SHA, network, permission prompts and time to first usable view. Test a task link on cold and warm launch, a link to a different workspace, a retired revision, an invalid certificate, offline startup, lock and resume, room switching, blocked work, rejected stale approval, sign-out and remote revocation. Confirm exactly one corresponding decision on a separate PC. Keep secrets, repository text and user data out of evidence.
