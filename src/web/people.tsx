@@ -1,3 +1,4 @@
+import { StaffReport } from './staff-usage.js';
 import { useEffect, useState } from 'react';
 import type { RunnerView } from '../shared/views.js';
 import { Departments } from './departments.js';
@@ -111,6 +112,7 @@ export function People({ employees, hire, refresh, queue, computers }: {
         </form>
       </section>
     </div>
+    <StaffReport/>
     <Departments employees={employees} queue={id => queue('', id)} changed={() => changed(v => v + 1)}/>
   </>;
 }

@@ -1,4 +1,4 @@
-import { UsageReport } from './usage.js';
+import { UsageReport, allocations } from './usage.js';
 import { affectedRooms } from './impact.js';
 import type { RoomImpact } from '../shared/impact.js';
 import { historySchema, withCheckpoints } from './history.js';
@@ -376,6 +376,16 @@ export class LocalStore {
         totals.queued += counts.queued;
       }
       return this.use(undefined, db => control(db, change, totals), change ? 'write' : 'read');
+    });
+  }
+
+  allocations() {
+    return this.serial(async () => {
+      const rows = [];
+      for (const pkg of this.packages.values()) {
+        rows.push(...await this.use(pkg, allocations, 'read'));
+      }
+      return rows;
     });
   }
 

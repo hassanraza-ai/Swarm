@@ -1,3 +1,4 @@
+import { staffUsage } from '../src/shared/staff-usage.js';
 import { agentModes } from '../src/shared/protocol.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -69,6 +70,11 @@ test('department queues share employee capacity, survive restart and stay outsid
     const employees = await store.transaction('catalog', directory);
     const board = await store.board();
     assert.equal(board.length, 3);
+    const spend = staffUsage(await store.allocations());
+    assert.equal(spend.used, 2);
+    assert.equal(spend.projects.length, 2);
+    assert.equal(spend.employees.length, 2);
+    assert.deepEqual(spend.departments.map(d => [d.id, d.used]), [[null, 2]]);
     for (const department of groups) {
       const workload = departmentWork(department, employees, board);
       assert.equal(workload.rooms, 2);
@@ -150,6 +156,10 @@ test('director review waits for the shared run budget after roster retirement an
     const live = await store.detail(project);
     assert.equal(live.project.budget?.used, 2);
     assert.deepEqual(live.revisions[0].department, receipt);
+    const spend = staffUsage(await store.allocations());
+    assert.equal(spend.used, 2);
+    assert.deepEqual(spend.departments, [{ id: group.id, name: 'Docs', used: 2, repeats: 0 }]);
+    assert.deepEqual(new Set(spend.employees.map(e => e.id)), new Set([writer.id, director.id]));
   } finally {
     await store.stop();
     await rm(root, { recursive: true, force: true, maxRetries: 3 });

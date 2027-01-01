@@ -1,3 +1,4 @@
+import { staffUsage, type StaffUsage } from '../src/shared/staff-usage.js';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -69,6 +70,13 @@ test('a loopback runner preserves partial token coverage and explicit zero acros
     const response = await fetch(origin + '/api/v1/projects/' + project + '/usage?generation=1');
     assert.equal(response.status, 200);
     const report: RunUsage = await response.json();
+    const totals: StaffUsage = await (await fetch(origin + '/api/v1/departments/usage')).json();
+    assert.equal(totals.used, 3);
+    assert.deepEqual(totals.metrics, { tokens: { value: 7, reports: 2 } });
+    assert.equal(totals.departments[0].id, null);
+    assert.equal(totals.employees[0].id, null);
+    assert.deepEqual(totals.projects[0].metrics, totals.metrics);
+    assert.doesNotMatch(JSON.stringify(totals), /More\?|unused-fixture|Check token reporting/);
     assert.equal(report.total, 3);
     assert.deepEqual(report.groups[0].metrics, { tokens: { value: 7, reports: 2 } });
     assert.deepEqual(report.attempts.map(row => row.metrics?.tokens?.value), [0, undefined, 7]);
@@ -87,6 +95,7 @@ test('a loopback runner preserves partial token coverage and explicit zero acros
     await store.stop();
     store = await LocalStore.open(home);
     assert.deepEqual(await store.companyUsage(), finance);
+    assert.deepEqual(staffUsage(await store.allocations()), totals);
     assert.deepEqual(await store.transaction({ project, readOnly: true }, db => runUsage(db, project, 1, 0)), report);
     await store.transaction({ project }, db => requestRevision(db, project, 'Fresh run'));
     const revised = await store.companyUsage();

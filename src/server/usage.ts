@@ -1,3 +1,4 @@
+import type { Allocation } from '../shared/staff-usage.js';
 import type { Database } from './db.js';
 import { requireCondition } from './errors.js';
 import type { Measurement } from '../shared/metering.js';
@@ -145,4 +146,29 @@ export class UsageReport {
     const busiest = (a: UsageTotals, b: UsageTotals) => b.used - a.used;
     return { ...overall, rooms, providers: providers.sort(busiest), employees: employees.sort(busiest) };
   }
+}
+
+// Attribute implementation and review to the approved revision. Planning
+// happens before that decision. Only aggregates leave this query.
+export async function allocations(db: Database): Promise<Allocation[]> {
+  const { rows } = await db.query<Pick<Allocation, 'project' | 'name' | 'employee' | 'person' | 'department' | 'label'> &
+    Values & { used: Numeric; repeats: Numeric; tc: Numeric; rc: Numeric; uc: Numeric; version: number | null }>(`
+    SELECT a.project_id AS project,p.setup->>'name' AS name,
+      j.input->'employee'->>'id' AS employee,j.input->'employee'->>'name' AS person,
+      d.department_id AS department,d.name AS label,d.version,count(*) AS used,
+      count(CASE WHEN a.attempt>1 THEN 1 END) AS repeats,
+      sum(m.tokens) AS tokens,sum(m.model_requests) AS requests,sum(m.estimate_usd) AS usd,
+      count(m.tokens) AS tc,count(m.model_requests) AS rc,count(m.estimate_usd) AS uc
+    FROM agent_attempts a JOIN projects p ON p.id=a.project_id
+    JOIN jobs j ON j.id=a.job_id AND j.project_id=a.project_id AND j.generation=a.generation
+    LEFT JOIN revisions r ON r.project_id=a.project_id AND r.generation=a.generation
+      AND r.approved AND a.mode IN ('implement','review')
+    LEFT JOIN department_runs d ON d.revision_id=r.id
+    LEFT JOIN attempt_measurements m ON m.job_id=a.job_id AND m.attempt=a.attempt
+    GROUP BY a.project_id,p.setup->>'name',j.input->'employee'->>'id',j.input->'employee'->>'name',
+      d.department_id,d.name,d.version`);
+  return rows.map(({ tokens, requests, usd, tc, rc, uc, used, repeats, ...row }) => ({
+    ...row, used: Number(used), repeats: Number(repeats),
+    ...measured({ tokens, requests, usd }, { tokens: tc, requests: rc, usd: uc }),
+  }));
 }

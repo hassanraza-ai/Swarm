@@ -253,6 +253,14 @@ The director checks each submitted commit. A rejection can send it back for up t
 
 If the roster or budget changes during review, reopen the plan and confirm the current terms. Approval records the department ID, name, roster version, director and original limits with the revision. A portable project includes this record and the assigned people. Other roster members stay private to the workspace. Editing or archiving a department preserves existing approvals. To change approved staffing, cancel the run and request a new revision. For an ordinary managed run, leave **No department** selected.
 
+### Check past work by department and employee
+
+Open **People → Staff usage history** in a browser, the desktop app or a paired phone. Switch between **Department**, **Employee** and **Project**. Each view breaks down the same total across all recorded runs of projects in this workspace. Each attempt counts once per view. The report refreshes every 30 seconds while open.
+
+For example, if a writer belongs to two departments and the owner assigns Shipping, only Shipping gets that implementation and its director reviews. Planning and ordinary assignments appear under **No department assignment**. Changing or archiving a roster leaves those records intact. Departments use the latest name recorded on an approval, with a short ID to distinguish identical names. The project view uses the current project name.
+
+Interrupted attempts and retries count toward usage. A retry means another attempt on the same job. Each metric shows how many attempts reported it. If two of five attempts reported tokens, their sum covers those two attempts only. An explicit zero counts as a report. Missing costs stay unknown. Older runs without an attempt ledger are excluded.
+
 ### Reuse a team in another project
 
 Open **Plan** in the desktop app or a signed-in browser. Assign at least one employee to the current revision or choose a project with an approved team. Expand **Saved teams**, enter a workspace label, optionally pick a separate reviewer, and select **Save current team**. The template contains only that label and the employee IDs. Use a label that is safe to show across the workspace.

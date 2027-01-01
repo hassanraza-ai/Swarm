@@ -1,6 +1,7 @@
 import { history, historyQuery } from './history.js';
 import { measurement } from '../shared/metering.js';
-import { recordUsage, runUsage, UsageReport } from './usage.js';
+import { staffUsage } from '../shared/staff-usage.js';
+import { recordUsage, runUsage, UsageReport, allocations } from './usage.js';
 import { accessHold, restoreAccess } from './github-access.js';
 import { departments, changeDepartment, departmentChange, departmentApproval } from './departments.js';
 import { meetingChange } from '../shared/meeting-change.js';
@@ -247,6 +248,8 @@ export function createApp(db: Pool | LocalStore, options: Options) {
     mailbox: options.mailbox && { repository: options.mailbox.repository, repositoryId: options.mailbox.repositoryId },
     departmentApprovals: true, managePhones: Boolean(phonePool && !res.locals.phone), signIn, githubLogin: res.locals.githubLogin, projectsRoot: local?.projectsRoot, localRunnerId: local ? localRunnerId : undefined }));
   owner.get('/projects', async (_req, res) => res.json(local ? await local.summaries() : await act(workflow.projects)));
+  owner.get('/departments/usage', async (_req, res) =>
+    res.json(staffUsage(local ? await local.allocations() : await act(allocations))));
   owner.get('/board', async (_req, res) => res.json(local ? await local.board() :
     await act(async db => companyBoard(db, await directory(db)))));
   owner.get('/departments', async (_req, res) => res.json(await act(departments)));

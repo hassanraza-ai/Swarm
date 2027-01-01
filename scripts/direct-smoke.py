@@ -88,6 +88,26 @@ def exercise_finance(page, url, api, width, title, meetings):
     print(width, "company usage, retry and room navigation passed")
 
 
+def exercise_usage(page, url, api, width, department=None):
+    page.goto(url + "/employees")
+    panel = page.locator("details.staff-usage")
+    panel.locator("summary").press("Enter")
+    report = api("departments/usage")
+    expect(panel.get_by_role("heading", name="All recorded runs")).to_be_visible()
+    expect(panel).to_contain_text("Cost unknown")
+    switch = panel.get_by_role("combobox", name="Group attempts by")
+    switch.select_option("projects")
+    expect(panel.locator("article")).to_have_count(len(report["projects"]))
+    switch.select_option("departments")
+    expect(panel).to_contain_text("No department assignment")
+    if department:
+        expect(panel.locator("article").filter(has_text=department)).to_contain_text("6 attempts")
+    switch.select_option("employees")
+    expect(panel).to_contain_text("Sam")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+    print(width, "staff history checked across three views", report["used"])
+
+
 def exercise_department(page, url, api, width, worker, reviewer):
     page.goto(url + "/employees")
     panel = page.locator(".departments")
@@ -123,6 +143,7 @@ def exercise_department(page, url, api, width, worker, reviewer):
         assert archive.value.ok and not api("departments")
         assert len(api("board")) == 2
     print(width, "department roster and project filters passed")
+    exercise_usage(page, url, api, width)
 
 
 def exercise_meeting(page, api, path):
@@ -451,6 +472,7 @@ def exercise_team(page, url, api, width, runner, worker, reviewer):
     assert not errors, errors
     assert result["revisions"][0]["department"]["id"] == crew["id"]
     assert result["revisions"][0]["department"]["director"] == reviewer
+    exercise_usage(page, url, api, width, "Shipping")
     print(width, "delivered with 3 department director reviews", result["project"]["delivery"]["sha"])
 
 
