@@ -24,3 +24,13 @@ export interface ControlPreview extends CompanyControl {
   rooms: RoomImpact[];
   preview: string;
 }
+
+export interface RunnerPreview {
+  runnerId: string;
+  paused: boolean;
+  version: number;
+  active: number;
+  queued: number;
+  preview: string;
+  rooms: (RoomImpact & { companyHold: boolean })[];
+}

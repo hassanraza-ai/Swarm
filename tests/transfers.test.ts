@@ -86,12 +86,20 @@ test('one reviewer spans five rooms, loses a lease and switches providers withou
     const target = await enroll(other);
     const destination = 'runners/' + target + '/control';
     const pause = { version: 0, paused: true };
+    await send(destination, undefined, 401, auth(target));
     await send(destination, pause, 401, auth(target));
+    const empty = await send(destination, undefined);
+    assert.deepEqual(empty.rooms, []);
+    await send(destination, { ...pause, preview: 'invalid' }, 422);
     await send(destination, pause);
     // A paused fallback must not block work on the five other computers.
     const rooms = [];
     for (let i = 0; i < 5; i++) {
       const id = await enroll({ ...computer, name: 'PC ' + i });
+      if (i === 0) {
+        // Even identically empty queues must bind the confirmation to one enrollment.
+        await send('runners/' + id + '/control', { ...pause, preview: empty.preview }, 409);
+      }
       const lead = { runnerId: id, adapter: 'demo' };
       const { id: project } = await send('projects', { name: 'Room ' + i, repository: 'https://github.com/fixture/room' + i,
         constraints: '', branch: 'main', objective: 'Review CSV', runnerIds: [id, target], publisherId: id,
@@ -123,14 +131,33 @@ test('one reviewer spans five rooms, loses a lease and switches providers withou
     const source = { jobId: lost.job.id, attempt: 1, revisionId: first.revisionId, from: first.lead, status: 'queued' };
     await send(path + '/options', source, 409);
     const sourceControl = 'runners/' + first.id + '/control';
-    await send(sourceControl, pause);
+    const before = await send(sourceControl, undefined);
+    assert.equal(before.active, 1);
+    assert.equal(before.queued, 0);
+    assert.equal(before.rooms.length, 1);
+    assert.equal(before.rooms[0].id, first.project);
+    assert.deepEqual(before.rooms[0].threads, []);
+    assert.equal(before.rooms[0].jobs[0].employee, 'Mira');
+    assert.ok(!JSON.stringify(before).includes(lost.lease));
+    assert.doesNotMatch(JSON.stringify(before), /Room boundary|Review CSV|manifest|input|fixture/);
+    await pool.query("UPDATE jobs SET label='Updated review' WHERE id=$1", [lost.job.id]);
+    await send(sourceControl, { ...pause, preview: before.preview }, 409);
+    const updated = await send(sourceControl, undefined);
+    assert.equal(updated.active, before.active);
+    assert.equal(updated.paused, false);
+    await pool.query("UPDATE jobs SET label='Different room' WHERE status='queued' AND runner_id<>$1", [first.id]);
+    await send(sourceControl, { ...pause, preview: updated.preview });
+    const draining = await send(sourceControl, undefined);
     await send('runner/jobs/' + lost.job.id + '/heartbeat', { lease: lost.lease }, 409, auth(first.id));
     await complete(first.id, lost, { summary: 'Old result' }, 409);
-    await send(sourceControl, { version: 1, paused: false }, 409);
+    await send(sourceControl, { version: 1, paused: false, preview: draining.preview }, 409);
     await pool.query("UPDATE jobs SET lease_until=now()-interval '1 second' WHERE id=$1", [lost.job.id]);
     await run(workflow.reap);
     assert.equal(await claim(first.id), null);
-    await send(sourceControl, { version: 1, paused: false });
+    await send(sourceControl, { version: 1, paused: false, preview: draining.preview }, 409);
+    const cleared = await send(sourceControl, undefined);
+    assert.equal(cleared.queued, 1);
+    await send(sourceControl, { version: 1, paused: false, preview: cleared.preview });
     await send(destination, { version: 1, paused: false });
     await send(path + '/options', source, 401, auth(target));
     await send('projects/' + rooms[(index + 1) % 5].project + '/transfer/options', source, 409);
@@ -142,6 +169,7 @@ test('one reviewer spans five rooms, loses a lease and switches providers withou
     const choice = { ...source, version: 0, to, confirmed: true };
     assert.deepEqual(await send(path + '/options', source), { version: 0, destinations: [{ ...to, name: other.name }] });
     const hold = { paused: true, version: 2 };
+    await send('phone/' + destination, undefined, 403, { ...phone, Authorization: 'Bearer ' + credential });
     await send('phone/' + destination, hold, 403, { ...phone, Authorization: 'Bearer ' + credential });
     await send(destination, hold);
     await send(destination, hold, 409);

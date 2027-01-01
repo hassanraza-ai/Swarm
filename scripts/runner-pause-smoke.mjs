@@ -59,19 +59,28 @@ test('computer pause stops a live adapter and resumes with exactly one new attem
     const [pid] = await pids();
     process.kill(pid, 0);
     const start = Date.now();
-    await store.changeRunner(localRunnerId, { paused: true, version: 0 });
+    const active = await store.previewRunner(localRunnerId);
+    assert.equal(active.active, 1);
+    assert.equal(active.rooms[0].budget.used, 1);
+    await store.changeRunner(localRunnerId, { paused: true, version: 0, preview: active.preview });
     await wait(() => {
       try { process.kill(pid, 0); return false; }
       catch (error) { if (error.code === 'ESRCH') return true; throw error; }
     }, 26000, 'Adapter still running after two heartbeat intervals');
     console.log('Child stopped after %d ms', Date.now() - start);
-    const resume = { paused: false, version: 1 };
+    const stopping = await store.previewRunner(localRunnerId);
+    assert.equal(stopping.active, 1);
+    const resume = { paused: false, version: 1, preview: stopping.preview };
     await assert.rejects(store.changeRunner(localRunnerId, resume), /outstanding/);
     await wait(async () => !(await store.company()).active, 70000, 'Lease did not drain');
     console.log('Lease cleared after %d ms', Date.now() - start);
     assert.deepEqual(await pids(), [pid]);
     assert.equal((await store.company()).queued, 1);
-    await store.changeRunner(localRunnerId, resume);
+    await assert.rejects(store.changeRunner(localRunnerId, resume), /affected work changed/);
+    const ready = await store.previewRunner(localRunnerId);
+    assert.equal(ready.queued, 1);
+    assert.equal(ready.rooms[0].jobs[0].id, active.rooms[0].jobs[0].id);
+    await store.changeRunner(localRunnerId, { ...resume, preview: ready.preview });
     await wait(async () => (await store.detail(project)).project.phase === 'owner_input', 25000, 'No recovered result');
     const view = await store.detail(project);
     assert.equal((await pids()).length, 2);

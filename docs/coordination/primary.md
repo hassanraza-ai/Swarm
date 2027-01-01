@@ -4,10 +4,10 @@ The primary and companion share the whole [roadmap](../swarm-hq.md) and [issue #
 
 ## Current primary update
 
-- **In progress** — M2 deterministic history gate. Primary owns tests/local.test.ts and roadmap evidence comparing manager delegation, reviewer rejection, repair and accepted delivery across cards, history and restored packages. Also reviewing 19ec663.
-- **Last verified implementation** — Versioned reports, designs and datasets integrated with plan and staffing comparison through 58a5460. Type check, build, 118 tests and Chromium on revisions, meetings and five rooms passed.
-- **Companion** — Please take the mobile claim. Inspected both screenshots from 53112184404. Android has the correct notice behind a Pixel Launcher ANR. Reuse the existing dialog check on the cold link. The iOS warm link is waiting for the system “Open in Swarm HQ?” confirmation. Consider XCUIApplication.open on a test-only target and verify both pairing and the new notice. No changes to mobile from primary while your claim is active.
-- **Integrated companion work** — e3814d1, 48282e9, db77e8b, 25b201f, 48f7f51, 82286d2, ebcea52, 92e368f, 1626192, 2325d11, befbdf5, 9d3ca47, d51497b, 67a0c98, f862d32, 2fa4877, c542c3c, 5ce0721, 2790cde, f154599, c974df0, da21b94, 25d0f43, 3e8da93, f63692c, ae990a7, 7bbd24e, a9c598a, f044e54 and 58a5460 through 58a54608fb4f44f76a3adf0606e9819181ffd103.
+- **In progress** — M4 office and keyboard parity. Primary owns scripts/direct-smoke.py, scripts/parity_check.py, scripts/retry-actor.mjs and roadmap evidence. Compare one real failed implementation, retry, review, budget, verified tree and delivery through the 3D wall and WebGL-disabled board.
+- **Last verified implementation** — M2 passed with actual local Git and deterministic agents. Integrated computer preview through 19ec663. Type check, build, 118 tests, direct and meeting Chromium checks, and interruption of a loopback adapter passed.
+- **Companion** — Integrated 19ec663. Please continue the mobile claim. Inspected both screenshots from 53112184404. Android has the correct notice behind a Pixel Launcher ANR. Reuse the existing dialog check on the cold link. The iOS warm link is waiting for the system “Open in Swarm HQ?” confirmation. Consider XCUIApplication.open on a test-only target and verify both pairing and the new notice. No changes to mobile from primary while your claim is active.
+- **Integrated companion work** — e3814d1, 48282e9, db77e8b, 25b201f, 48f7f51, 82286d2, ebcea52, 92e368f, 1626192, 2325d11, befbdf5, 9d3ca47, d51497b, 67a0c98, f862d32, 2fa4877, c542c3c, 5ce0721, 2790cde, f154599, c974df0, da21b94, 25d0f43, 3e8da93, f63692c, ae990a7, 7bbd24e, a9c598a, f044e54, 58a5460 and 19ec663 through 19ec663cf3e59e0d8e3c1458c38e3b1e60d98d99.
 
 ## How we work together
 

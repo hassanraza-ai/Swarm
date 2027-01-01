@@ -1,5 +1,5 @@
 import { deliverableSchema } from './deliverables.js';
-import { changeRunner, outstanding, runnerControlSchema, type RunnerControl } from './runner-control.js';
+import { changeRunner, outstanding, previewRunner, runnerControlSchema, type RunnerChange } from './runner-control.js';
 import { allocations, UsageReport } from './usage.js';
 import { affectedRooms } from './impact.js';
 import type { RoomImpact } from '../shared/impact.js';
@@ -343,16 +343,27 @@ export class LocalStore {
     });
   }
 
-  private async affected() {
+  private async affected(runnerId?: string) {
     const rooms: RoomImpact[] = [];
     for (const pkg of this.packages.values()) {
-      rooms.push(...await this.use(pkg, db => affectedRooms(db, true), 'read'));
+      rooms.push(...await this.use(pkg, db => affectedRooms(db, { local: true, runnerId }), 'read'));
     }
     return rooms;
   }
 
-  changeRunner(id: string, change: RunnerControl) {
+  previewRunner(id: string) {
     return this.serial(async () => {
+      const rooms = await this.affected(id);
+      return this.use(undefined, db => previewRunner(db, id, rooms), 'read');
+    });
+  }
+
+  changeRunner(id: string, change: RunnerChange) {
+    return this.serial(async () => {
+      if (change.preview) {
+        const rooms = await this.affected(id);
+        return this.use(undefined, db => changeRunner(db, id, change, rooms));
+      }
       let busy = false;
       if (!change.paused) {
         for (const pkg of this.packages.values()) {

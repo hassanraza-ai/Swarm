@@ -1,5 +1,5 @@
 import { changeDeliverable, deliverableChange, deliverableQuery, readDeliverables } from './deliverables.js';
-import { changeRunner } from './runner-control.js';
+import { changeRunner, previewRunner } from './runner-control.js';
 import { history, historyQuery } from './history.js';
 import { measurement } from '../shared/metering.js';
 import { staffUsage } from '../shared/staff-usage.js';
@@ -318,9 +318,14 @@ export function createApp(db: Pool | LocalStore, options: Options) {
     });
     res.status(201).json({ code });
   });
+  owner.get('/runners/:id/control', async (req, res) => {
+    const runnerId = id.parse(req.params.id);
+    res.json(local ? await local.previewRunner(runnerId) : await act(db => previewRunner(db, runnerId)));
+  });
   owner.post('/runners/:id/control', async (req, res) => {
     const runnerId = id.parse(req.params.id);
-    const change = z.strictObject({ paused: z.boolean(), version: z.number().int().nonnegative() }).parse(req.body);
+    const change = z.strictObject({ paused: z.boolean(), version: z.number().int().nonnegative(),
+      preview: z.string().regex(/^[a-f0-9]{64}$/).optional() }).parse(req.body);
     res.json(local ? await local.changeRunner(runnerId, change) : await act(db => changeRunner(db, runnerId, change)));
   });
   owner.post('/runners/:id/revoke', async (req, res) => {

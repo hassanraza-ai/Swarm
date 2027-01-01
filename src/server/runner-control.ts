@@ -1,3 +1,7 @@
+import { createHash } from 'node:crypto';
+import { kept, type RoomImpact, type RunnerPreview } from '../shared/impact.js';
+import { dispatchState } from './control.js';
+import { affectedRooms } from './impact.js';
 import type { Database } from './db.js';
 import { requireCondition } from './errors.js';
 
@@ -9,6 +13,7 @@ export const runnerControlSchema = `
   );`;
 
 export type RunnerControl = { paused: boolean; version: number };
+export type RunnerChange = RunnerControl & { preview?: string };
 
 // Scope the history to a computer's enrollment. Re-registering the built-in
 // runner rotates its token but preserves the owner's pause across restarts.
@@ -28,18 +33,49 @@ export async function outstanding(db: Database, id: string) {
   return rows.length > 0;
 }
 
-// Called under the coordinator transaction lock or portable store queue.
-// A rapid resume must never renew a lease the runner was told to abandon.
-export async function changeRunner(db: Database, id: string, change: RunnerControl, localBusy?: boolean) {
+async function runnerControl(db: Database, id: string): Promise<RunnerControl> {
   const { rows: [current] } = await db.query<RunnerControl & { revoked: boolean }>(
     `SELECT r.revoked,COALESCE(c.paused,false) AS paused,COALESCE(c.version,0) AS version
       ${runnerState} WHERE r.id=$1`, [id]);
   requireCondition(current, 'Runner not found', 404);
   requireCondition(!current.revoked, 'This computer has been revoked.');
+  return { version: current.version, paused: current.paused };
+}
+
+async function queue(db: Database, id: string, state: RunnerControl, localRooms?: RoomImpact[]): Promise<RunnerPreview> {
+  const company = await dispatchState(db);
+  const rooms = (localRooms ?? await affectedRooms(db, { runnerId: id })).map(room => ({
+    ...room, companyHold: company.paused && !kept(company, room),
+  })).sort((a, b) => a.id.localeCompare(b.id));
+  let active = 0, queued = 0;
+  for (const room of rooms) {
+    for (const job of room.jobs) {
+      if (job.status === 'running') active++;
+      else queued++;
+    }
+  }
+  // Bind the decision to this enrollment even for an empty queue. Include
+  // holds on these rooms without disclosing unrelated company exceptions.
+  const preview = createHash('sha256').update(JSON.stringify([id, state, rooms])).digest('hex');
+  return { runnerId: id, ...state, active, queued, rooms, preview };
+}
+
+export async function previewRunner(db: Database, id: string, localRooms?: RoomImpact[]) {
+  return queue(db, id, await runnerControl(db, id), localRooms);
+}
+
+// Both verification and the write run under the coordinator transaction lock
+// or portable store queue. Older clients still require the exact version.
+export async function changeRunner(db: Database, id: string, change: RunnerChange, local?: boolean | RoomImpact[]) {
+  const current = await runnerControl(db, id);
   requireCondition(change.version === current.version && change.paused !== current.paused,
     'Computer controls changed. Refresh before trying again.');
+  const reviewed = change.preview ? await queue(db, id, current, Array.isArray(local) ? local : undefined) : undefined;
+  requireCondition(!reviewed || change.preview === reviewed.preview,
+    'The affected work changed. Refresh the preview and check this computer again.');
   if (!change.paused) {
-    requireCondition(!(localBusy ?? await outstanding(db, id)),
+    const busy = reviewed ? reviewed.active > 0 : typeof local === 'boolean' ? local : await outstanding(db, id);
+    requireCondition(!busy,
       'Wait for this computer’s outstanding leases to expire before resuming.');
   }
   const version = current.version + 1;

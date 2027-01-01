@@ -5,12 +5,15 @@ import { projectWithUsage } from './budgets.js';
 
 // Read only the operational fields shown to the owner. The catalog may span
 // portable packages, which cannot publish coordination issues locally.
-export async function affectedRooms(db: Database, local = false): Promise<RoomImpact[]> {
+export async function affectedRooms(db: Database, scope: { local?: boolean; runnerId?: string } = {}): Promise<RoomImpact[]> {
+  const { local, runnerId } = scope;
+  const pending = "status IN ('running','queued')" + (runnerId ? ' AND runner_id=$1' : '');
+  const params = runnerId ? [runnerId] : [];
   const jobs = await db.query<RoomImpact['jobs'][number] & { project_id: string }>(`
     SELECT project_id,id,label,runner_id AS "runnerId",attempt,adapter,status,
       input->'employee'->>'id' AS "employeeId",input->'employee'->>'name' AS employee
-    FROM jobs WHERE status IN ('running','queued') ORDER BY status DESC,id`);
-  const threads = local ? [] : (await db.query<RoomImpact['threads'][number] & { project_id: string }>(`
+    FROM jobs WHERE ${pending} ORDER BY status DESC,id`, params);
+  const threads = local || runnerId ? [] : (await db.query<RoomImpact['threads'][number] & { project_id: string }>(`
     SELECT t.project_id,t.id,t.task_id AS task,t.generation,t.state FROM github_threads t
     JOIN projects p ON p.id=t.project_id
     WHERE t.state='working' OR (p.generation=t.generation AND p.phase IN ('executing','blocked')
@@ -20,7 +23,8 @@ export async function affectedRooms(db: Database, local = false): Promise<RoomIm
     id: string; name: string; generation: number; used: string | number; attempts: number | null; minutes: number;
   }>(`SELECT id,generation,setup->>'name' AS name,used,
       CAST(setup->'limits'->>'attempts' AS integer) AS attempts,
-      CAST(setup->'limits'->>'minutes' AS integer) AS minutes FROM (${projectWithUsage}) p`);
+      CAST(setup->'limits'->>'minutes' AS integer) AS minutes FROM (${projectWithUsage}) p
+      ${runnerId ? 'WHERE p.id IN (SELECT project_id FROM jobs WHERE ' + pending + ')' : ''}`, params);
   const rooms = new Map<string, RoomImpact>();
   for (const project of projects.rows) rooms.set(project.id, {
     id: project.id, name: project.name, generation: project.generation,

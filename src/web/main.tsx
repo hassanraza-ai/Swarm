@@ -1,4 +1,5 @@
 import { Deliverables } from './deliverables.js';
+import { ComputerQueue } from './computer-queue.js';
 import { PhoneReminder, usePhoneReminder } from './phone-reminder.js';
 import { usePhoneTask, IncomingTask } from './phone-task.js';
 import { Replay } from './replay.js';
@@ -186,6 +187,7 @@ function SetupFields({ employees, runners, workspace, setup, onSubmit, busy }: {
 function RunnerPage({ runners, workspace, refresh }: {
   runners: RunnerView[]; workspace: WorkspaceSettings; refresh: () => Promise<void>;
 }) {
+  const [selected, select] = useState<RunnerView>();
   const [code, setCode] = useState('');
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState('');
@@ -197,20 +199,6 @@ function RunnerPage({ runners, workspace, refresh }: {
     catch (error) { setError(errorText(error)); }
     finally { setBusy(false); }
   }
-  async function controlRunner(runner: RunnerView) {
-    if (!runner.control || busy) return;
-    const { version, paused } = runner.control;
-    const computer = runner.name + ' · ' + runner.id.slice(0, 8);
-    const prompt = paused
-      ? 'Resume ' + computer + '? Queued work may start immediately. Interrupted jobs need a new attempt.'
-      : 'Pause ' + computer + '? New assignments will wait. Running jobs will be asked to stop. Uncommitted work may be lost and requests already sent may finish.';
-    if (!window.confirm(prompt)) return;
-    setBusy(true);
-    setError('');
-    try { await api('/runners/' + runner.id + '/control', { paused: !paused, version }); }
-    catch (error) { setError(errorText(error)); }
-    finally { setBusy(false); await refresh(); }
-  }
   async function revoke(runner: RunnerView) {
     if (!window.confirm('Revoke ' + runner.name + '? Its active jobs will stop.')) return;
     setError('');
@@ -221,6 +209,8 @@ function RunnerPage({ runners, workspace, refresh }: {
     <header className="page-title"><div><h1>Runners</h1><p>Connect the computers that will run your agents.</p></div>
       {!native && <Button onClick={() => void enroll()} disabled={busy}>Generate enrollment code</Button>}</header>
     <ErrorNotice>{error}</ErrorNotice>
+    {selected && <ComputerQueue selected={selected} current={runners.find(item => item.id === selected.id)}
+      refresh={refresh} close={() => select(undefined)}/>}
     {workspace.managePhones && <Phones/>}
     {native ? <p>Use the signed-in browser to manage devices.</p> : <DevicePairing api={api} refresh={refresh}/>}
     {code && <section className="panel enrollment"><h2>One-time enrollment code</h2>
@@ -238,9 +228,9 @@ function RunnerPage({ runners, workspace, refresh }: {
           <AdapterDetails adapters={runner.adapters}/></div>
         <span className={'status ' + (online(runner) ? 'delivered' : '')}><i aria-hidden="true"/>{runner.revoked ? 'Revoked' : online(runner) ? 'Online' : 'Offline'}</span>
         {!native && !runner.revoked && <div className="runner-actions">
-          {runner.control && <Button secondary disabled={busy} onClick={() => void controlRunner(runner)}>
+          {runner.control && <button type="button" className="button secondary" disabled={busy} aria-haspopup="dialog" onClick={() => { setError(''); select(runner); }}>
             {runner.control.paused ? 'Resume computer' : 'Pause computer'}
-          </Button>}
+          </button>}
           {runner.id !== workspace.localRunnerId && <Button secondary disabled={busy} onClick={() => void revoke(runner)}>Revoke</Button>}
         </div>}
       </div>)}
