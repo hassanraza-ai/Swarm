@@ -1,3 +1,5 @@
+import type { CardSummary } from '../shared/cards.js';
+import type { ProjectSummary } from '../shared/views.js';
 import { Component, lazy, Suspense, useEffect, type ReactNode } from 'react';
 import type { Desk } from './desks.js';
 
@@ -10,11 +12,14 @@ class SceneBoundary extends Component<{ children: ReactNode }, { failed: boolean
   render() { return this.state.failed ? fallback : this.props.children; }
 }
 
-export function Office({ desks, selected, select, tasks, discuss, zoomed, angle, camera }: {
+export function Office({ desks, selected, select, tasks, discuss, zoomed, angle, camera, projects, open, notice }: {
+  projects: ProjectSummary[]; open: (card: CardSummary) => void; notice: string;
   zoomed: boolean; angle: number; camera: (change: { zoomed?: boolean; angle?: number }) => void;
   desks: Desk[]; selected?: string; select: (id: string, zoomed?: boolean) => void; tasks: () => void; discuss: () => void;
 }) {
   const active = desks.find(desk => desk.id === selected) ?? desks[0];
+  const booking = active.booking;
+  const otherRoom = booking && projects.find(project => project.id === booking.projectId);
   const zone = Math.floor(desks.indexOf(active) / 3);
   const visible = desks.slice(zone * 3, zone * 3 + 3);
   useEffect(() => {
@@ -49,12 +54,18 @@ export function Office({ desks, selected, select, tasks, discuss, zoomed, angle,
     <section className="panel desk-panel" aria-label="Personal board">
       <div className="crumb">Desk {desks.indexOf(active) + 1} · {active.state}</div>
       <h2>{active.title}</h2>
-      <p>{active.adapter} · {active.runner?.name ?? 'Unavailable computer'}</p>
-      {active.current && <p><strong>{active.current.label}</strong> · Attempt {active.current.attempt}</p>}
+      <p>{booking && 'This desk · '}{active.adapter} · {active.runner?.name ?? 'Unavailable computer'}</p>
+      {notice && <p role="status">{notice}</p>}
+      {booking && otherRoom && <div className="decision">
+        <p>{active.state === 'Booked elsewhere' ? 'Assigned' : 'Last reported'} in <strong>{otherRoom.name}</strong>
+          {' · '}{booking.desk === '$reviewer' ? 'Review' : booking.role} · Attempt {booking.attempt}</p>
+        <button type="button" className="text-link" onClick={() => open(booking)}>Open {booking.title} →</button>
+      </div>}
+      {active.current && !booking && active.state !== 'Status unknown' && <p><strong>{active.current.label}</strong> · Attempt {active.current.attempt}</p>}
       <h3>Assignments</h3>
       {!active.cards.length && <p>{active.id === '$lead' ? 'Coordinates planning and decisions in Town Hall.' : 'No assigned tasks.'}</p>}
       {active.cards.map(({ key, task, state, waiting, job }) => <details key={task.id}>
-        <summary>{task.title} <small>· {state}</small></summary>
+        <summary>{task.title} <small>· {active.state === 'Status unknown' ? 'last known: ' : ''}{state}</small></summary>
         <p><a href={'#task/' + key}>Open task details</a></p>
         <p>{task.instructions}</p>
         {waiting.length > 0 && <p>Waiting for {waiting.join(', ')}</p>}

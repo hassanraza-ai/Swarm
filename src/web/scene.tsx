@@ -43,7 +43,7 @@ function Station({ desk, selected, index, focus, zoom }: {
 }) {
   const shirt = ['#4979a5','#d58155','#627955'][index];
   const skin = ['#b67954','#e2aa78','#915f45'][index];
-  const light = desk.state === 'Working' ? '#51dfb2' : desk.state === 'Offline' ? '#708081'
+  const light = desk.booking ? '#a1aee5' : desk.state === 'Working' ? '#51dfb2' : desk.state === 'Offline' ? '#708081'
     : ['Needs answer','Blocked'].includes(desk.state) ? '#ff9956' : '#c6e8de';
   return <group position={[(index-1)*2.9,0,.4]} onClick={event => { event.stopPropagation(); focus(); }}
     onDoubleClick={event => { event.stopPropagation(); zoom(); }}>
@@ -59,7 +59,7 @@ function Station({ desk, selected, index, focus, zoom }: {
     <Block at={[0,.38,-.78]} size={[.14,.65,.14]} color="#48565a"/>
     <Block at={[0,.69,-.78]} size={[.77,.15,.75]} color="#37504f"/>
     <Block at={[0,1,-1.1]} size={[.77,.8,.14]} color="#37504f"/>
-    {desk.state !== 'Offline' && <group>
+    {!desk.booking && !['Offline', 'Status unknown'].includes(desk.state) && <group>
       <Block at={[0,1.15,-.77]} size={[.63,.82,.51]} color={shirt}/>
       {[-1,1].map(side => <group key={side}>
         <Arm side={side} skin={skin} shirt={shirt} working={desk.state === 'Working'}/>

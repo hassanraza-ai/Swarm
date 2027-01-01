@@ -1,12 +1,16 @@
-import { roomCards } from '../shared/cards.js';
+import { roomCards, type CardSummary } from '../shared/cards.js';
 import type { Employee } from '../shared/protocol.js';
 import type { ProjectView, RunnerView } from '../shared/views.js';
 
-export function desksFor(view: ProjectView, runners: RunnerView[], now = Date.now(), employees: Employee[] = []) {
+export function desksFor(view: ProjectView, runners: RunnerView[], now = Date.now(), employees: Employee[] = [],
+  company: CardSummary[] = [], stale = false) {
   const { project } = view;
   const revision = view.revisions.find(row => row.generation === project.generation);
   const jobs = view.jobs.filter(row => row.generation === project.generation);
   const all = roomCards(view, employees);
+  const bookings = new Map(company.filter(card => card.projectId !== project.id &&
+    card.employeeId && card.state === 'running').map(card => [card.employeeId, card]));
+  const online = (runner?: RunnerView) => !!runner && !runner.revoked && now - Date.parse(runner.lastSeen) < 60_000;
   const roles = [{ id: '$lead', title: 'Project lead', agent: project.setup.lead }, ...revision?.plan.roles ?? [],
     ...(view.reviewer ? [{ id: '$reviewer', title: 'Reviewer', agent: view.reviewer }] : [])];
   return roles.map(({ id, title, agent }) => {
@@ -16,9 +20,14 @@ export function desksFor(view: ProjectView, runners: RunnerView[], now = Date.no
       : cards.flatMap(card => card.job ? [card.job] : []);
     const current = assigned.find(job => job.status === 'running') ?? assigned.find(job => job.status === 'queued');
     const runner = runners.find(item => item.id === (current?.runnerId ?? agent.runnerId));
-    const online = !!runner && !runner.revoked && now - Date.parse(runner.lastSeen) < 60_000;
-    const state = lead && project.phase === 'owner_input' ? 'Needs answer'
-      : !online ? 'Offline'
+    const person = id === '$reviewer' ? view.reviewer : view.assignments?.find(item => item.roleId === id);
+    const booking = !stale && person ? bookings.get(person.id) : undefined;
+    const otherRunner = booking && runners.find(item => item.id === booking.runnerId);
+    const state = stale ? 'Status unknown'
+      : lead && project.phase === 'owner_input' ? 'Needs answer'
+      : booking && current?.status === 'running' ? 'Checking assignment'
+      : booking ? online(otherRunner) ? 'Booked elsewhere' : 'Lost contact'
+      : !online(runner) ? 'Offline'
       : current?.status === 'running' ? 'Working'
       : assigned.some(job => job.status === 'failed') ? 'Blocked'
       : cards.some(card => card.state === 'budget') ? 'Budget hold'
@@ -27,8 +36,7 @@ export function desksFor(view: ProjectView, runners: RunnerView[], now = Date.no
       : current ? 'Queued'
       : cards.some(card => card.state === 'waiting') ? 'Waiting'
       : revision && !revision.approved && project.phase === 'review' ? 'Plan review' : 'Idle';
-    const person = id === '$reviewer' ? view.reviewer : view.assignments?.find(item => item.roleId === id);
-    return { id, title: person ? person.name + ' · ' + title : title, state, cards, current, runner, adapter: current?.adapter ?? agent.adapter };
+    return { id, booking, title: person ? person.name + ' · ' + title : title, state, cards, current, runner, adapter: current?.adapter ?? agent.adapter };
   });
 }
 export type Desk = ReturnType<typeof desksFor>[number];

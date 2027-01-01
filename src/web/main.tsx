@@ -1,9 +1,11 @@
+import { usePoll } from './poll.js';
+import type { CardSummary } from '../shared/cards.js';
 import { GitHubHold, type Hold } from './github-hold.js';
 import { Handoffs } from './handoffs.js';
 import { AdapterDetails, ProviderNotice } from './adapter-details.js';
 import { DispatchControl } from './control.js';
 import { BudgetFields, RunBudget } from './budget.js';
-import { CompanyBoard } from './company.js';
+import { CompanyBoard, useCompanyCards } from './company.js';
 import { TaskPanel } from './task-panel.js';
 import { Review } from './review.js';
 import { api, ApiError, native, forgetPhone } from './mobile.js';
@@ -221,7 +223,9 @@ function JobRow({ job, runner, canRetry, onRetry }: { job: JobView; runner?: Run
   </div>;
 }
 
-function ProjectPage({ view, runners, workspace, refresh, room, updateRoom, employees }: {
+function ProjectPage({ view, runners, workspace, refresh, room, updateRoom, employees, projects, open, stale }: {
+  stale: boolean;
+  projects: ProjectSummary[]; open: (card: CardSummary) => void;
   employees: Employee[];
   room: RoomState; updateRoom: (patch: Partial<RoomState>) => void;
   view: ProjectView; runners: RunnerView[]; workspace: WorkspaceSettings; refresh: () => Promise<void>;
@@ -230,6 +234,10 @@ function ProjectPage({ view, runners, workspace, refresh, room, updateRoom, empl
   const jobs = view.jobs.filter(job => job.generation === project.generation);
   const revision = revisions.find(item => item.generation === project.generation);
   const { section } = room;
+  const track = section === 'Office' && projects.length > 1 && !!(view.assignments?.length || view.reviewer);
+  const { cards, error: boardError } = useCompanyCards(track);
+  const visibleRooms = new Set(projects.map(project => project.id));
+  const bookings = track && !boardError ? cards?.filter(card => visibleRooms.has(card.projectId)) : undefined;
   const [consent, setConsent] = useState<{ revision: string; repository: string; repositoryId: number }>();
   const confirmedMailbox = consent && consent.revision === revision?.id &&
     consent.repository === workspace.mailbox?.repository && consent.repositoryId === workspace.mailbox.repositoryId
@@ -308,7 +316,9 @@ function ProjectPage({ view, runners, workspace, refresh, room, updateRoom, empl
       }}/>}
     {!!view.threads?.length && <Handoffs threads={view.threads} busy={busy || !!workspace.githubHold}
       recover={(id, recoveryId, confirmedAbsent) => void action('threads/' + id + '/recover', { recoveryId, confirmedAbsent })}/>}
-    {section === 'Office' && <Office desks={desksFor(view, runners, Date.now(), employees)} selected={room.desk}
+    {section === 'Office' && <Office desks={desksFor(view, runners, Date.now(), employees, bookings, stale)}
+      projects={projects} open={open} notice={track && boardError ? 'Cross-room status unavailable. Retrying…' : ''}
+      selected={room.desk}
       zoomed={!!room.zoomed} angle={room.angle ?? 1} camera={updateRoom}
       select={(desk, zoomed = !!room.zoomed) => updateRoom({ desk, zoomed })} tasks={() => setSection('Tasks')} discuss={() => setSection('Town Hall')}/>}
     {section === 'Team' && <Team project={project} plan={displayPlan} runners={runners}/>}
@@ -437,6 +447,10 @@ function App() {
   const selected = /^\/projects\/([\w-]+)$/.exec(path)?.[1];
   const newProject = path === '/projects/new';
   const openProject = path === '/projects/open';
+  function openCard(card: CardSummary) {
+    updateRoom(card.projectId, { section: 'Tasks', filter: '', desk: card.desk });
+    navigate('/projects/' + card.projectId + '#task/' + card.key);
+  }
   function navigate(path: string) {
     if (location.pathname + location.hash !== path) history.pushState({}, '', path);
     setPath(location.pathname);
@@ -447,49 +461,39 @@ function App() {
     addEventListener('popstate', sync);
     return () => removeEventListener('popstate', sync);
   }, []);
+  function signOut() {
+    setAuth('out');
+    setRooms({}); filterEmployee(''); setEmployees([]);
+    setProjects([]); setRunners([]); setView(null);
+    setWorkspace({ local: false, signIn: true });
+    setError('');
+  }
   function handle(error: unknown) {
-    if (error instanceof ApiError && error.status === 401) {
-      setAuth('out');
-      setRooms({}); filterEmployee(''); setEmployees([]);
-      setProjects([]);
-      setRunners([]);
-      setView(null);
-    } else setError(errorText(error));
+    if (error instanceof ApiError && error.status === 401) signOut();
+    else setError(errorText(error));
   }
-  async function refresh() {
-    const [projects, runners, workspace, employees] = await Promise.all([
-      api<ProjectSummary[]>('/projects'), api<RunnerView[]>('/runners'), api<WorkspaceSettings>('/workspace'), api<Employee[]>('/employees'),
-    ]);
-    setEmployees(employees); setProjects(projects); setRunners(runners); setWorkspace(workspace); setAuth('in');
-  }
-  useEffect(() => {
-    if (auth === 'out') return;
-    const load = () => { void refresh().catch(handle); };
-    load();
-    const timer = setInterval(load, 5000);
-    return () => clearInterval(timer);
-  }, [auth]);
+  const { refresh, stale: workspaceStale } = usePoll(auth === 'out' ? undefined : 'workspace', 5000,
+    signal => Promise.all([
+      api<ProjectSummary[]>('/projects', undefined, signal), api<RunnerView[]>('/runners', undefined, signal),
+      api<WorkspaceSettings>('/workspace', undefined, signal), api<Employee[]>('/employees', undefined, signal),
+    ]), ([projects, runners, workspace, employees]) => {
+      setEmployees(employees); setProjects(projects); setRunners(runners); setWorkspace(workspace); setAuth('in');
+    }, error => { if (error instanceof ApiError && error.status === 401) signOut(); });
+  const room = auth === 'in' && !newProject && !openProject ? selected : undefined;
+  const projectPoll = usePoll(room, 2500, signal => api<ProjectView>('/projects/' + room, undefined, signal),
+    setView, error => {
+      if (error instanceof ApiError && error.status === 401) signOut();
+      if (error instanceof ApiError && [403, 404].includes(error.status)) setView(null);
+    });
   async function refreshProject() {
-    await refresh();
-    if (selected && !newProject && !openProject) {
-      const data = await api<ProjectView>('/projects/' + selected);
-      if (location.pathname === path) setView(data);
-    }
+    await Promise.all([refresh(), projectPoll.refresh()]);
   }
-  useEffect(() => {
-    if (!selected || newProject || openProject || auth !== 'in') return;
-    let replaced = false;
-    const load = () => { void api<ProjectView>('/projects/' + selected).then(data => {
-      if (!replaced) setView(data);
-    }, error => { if (!replaced) handle(error); }); };
-    load();
-    const timer = setInterval(load, 2500);
-    return () => { replaced = true; clearInterval(timer); };
-  }, [selected, newProject, openProject, auth]);
+  const syncError = workspaceStale ? 'Workspace updates paused. Showing the last known state. Retrying…'
+    : projectPoll.stale ? 'Project updates paused. Showing the last known state. Retrying…' : '';
 
   if (auth === 'loading') return <main className="login"><div className="login-card"><Mark/><p>Connecting to Swarm…</p>
-    <ErrorNotice>{error}</ErrorNotice>
-    {native && error && <><p>Check your connection. Swarm will retry automatically.</p>
+    <ErrorNotice>{error || (workspaceStale && 'Unable to load the workspace. Retrying…')}</ErrorNotice>
+    {native && (error || syncError) && <><p>Check your connection. Swarm will retry automatically.</p>
       <button className="button secondary" onClick={() => void forgetPhone().then(() => location.replace('/'), handle)}>
         Forget this phone locally</button><p>Also revoke this device in your browser.</p></>}
     </div></main>;
@@ -512,7 +516,7 @@ function App() {
       </nav>
       <div className="sidebar-foot"><span className="avatar">O</span><span>{workspace.githubLogin ? '@' + workspace.githubLogin : 'Owner'}<small>Private workspace</small></span>
         {workspace.signIn && <button title="Sign out" aria-label="Sign out" onClick={() => void api('/logout', {}).then(
-          () => { setAuth('out'); setRooms({}); filterEmployee(''); setEmployees([]); setView(null); setProjects([]); setRunners([]); }, handle)}>↗</button>}</div>
+          signOut, handle)}>↗</button>}</div>
     </aside>
     <div className="work-area">
       <div className="topbar"><RoomPicker projects={projects} navigate={navigate}/><span className="topbar-line"/>
@@ -524,14 +528,12 @@ function App() {
           onClick={() => navigate('/projects/' + project.id)}>{project.name}</button>)}</nav>}
       <main className="content">
         <ErrorNotice>{error}</ErrorNotice>
+        <ErrorNotice>{syncError}</ErrorNotice>
         {workspace.githubHold && workspace.mailbox && <GitHubHold key={workspace.githubHold.version}
           hold={workspace.githubHold} destination={workspace.mailbox} refresh={refresh}/>}
         {workspace.control?.paused && <DispatchControl state={workspace.control} refresh={refresh}/>}
         {path === '/board' ? <CompanyBoard projects={projects} employees={employees} runners={runners}
-          employee={employeeFilter} select={filterEmployee} open={card => {
-            updateRoom(card.projectId, { section: 'Tasks', filter: '', desk: card.roleId });
-            navigate('/projects/' + card.projectId + '#task/' + card.key);
-          }}/> : path === '/employees' ? <People employees={employees} refresh={refresh}
+          employee={employeeFilter} select={filterEmployee} open={openCard}/> : path === '/employees' ? <People employees={employees} refresh={refresh}
           queue={id => { filterEmployee(id); navigate('/board'); }} hire={async profile => {
           const employee = await api<Employee>('/employees', profile);
           setEmployees(list => [...list.filter(item => item.id !== employee.id), employee]);
@@ -558,7 +560,7 @@ function App() {
               A publishing runner is required. <button className="text-link" onClick={() => navigate('/runners')}>Manage runners</button>
             </p>}
             {workspace.projectsRoot && <p className="muted">Projects are saved in <code>{workspace.projectsRoot}</code>.</p>}
-          </section></> : selected ? view?.project.id === selected ? <ProjectPage employees={employees} room={rooms[selected] ?? emptyRoom} updateRoom={patch => updateRoom(selected, patch)} key={selected} view={view} runners={runners} workspace={workspace} refresh={refreshProject}/>
+          </section></> : selected ? projectPoll.loaded && view?.project.id === selected ? <ProjectPage stale={!!syncError} projects={projects} open={openCard} employees={employees} room={rooms[selected] ?? emptyRoom} updateRoom={patch => updateRoom(selected, patch)} key={selected} view={view} runners={runners} workspace={workspace} refresh={refreshProject}/>
           : <p className="muted">Loading project…</p> : <>
             <header className="page-title"><div><h1>Headquarters</h1><p>Manage teams and decisions across project rooms.</p></div>
               <div className="inline wrap">{workspace.local && <Button secondary onClick={() => navigate('/projects/open')}>Open .swarm project</Button>}
