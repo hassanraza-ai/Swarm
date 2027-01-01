@@ -53,7 +53,7 @@ Advertise `review` only if the adapter can examine a clean checkout without chan
 {"type":"result","result":{"criteria":[{"passed":true,"evidence":"The header matches the approved columns."},{"passed":false,"evidence":"The export drops the final row. Include the last record."}]}}
 ```
 
-The review employee is pinned to the approved runner and adapter. A rejection requeues the implementation with `input.repair.submission` and `input.repair.assessment.criteria`. The prior patch is already staged over the accepted prerequisites. Leave a complete replacement change in the worktree. Keep the repair within the approved scope. Two unsuccessful repair cycles require a new owner decision. Review does not replace final integration checks or repository review rules.
+The review employee stays pinned to the approved runner and adapter unless the owner [transfers the current review](setup.md#transfer-a-task-to-another-provider). A transfer binds the replacement runner and adapter to one job, employee, approved revision and submitted SHA. A rejection requeues the implementation with `input.repair.submission` and `input.repair.assessment.criteria`. The prior patch is already staged over the accepted prerequisites. Leave a complete replacement change in the worktree. Keep the repair within the approved scope. Two unsuccessful repair cycles require a new owner decision. Review does not replace final integration checks or repository review rules.
 
 ## Configure an adapter
 

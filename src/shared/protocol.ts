@@ -53,6 +53,22 @@ export const capability = z.object({ name: key, modes: z.array(agentMode).min(1)
 export const agent = z.object({ runnerId: id, adapter: key });
 export type Agent = z.infer<typeof agent>;
 
+export const transferSource = z.strictObject({
+  jobId: id, revisionId: id, attempt: z.number().int().nonnegative(), status: z.enum(['queued', 'failed']),
+  from: agent.strict(),
+});
+export const transferRequest = transferSource.extend({
+  version: z.number().int().nonnegative(),
+  to: agent.extend({ manifest: adapterManifest }).strict(),
+  confirmed: z.literal(true),
+});
+export type TransferSource = z.infer<typeof transferSource>;
+export type TransferRequest = z.infer<typeof transferRequest>;
+export type TransferOptions = {
+  version: number;
+  destinations: (TransferRequest['to'] & { name: string })[];
+};
+
 const storedRepository = z.union([repository, z.literal('local')]);
 const attempts = z.number().int().min(1).max(10000);
 export const runLimits = z.object({ attempts, minutes: z.number().int().min(1).max(1440) });

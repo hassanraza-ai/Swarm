@@ -1,3 +1,5 @@
+import { lastTransfer } from './transfers.js';
+import type { TransferSource, TransferOptions, TransferRequest } from '../shared/protocol.js';
 import { isDeepStrictEqual } from 'node:util';
 import { dispatchState } from './control.js';
 import { deadlineFor, projectWithUsage, reserve, usage, withinBudget } from './budgets.js';
@@ -160,6 +162,7 @@ async function checkSetup(db: Reader, setup: ProjectSetup) {
   return { ...setup, providers: roster.map(({ id, adapters }) => ({ id, adapters })) };
 }
 function unchangedProvider(p: Project, runnerId: string, registration: Registration, job: Job) {
+  if (p.setup.limits && !registration.timed) return false;
   const current = registration.adapters.find(a => a.name === job.adapter && a.modes.includes(job.mode as AgentMode));
   if (!current) return false;
   // Legacy projects must explicitly revise their setup before using a newly introduced metered provider.
@@ -457,6 +460,55 @@ export async function reap(db: Database) {
     await activity(db, p, 'Requeued ' + j.label + ' after runner disconnected');
   }
 }
+async function transferContext(db: Database, projectId: string, source: TransferSource) {
+  const p = await project(db, projectId);
+  const [revision] = await revisions(db, p);
+  const job = (await jobs(db, p)).find(j => j.id === source.jobId);
+  requireCondition(revision?.approved && revision.id === source.revisionId && revision.generation === p.generation &&
+    ['executing', 'blocked'].includes(p.phase) && job && (job.mode === 'implement' || job.mode === 'review') &&
+    job.task_id && job.adapter && !job.result && (job.status === 'queued' || job.status === 'failed') &&
+    job.status === source.status && job.attempt === source.attempt &&
+    job.runner_id === source.from.runnerId && job.adapter === source.from.adapter,
+    'The assignment changed or is no longer transferable. Reopen its task.');
+  requireCondition(p.setup.providers, 'Revise the project to register eligible providers before transferring work.');
+  const prior = await lastTransfer(db, job.id);
+  const roster = await eligible(db, p.setup);
+  const destinations: TransferOptions['destinations'] = [];
+  for (const runner of roster) {
+    if (Date.now() - Date.parse(runner.lastSeen) >= 60_000) continue;
+    for (const { name: adapter, manifest } of runner.adapters) {
+      if (!manifest || (runner.id === job.runner_id && adapter === job.adapter)) continue;
+      if (!unchangedProvider(p, runner.id, runner, { ...job, adapter })) continue;
+      destinations.push({ runnerId: runner.id, name: runner.name, adapter, manifest });
+    }
+  }
+  return { p, job, options: { version: prior?.version ?? 0, destinations } };
+}
+
+export async function transferOptions(db: Database, projectId: string, source: TransferSource): Promise<TransferOptions> {
+  return (await transferContext(db, projectId, source)).options;
+}
+
+export async function transfer(db: Database, projectId: string, choice: TransferRequest) {
+  const { p, job, options } = await transferContext(db, projectId, choice);
+  const target = options.destinations.find(item => item.runnerId === choice.to.runnerId && item.adapter === choice.to.adapter);
+  requireCondition(choice.confirmed === true && options.version === choice.version && target &&
+    isDeepStrictEqual(target.manifest, choice.to.manifest),
+    'The transfer changed or the destination is no longer eligible. Review the available providers again.');
+  const number = options.version + 1;
+  await db.query(`INSERT INTO job_transfers(job_id,version,revision_id,attempt,from_runner,from_adapter,
+    to_runner,to_adapter,employee_id,submission_sha,transferred_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+  [job.id, number, choice.revisionId, job.attempt, job.runner_id, job.adapter, target.runnerId, target.adapter,
+    job.input.employee?.id ?? null, job.input.submission?.sha ?? null, new Date().toISOString()]);
+  await db.query(`UPDATE jobs SET runner_id=$2,adapter=$3,losses=0,lease_hash=NULL,lease_until=NULL WHERE id=$1`,
+    [job.id, target.runnerId, target.adapter]);
+  await activity(db, p, 'Owner transferred ' + job.mode + ' · ' + job.task_id + ' after ' + job.attempt +
+    (job.attempt === 1 ? ' attempt from ' : ' attempts from ') + job.runner_id + '/' + job.adapter + ' to ' + target.name + ' (' + target.runnerId +
+    ')/' + target.adapter + ' · ' + target.manifest.provider);
+  if (job.status === 'failed') await retry(db, p.id, job.id, job.attempt);
+  return { version: number };
+}
+
 export async function retry(db: Database, projectId: string, jobId: string, attempt?: number) {
   const p = await project(db, projectId);
   const all = await jobs(db, p);
@@ -629,8 +681,12 @@ export async function complete(db: Database, runner: Runner, jobId: string, leas
     }
     if (j.mode === 'review') {
       const verdict = completionSchemas.review.parse(result);
+      const override = await lastTransfer(db, j.id);
+      const assigned = override ?? reviewer;
       requireCondition(reviewer && reviewer.id === j.input.employee?.id && reviewer.id !== worker.input.employee?.id &&
-        reviewer.runnerId === j.runner_id && reviewer.adapter === j.adapter, 'Reviewer does not match the approval', 422);
+        assigned?.runnerId === j.runner_id && assigned.adapter === j.adapter &&
+        (!override || (override.revisionId === approved.id && override.employeeId === reviewer.id && override.sha === commit.sha)),
+        'Reviewer does not match the approval', 422);
       requireCondition(verdict.sha === commit.sha && j.input.submission?.ref === commit.ref &&
         j.input.submission.sha === verdict.sha, 'Review does not match the submitted commit', 422);
       requireCondition(verdict.criteria.length === worker.input.task.acceptance.length, 'Review every acceptance criterion', 422);

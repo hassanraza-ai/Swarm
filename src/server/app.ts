@@ -13,6 +13,7 @@ import express, { type ErrorRequestHandler, type Request, type Response } from '
 import { createHash, scryptSync, timingSafeEqual } from 'node:crypto';
 import type { Pool } from 'pg';
 import { z } from 'zod';
+import { transferRequest, transferSource } from '../shared/protocol.js';
 import { budgetIncrease, hireProfile, staffAction, staffing, reviewer, id, message, projectSetup, runnerRegistration, townHallCursor, townHallMessage } from '../shared/protocol.js';
 import { HttpError, requireCondition } from './errors.js';
 import { transaction, type Database } from './db.js';
@@ -337,6 +338,14 @@ export function createApp(db: Pool | LocalStore, options: Options) {
     const projectId = id.parse(req.params.id), change = budgetIncrease.parse(req.body);
     await act(db => workflow.raiseBudget(db, projectId, change), { project: projectId });
     res.json({ ok: true });
+  });
+  owner.post('/projects/:id/transfer/options', async (req, res) => {
+    const project = id.parse(req.params.id), source = transferSource.parse(req.body);
+    res.json(await act(db => workflow.transferOptions(db, project, source), { project }));
+  });
+  owner.post('/projects/:id/transfer', async (req, res) => {
+    const project = id.parse(req.params.id), choice = transferRequest.parse(req.body);
+    res.json(await act(db => workflow.transfer(db, project, choice), { project }));
   });
   owner.post('/projects/:id/retry', async (req, res) => {
     const projectId = id.parse(req.params.id);

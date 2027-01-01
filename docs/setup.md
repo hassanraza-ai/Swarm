@@ -207,6 +207,16 @@ The employee directory stays with the workspace. A portable project includes the
 3. Review the possible extra provider calls. For each task, the owner can authorize up to three reviews and two additional implementations. Retries after disconnection or operational errors can increase calls. No monetary cap is enforced by this option.
 4. Follow the task link to read the evidence for each submission. The coordinator holds dependencies and GitHub result comments until acceptance. If two repairs fail, choose **Request revision**. A changed target base before publication also requires a new plan for reviewed runs.
 
+## Transfer a task to another provider
+
+Use the desktop app or the signed-in browser. In **Tasks**, open a queued or failed implementation or review. If an attempt is running, wait for it to finish or for the coordinator to reclaim it after a disconnect. Review rejections still follow the repair policy. An exhausted repair limit requires a new revision.
+
+1. Choose **Find eligible providers**. The coordinator checks the project’s approved computers, their recent contact, the required role, the original adapter settings and time-limit support. A different adapter on the same computer can be eligible. For an offline or changed destination, restore the original configuration or revise the project.
+2. Check the computer ID, adapter, tools, discussion access, limits and costs. Verify the actual machine and account before approving. A new provider can receive source, project instructions, prior work and discussion. Check that your repository and any referenced commits are accessible there. An unfinished worktree stays on its original computer.
+3. Confirm access and choose **Transfer assignment**. The coordinator checks the selection again, records the change in **Activity** and requeues a failed job. If the job changed meanwhile, reopen the task and inspect its current state before trying again. No running attempt is moved or silently resumed.
+
+The employee stays assigned. A change to implementation follows that task through repairs. The usual same-provider failover rule still applies. A change to review applies only to the current submission and its exact commit. Later reviews use the original approved reviewer settings. The transfer does not change other tasks or projects, reset spending or bypass a company pause. An employee already busy in another room must finish first. If the room has spent its allowance, review the attempt limit under **Overview**.
+
 ## Set a run budget
 
 New plans created from the app start with editable limits of 40 agent attempts and 30 minutes per attempt. Choose smaller values to review activity sooner. Select only updated runners. A remote runner paired before time limits were introduced must be updated and paired again. Existing unbounded runs retain their behavior. Older API clients that omit `limits` when creating a project still create unbounded runs.

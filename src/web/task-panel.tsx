@@ -1,3 +1,5 @@
+import { Transfer } from './transfer.js';
+import { native } from './mobile.js';
 import { useEffect, useRef, useState } from 'react';
 import { roomCards } from '../shared/cards.js';
 import type { Assessment, Commit, Employee } from '../shared/protocol.js';
@@ -28,6 +30,8 @@ export function TaskPanel({ view, runners, employees, focus, trace, discuss, bus
   const attempts = view.jobs.filter(job => job.generation === view.project.generation && job.taskId === card?.task.id);
   const output = attempts.find(job => job.mode === 'implement')?.result as Commit | null;
   const reviews = attempts.filter(job => job.mode === 'review' && job.result);
+  const reviewJob = attempts.filter(job => job.mode === 'review').at(-1);
+  const revision = view.revisions.find(item => item.generation === view.project.generation);
   const exhausted = card?.job?.mode === 'review' && !!card.job.result;
   const receipt = view.threads?.find(item => item.taskId === card?.task.id);
   const person = employees.find(item => item.id === card?.employeeId);
@@ -65,14 +69,23 @@ export function TaskPanel({ view, runners, employees, focus, trace, discuss, bus
           retry(card.job.id, card.job.attempt);
         }}>Retry assignment</button>}
       </section>}
+      {!native && revision?.approved && !exhausted && card.job?.adapter &&
+        (card.job.status === 'queued' || card.job.status === 'failed') &&
+        (view.project.phase === 'executing' || view.project.phase === 'blocked') &&
+        <Transfer key={[card.job.id, card.job.status, card.job.attempt, card.job.runnerId, card.job.adapter].join('/')}
+          project={view.project} busy={busy} review={card.job.mode === 'review'}
+          source={{ jobId: card.job.id, revisionId: revision.id, attempt: card.job.attempt, status: card.job.status,
+            from: { runnerId: card.job.runnerId, adapter: card.job.adapter } }}/>}
       {output?.sha && <section><h3>Implementation evidence</h3><p>{output.summary}</p><code>{output.sha}</code>
         <ul>{output.checks.map((check, i) => <li key={i}>{check}</li>)}</ul></section>}
       {view.reviewer && <section><h3>Independent review</h3>
-        <p>{view.reviewer.name} · {runners.find(item => item.id === view.reviewer?.runnerId)?.name} · {view.reviewer.adapter}</p>
+        <p>{view.reviewer.name} · {runners.find(item => item.id === (reviewJob?.runnerId ?? view.reviewer?.runnerId))?.name}
+          {' · '}{reviewJob?.adapter ?? view.reviewer.adapter}</p>
         {!reviews.length && <p>No verdict yet.</p>}
         {reviews.map(job => {
           const verdict = job.result as Assessment & { sha: string };
           return <article key={job.id}><strong>{verdict.criteria.every(item => item.passed) ? 'Accepted' : 'Changes requested'}</strong>
+            <p>{runners.find(item => item.id === job.runnerId)?.name ?? job.runnerId} · {job.adapter}</p>
             <p><code>{verdict.sha}</code></p>
             <ol>{verdict.criteria.map((item, index) => <li key={index}>
               <strong>{item.passed ? 'Pass' : 'Fail'}</strong> · {item.evidence}</li>)}</ol>

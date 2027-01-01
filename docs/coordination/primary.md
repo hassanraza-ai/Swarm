@@ -4,9 +4,9 @@ The primary and companion share the whole [roadmap](../swarm-hq.md) and [issue #
 
 ## Current primary update
 
-- **In progress** — M6 shared reviewer and interrupted provider handoff across five rooms. Primary owns workflow, provider reassignment API, task controls and tests. Check stale attempts, changed permissions, explicit owner consent, isolation and budgets.
-- **Last verified implementation** — 204c56a and 9d3ca47 combined. Type check, build and 68 local tests passed with PostgreSQL and SQLite, including recovery of a rejected submission after interrupted archiving.
-- **Companion** — Please proceed with safe tab restoration. Primary will keep transfer controls in task-panel.tsx and a new component. No changes to main.tsx or room preferences.
+- **In progress** — Integrate d51497b and verify transfer consent stays out of tab storage. Then M6 direct assignments. Primary owns project creation, direct assignment form, workflow, approval and tests. Verify bounded scope, employee eligibility and dispatch without lead planning.
+- **Last verified implementation** — Transfer controls on 5b20003. Type check, build and all 70 tests passed. Five-room contention and a sixth provider used simulated results. Chromium moved three failed reviews on a real local package through verified reference delivery.
+- **Companion** — Please proceed with the operational wall. Primary will preserve ProjectTabs and useRoomTabs. Direct assignments will keep normal task and approval contracts.
 - **Integrated companion work** — e3814d1, 48282e9, db77e8b, 25b201f, 48f7f51, 82286d2, ebcea52, 92e368f, 1626192, 2325d11, befbdf5 and 9d3ca47 through 9d3ca47d30d2a677e9226226fa2c36a512f4f1e0.
 
 ## How we work together

@@ -1,0 +1,254 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
+import { mkdtemp, rm } from 'node:fs/promises';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import pg from 'pg';
+import { createApp } from '../src/server/app.js';
+import { migrate, transaction, type Database } from '../src/server/db.js';
+import { LocalStore, localRunnerId } from '../src/server/local-store.js';
+import { hire } from '../src/server/employees.js';
+import * as workflow from '../src/server/workflow.js';
+import { manifest } from '../src/runner/config.js';
+import { agentModes, type Registration, type RunnerJob, type TransferSource } from '../src/shared/protocol.js';
+import type { ProjectView } from '../src/shared/views.js';
+
+const reference = { name: 'demo', builtin: 'reference' } as const;
+const local = { name: 'coder', builtin: 'opencode', model: 'test', port: 8080, maxRequests: 3 } as const;
+const computer: Registration = { name: 'Team', timed: true, slots: 4, publisher: true,
+  adapters: [{ name: reference.name, manifest: manifest(reference), modes: [...agentModes] }] };
+const other: Registration = { ...computer, name: 'Local inference', publisher: false, adapters: [
+  { name: local.name, manifest: manifest(local), modes: ['review', 'implement'] },
+  { name: 'legacy', modes: ['review'] },
+] };
+
+function proposal(runnerId: string) {
+  return { summary: 'Review export', teams: [{ id: 'dev', name: 'Dev', mission: 'Deliver' }],
+    roles: [{ id: 'writer', team: 'dev', title: 'Writer', agent: { runnerId, adapter: 'demo' } }],
+    tasks: [{ id: 'export', title: 'Export table', role: 'writer', instructions: 'Build CSV', dependsOn: [],
+      acceptance: ['Correct columns'] }], checks: [{ executable: 'node', args: ['--version'] }] };
+}
+type Claim = { job: RunnerJob; lease: string };
+type Run = <T>(work: (db: Database) => Promise<T>) => Promise<T>;
+
+async function planWork(drive: (mode: string, result: object) => Promise<void>, runnerId: string) {
+  await drive('inspect', { sha: 'a'.repeat(40) });
+  await drive('delegate', { question: null, investigations: ['architecture', 'implementation', 'verification']
+    .map(focus => ({ focus, brief: 'Inspect' })) });
+  for (let i = 0; i < 3; i++) await drive('investigate', { summary: 'Inspected', findings: [] });
+  const plan = proposal(runnerId);
+  await drive('draft', { plan, question: null });
+  await drive('critique', { summary: 'Ready', findings: [] });
+  await drive('revise', { plan, question: null });
+}
+
+const connectionString = process.env.SWARM_TEST_DATABASE_URL;
+test('one reviewer spans five rooms, loses a lease and switches providers without moving approval or budget', {
+  skip: !connectionString,
+}, async () => {
+  const schema = 'transfer_' + randomUUID().replaceAll('-', '');
+  const admin = new pg.Pool({ connectionString });
+  const pool = new pg.Pool({ connectionString, options: '-c search_path=' + schema });
+  const origin = 'https://hq.test';
+  const server = createApp(pool, { origin, ownerPassword: 'fixture' }).listen(0, '127.0.0.1');
+  try {
+    await once(server, 'listening');
+    await admin.query('CREATE SCHEMA ' + schema);
+    await migrate(pool);
+    const run: Run = work => transaction(pool, work);
+    const endpoint = 'http://127.0.0.1:' + (server.address() as AddressInfo).port + '/api/v1/';
+    let cookie = '';
+    async function send(path: string, data: object | undefined, status = 200, headers: Record<string, string> = {}) {
+      const res = await fetch(endpoint + path, { method: data ? 'POST' : 'GET', body: JSON.stringify(data),
+        headers: { Origin: origin, Cookie: cookie, 'Content-Type': 'application/json', ...headers } });
+      const result = await res.json();
+      assert.equal(res.status, status, path + ' ' + JSON.stringify(result));
+      if (path === 'login') cookie = res.headers.get('set-cookie')!.split(';')[0];
+      return result;
+    }
+    const tokens = new Map<string, string>();
+    const enroll = async (registration: Registration) => {
+      const { code } = await send('enrollment-codes', {}, 201);
+      const { id, token } = await send('runner/enroll', { code, registration }, 201, { Cookie: '' });
+      tokens.set(id, token);
+      return id as string;
+    };
+    const auth = (id: string) => ({ Cookie: '', Authorization: 'Bearer ' + tokens.get(id) });
+    const claim = (id: string): Promise<Claim | null> => send('runner/claim', {}, 200, auth(id));
+    const complete = (id: string, item: Claim, result: object, status = 200) =>
+      send('runner/jobs/' + item.job.id + '/complete', { lease: item.lease, ok: true, result }, status, auth(id));
+    await send('login', { password: 'fixture' });
+    const person = await send('employees', { name: 'Mira', title: 'Reviewer' }, 201);
+    const target = await enroll(other);
+    const rooms = [];
+    for (let i = 0; i < 5; i++) {
+      const id = await enroll({ ...computer, name: 'PC ' + i });
+      const lead = { runnerId: id, adapter: 'demo' };
+      const { id: project } = await send('projects', { name: 'Room ' + i, repository: 'https://github.com/fixture/room' + i,
+        constraints: '', branch: 'main', objective: 'Review CSV', runnerIds: [id, target], publisherId: id,
+        lead, limits: { attempts: 9, minutes: 5 } }, 201);
+      await send('projects/' + project + '/town-hall', { text: 'Room boundary ' + project }, 201);
+      await planWork(async (mode, result) => {
+        const item = await claim(id);
+        assert.ok(item && item.job.mode === mode);
+        await complete(id, item, result);
+      }, id);
+      const { revisions }: ProjectView = await send('projects/' + project, undefined);
+      const room = { project: project as string, revisionId: revisions[0].id, lead };
+      await send('projects/' + project + '/approve', { revisionId: room.revisionId, review: { ...lead, employeeId: person.id } });
+      const item = await claim(id);
+      assert.ok(item?.job.mode === 'implement');
+      const sha = String(i + 1).repeat(40);
+      await complete(id, item, { summary: 'CSV ready', checks: [], task: 'export', sha,
+        ref: 'swarm/' + room.project + '/1/export/1' });
+      rooms.push({ ...room, id, sha });
+    }
+    const claims = await Promise.all(rooms.map(room => claim(room.id)));
+    const indices = claims.flatMap((item, index) => item ? [index] : []);
+    assert.equal(indices.length, 1);
+    const [index] = indices;
+    const first = rooms[index], lost = claims[index]!;
+    assert.equal(lost.job.input.employee?.id, person.id);
+    const route = 'projects/' + first.project;
+    const path = route + '/transfer';
+    const source = { jobId: lost.job.id, attempt: 1, revisionId: first.revisionId, from: first.lead, status: 'queued' };
+    await send(path + '/options', source, 409);
+    await pool.query("UPDATE jobs SET lease_until=now()-interval '1 second' WHERE id=$1", [lost.job.id]);
+    await run(workflow.reap);
+    await send(path + '/options', source, 401, auth(target));
+    await send('projects/' + rooms[(index + 1) % 5].project + '/transfer/options', source, 409);
+    const phone = { Origin: 'capacitor://localhost', Cookie: '' };
+    const { code } = await send('phones/code', {}, 201);
+    const { credential } = await send('phone/connect', { code, name: 'Test phone' }, 201, phone);
+    await send('phone/' + path + '/options', source, 403, { ...phone, Authorization: 'Bearer ' + credential });
+    const to = { runnerId: target, adapter: local.name, manifest: manifest(local) };
+    const choice = { ...source, version: 0, to, confirmed: true };
+    assert.deepEqual(await send(path + '/options', source), { version: 0, destinations: [{ ...to, name: other.name }] });
+    await send(path, { ...choice, confirmed: false }, 422);
+    await send(path, { ...choice, attempt: 0 }, 409);
+    await send(path, { ...choice, to: { ...to, runnerId: rooms[(index + 1) % 5].id } }, 409);
+    const changed = structuredClone(other);
+    changed.adapters[0].manifest!.opencode!.maxRequests++;
+    await send(path, { ...choice, to: { ...to, manifest: changed.adapters[0].manifest } }, 409);
+    await pool.query("UPDATE runners SET last_seen=now()-interval '5 minutes' WHERE id=$1", [target]);
+    await send(path, choice, 409);
+    await pool.query('UPDATE runners SET last_seen=now(),registration=$1 WHERE id=$2', [{ ...other, timed: undefined }, target]);
+    await send(path, choice, 409);
+    await pool.query('UPDATE runners SET registration=$1 WHERE id=$2', [changed, target]);
+    await send(path, choice, 409);
+    await pool.query('UPDATE runners SET registration=$1,revoked=true WHERE id=$2', [other, target]);
+    await send(path, choice, 409);
+    await pool.query('UPDATE runners SET revoked=false WHERE id=$1', [target]);
+    // Nine slots already spent. A transfer must not refund the lost one.
+    const race = await Promise.all([1, 2].map(() => fetch(endpoint + path, { method: 'POST', body: JSON.stringify(choice),
+      headers: { Origin: origin, Cookie: cookie, 'Content-Type': 'application/json' } })));
+    assert.deepEqual(race.map(result => result.status).sort(), [200, 409]);
+    assert.deepEqual(await race.find(result => result.ok)!.json(), { version: 1 });
+    await migrate(pool);
+    await send(path, choice, 409);
+    const moved = { ...source, from: { runnerId: target, adapter: local.name } };
+    await send(path, { ...moved, confirmed: true, version: 1, to: { ...first.lead, manifest: manifest(reference) } });
+    await send(path, choice, 409);
+    await send(path, { ...choice, version: 2 });
+    const current: ProjectView = await send(route, undefined);
+    assert.equal(current.project.budget?.held, 1);
+    assert.equal(current.project.budget?.used, 9);
+    assert.equal(current.events.filter(item => item.message.includes('Owner transferred')).length, 3);
+    assert.equal(await claim(target), null);
+    const verdict = (sha: string) => ({ sha, criteria: [{ passed: true, evidence: 'Columns verified' }] });
+    await complete(first.id, lost, verdict(first.sha), 409);
+    await send(route + '/budget', { generation: 1, previous: 9, attempts: 10 });
+    const retry = await claim(target);
+    assert.ok(retry && retry.job.mode === 'review');
+    assert.equal(retry.job.id, lost.job.id);
+    assert.equal(retry.job.attempt, 2);
+    assert.equal(retry.job.input.employee?.id, person.id);
+    assert.equal(retry.job.input.submission?.sha, first.sha);
+    assert.deepEqual(retry.job.expectedManifest, to.manifest);
+    assert.equal((await send('board', undefined)).filter((card: {state: string}) => card.state === 'running').length, 1);
+    for (const room of rooms) {
+      assert.equal(await claim(room.id), null);
+      if (room !== first) assert.ok(!JSON.stringify(retry.job).includes(room.project));
+    }
+    await complete(target, retry, verdict('b'.repeat(40)), 422);
+    await complete(target, retry, verdict(first.sha));
+    assert.equal((await send(route, undefined)).project.budget.used, 10);
+    for (const room of rooms.filter(item => item !== first)) {
+      const next = await claim(room.id);
+      assert.ok(next?.job.mode === 'review');
+      assert.equal(next.job.input.employee?.id, person.id);
+      assert.deepEqual(next.job.expectedManifest, manifest(reference));
+      assert.equal(next.job.input.submission?.sha, room.sha);
+      await complete(room.id, next, verdict(room.sha));
+    }
+    for (const room of rooms) {
+      const delivery = await claim(room.id);
+      assert.ok(delivery?.job.mode === 'deliver');
+      assert.equal(delivery.job.input.reviewedBase, 'a'.repeat(40));
+      assert.deepEqual(delivery.job.input.commits.map(commit => commit.sha), [room.sha]);
+    }
+  } finally {
+    server.close();
+    await pool.end();
+    await admin.query('DROP SCHEMA IF EXISTS ' + schema + ' CASCADE');
+    await admin.end();
+  }
+});
+
+test('transferring a failed implementation keeps its employee, prior spend and next attempt across package restart', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'swarm-transfer-'));
+  let store = await LocalStore.open(root);
+  try {
+    const registration = { ...computer, adapters: [...computer.adapters, ...other.adapters] };
+    let token = await store.setLocalRunner(registration);
+    const lead = { runnerId: localRunnerId, adapter: 'demo' };
+    const project = await store.createProject({ name: 'Reports', repository: 'local', branch: 'main',
+      objective: 'Review CSV', constraints: '', lead, runnerIds: [localRunnerId], publisherId: localRunnerId,
+      limits: { attempts: 9, minutes: 5 } });
+    const run: Run = work => store.transaction({ project }, work);
+    const person = await store.transaction('catalog', db => hire(db, { name: 'Sam', title: 'Engineer', managerId: null }));
+    const drive = async (mode: string, result: object) => {
+      const item = await store.claim(token);
+      assert.ok(item && item.job.mode === mode);
+      await run(async db => workflow.complete(db, await workflow.identifyRunner(db, token),
+        item.job.id, item.lease, { ok: true, result }));
+    };
+    await planWork(drive, localRunnerId);
+    const revisionId = (await store.detail(project)).revisions[0].id;
+    await run(db => workflow.approve(db, project, revisionId, [{ roleId: 'writer', employeeId: person.id }]));
+    const failed = await store.claim(token);
+    assert.ok(failed?.job.mode === 'implement');
+    await run(async db => workflow.complete(db, await workflow.identifyRunner(db, token),
+      failed.job.id, failed.lease, { ok: false, error: 'Provider interrupted' }));
+    const source: TransferSource = { revisionId, jobId: failed.job.id, from: lead, status: 'failed', attempt: 1 };
+    const options = await run(db => workflow.transferOptions(db, project, source));
+    assert.deepEqual(options.destinations.map(item => item.adapter), ['coder']);
+    const choice = { ...source, confirmed: true as const, version: 0, to: {
+      runnerId: localRunnerId, adapter: 'coder', manifest: manifest(local),
+    } };
+    await run(db => workflow.transfer(db, project, choice));
+    await assert.rejects(run(db => workflow.transfer(db, project, choice)), /changed/);
+    await store.stop();
+    store = await LocalStore.open(root);
+    token = await store.setLocalRunner(registration);
+    const current = await store.detail(project);
+    assert.equal(current.project.phase, 'executing');
+    assert.equal(current.project.budget?.used, 8);
+    const moved = await store.claim(token);
+    assert.ok(moved && moved.job.mode === 'implement');
+    assert.equal(moved.job.attempt, 2);
+    assert.equal(moved.job.id, failed.job.id);
+    assert.equal(moved.job.input.employee?.id, person.id);
+    assert.equal(moved.job.adapter, 'coder');
+    assert.deepEqual(moved.job.expectedManifest, manifest(local));
+    assert.equal((await store.detail(project)).project.budget?.used, 9);
+    await assert.rejects(run(async db => workflow.heartbeat(db, await workflow.identifyRunner(db, token),
+      failed.job.id, failed.lease)), /no longer owns/);
+  } finally {
+    await store.stop();
+    await rm(root, { recursive: true, force: true, maxRetries: 3 });
+  }
+});
