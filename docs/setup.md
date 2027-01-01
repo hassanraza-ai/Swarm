@@ -175,6 +175,20 @@ Use **Direct assignment** when you already know the scope, the person and the te
 
 The usual pauses, cross-project employee capacity, GitHub handoff choices and delivery checks still apply. A completed task can still have a failed final check. Look for **Verified local branch** or **Verified pull request** before applying or merging.
 
+### Compare two solutions
+
+Use **Compare two solutions** when two employees should tackle the same brief independently. For example, ask two developers to implement the same CSV export and require an independent reviewer to verify column order, escaping and file size.
+
+1. Choose **New project → Workflow → Compare two solutions** in the desktop app or a signed-in browser. Select two different active employees and their implementation adapters. Include a computer with review support and a separate employee to review both submissions.
+2. Enter the common objective and acceptance criteria, one criterion per line. Enter a trusted verification command as for a direct assignment. Allow at least four attempts for two submissions and two reviews. Set the minutes per attempt. Each retry costs another attempt and may require a budget increase. Provider charges can vary.
+3. Choose **Prepare comparison → View plan → Review and start**. Check both assignments, the shared criteria and the pinned revision. Select the third employee and a review computer. Approval starts both tasks subject to available capacity.
+4. Open **Plan**, **Tasks** or **Overview** to read each submission, commit and verdict. The reviewer must give evidence for every criterion against each exact commit. Both reviews must finish. A failed criterion ends that submission without automatic repairs.
+5. If exactly one submission passes every criterion, only that change advances to integrated verification against the original base. Wait for a verified branch or pull request. A changed base requires a new plan. If both pass or neither passes, the run stops without integration. Choose **View comparison** in the office, then **Request revision**. Refine the criteria or staffing and approve a fresh plan.
+
+Comparison assignments receive separate worktrees, their own task and role, and no Town Hall history or live relay. You can still record owner notes. Meetings cannot start in a comparison run. A [one-attempt wiki reference](#share-a-page-with-one-assignment) goes only to its selected assignment. Worktrees share host permissions and a Git object store. Use trusted adapters and separate hosts when isolation between people or providers is required.
+
+After building, run `python3 scripts/direct-smoke.py --compare` with Playwright and Chromium installed. The offline checks cover both hold outcomes and delivery of the sole passing change. For a separate capacity test, run `node scripts/reviewer-smoke.mjs`. It opens five temporary local projects, interrupts a controlled review process, transfers that review to the offline reference adapter and raises the affected room’s budget by one only after the other four deliveries finish. It requires no GitHub connection or model credentials.
+
 ## Development and verification
 
 Use `SWARM_ORIGIN=http://127.0.0.1:5173 npm run dev:api` with `npm run dev` for local dashboard development. To exercise the PostgreSQL deployment, configure its connection and an owner password:
@@ -315,7 +329,7 @@ These rules govern named implementation and review assignments. They do not sand
 
 1. Update the coordinator and every participating runner. Pair updated remote runners so their registration advertises the new `review` capability. Use trusted software for every adapter. The built-in Codex adapter requests a read-only sandbox for review. The reference adapter checks only its own demonstration files.
 2. In **People**, hire a reviewer. Leave that employee off all implementation roles. In the approval dialog, choose the reviewer, computer and adapter. Use a different computer for independent device testing. A shared PC uses a new checkout and a separate adapter invocation. Both still share a host trust boundary.
-3. Review the possible extra provider calls. For each task, the owner can authorize up to three reviews and two additional implementations. Retries after disconnection or operational errors can increase calls. No monetary cap is enforced by this option.
+3. Review the possible extra provider calls. Outside [Compare](#compare-two-solutions), for each task, the owner can authorize up to three reviews and two additional implementations. Retries after disconnection or operational errors can increase calls. No monetary cap is enforced by this option.
 4. Follow the task link to read the evidence for each submission. The coordinator holds dependencies and GitHub result comments until acceptance. If two repairs fail, choose **Request revision**. A changed target base before publication also requires a new plan for reviewed runs.
 
 ## Transfer a task to another provider

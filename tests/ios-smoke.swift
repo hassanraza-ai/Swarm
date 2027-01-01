@@ -5,13 +5,16 @@ final class TaskLinks: XCTestCase {
     func testUnpairedTaskLink() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.activate()
         defer {
             let image = XCTAttachment(data: XCUIScreen.main.screenshot().pngRepresentation, uniformTypeIdentifier: "public.png")
             image.name = "Task link"
             image.lifetime = .keepAlways
             add(image)
         }
+
+        print("SWARM_PAIRING_ACTIVATION_STARTED")
+        app.activate()
+        print("SWARM_PAIRING_ACTIVATION_FINISHED")
 
         func label(_ text: String) -> XCUIElement {
             app.webViews.descendants(matching: .any)

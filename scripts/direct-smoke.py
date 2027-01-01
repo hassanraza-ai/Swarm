@@ -9,6 +9,7 @@ Pass --revisions to compare multiple proposals with the last approved plan.
 Pass --freshness to time Town Hall posts across two browser sessions.
 Pass --parity to recover the same failed assignment via the 3D wall and keyboard-only board.
 Pass --wiki to share a reference with one worker and exclude the reviewer.
+Pass --compare to test one passing solution, a tie and a comparison with no passing submissions.
 Pass --floor to test five rooms in 3D and 2D using software WebGL.
 """
 
@@ -706,7 +707,7 @@ def exercise_revisions(browser, url, api, runner, worker, reviewer):
         page.close()
 
 
-def run(home, teams=False, meetings=False, floor=False, revisions=False, parity=None, freshness=False, wiki=False):
+def run(home, teams=False, meetings=False, floor=False, revisions=False, parity=None, freshness=False, wiki=False, compare=False):
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
         port = listener.getsockname()[1]
@@ -722,8 +723,11 @@ def run(home, teams=False, meetings=False, floor=False, revisions=False, parity=
     env = {k: v for k, v in os.environ.items() if not k.startswith("SWARM_")}
     env.update(SWARM_STORAGE="local", SWARM_LOCAL_ADAPTER="reference", SWARM_HOME=home,
                PORT=str(port), HOST="127.0.0.1")
-    if meetings or parity or wiki:
-        actor = "wiki-actor" if wiki else "retry-actor" if parity else "meeting-actor"
+    if meetings or parity or wiki or compare:
+        if compare or wiki:
+            actor = "compare-actor" if compare else "wiki-actor"
+        else:
+            actor = "retry-actor" if parity else "meeting-actor"
         config = Path(home, "providers.json")
         config.write_text(json.dumps([dict(name=actor, command=shutil.which("node"),
             args=[str(ROOT / "scripts" / (actor + ".mjs"))], modes=["implement", "review"])]))
@@ -751,6 +755,9 @@ def run(home, teams=False, meetings=False, floor=False, revisions=False, parity=
                                                  args=graphics if floor or parity == "office" else ["--disable-webgl"])
             paths = {}
             try:
+                if compare:
+                    from compare_check import exercise_compare
+                    return exercise_compare(browser, url, api, runner, worker, reviewer)
                 if wiki:
                     from wiki_check import exercise_wiki
                     return exercise_wiki(browser, url, api, runner, worker, reviewer)
@@ -787,6 +794,7 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--teams", action="store_true")
     mode.add_argument("--meetings", action="store_true")
+    mode.add_argument("--compare", action="store_true")
     mode.add_argument("--wiki", action="store_true")
     mode.add_argument("--floor", action="store_true")
     mode.add_argument("--revisions", action="store_true")
@@ -802,4 +810,4 @@ if __name__ == "__main__":
         print("Identical review, attempts, budget, verification checks, board status and delivered tree")
         raise SystemExit(0)
     with tempfile.TemporaryDirectory() as home:
-        run(home, args.teams, args.meetings, args.floor, args.revisions, freshness=args.freshness, wiki=args.wiki)
+        run(home, args.teams, args.meetings, args.floor, args.revisions, freshness=args.freshness, wiki=args.wiki, compare=args.compare)

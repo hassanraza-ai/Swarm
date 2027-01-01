@@ -67,6 +67,11 @@ async function scenario(run: Run, token: string, create: (setup: ProjectSetup) =
   assert.equal(await claim(), null);
   await run(db => workflow.postOwnerMessage(db, id, { text: 'Unrelated room note', replyTo: null }));
   await run(db => workflow.approve(db, id, revision.id, people, undefined, evaluator));
+  await assert.rejects(run(db => workflow.meeting(db, id, {
+    type: 'start', revisionId: revision.id, previous: 0, roles: ['assignee'], agenda: 'Discuss work',
+    artifact: 'Summary', rounds: 1, minutes: 5,
+  })), /Meetings are unavailable/);
+  assert.ok((await view()).events.some(e => e.message.includes('without automatic repairs')));
   const privateNote = 'Private to candidate A ' + randomUUID();
   await run(async db => {
     const page = await changePage(db, id, 'Owner', { action: 'create', generation: 1, title: 'Reference',

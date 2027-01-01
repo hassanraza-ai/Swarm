@@ -71,6 +71,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run mobile -- ios
+      - name: Check iOS launch retry handling
+        run: bash tests/ios-link-smoke.sh
       - name: Start an iPhone simulator
         run: |
           DEVICE=$(xcrun simctl list devices available -j | node -e '
@@ -124,9 +126,7 @@ jobs:
         run: |
           plist=artifacts/ios/Build/Products/Debug-iphonesimulator/App.app/Info.plist
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleURLTypes:0:CFBundleURLSchemes:0' "$plist")" = swarmhq
-          xcodebuild test-without-building -project ios/App/Smoke.xcodeproj -scheme TaskLinks \
-            -destination "platform=iOS Simulator,id=$DEVICE" -parallel-testing-enabled NO \
-            -derivedDataPath artifacts/ios -resultBundlePath artifacts/TaskLinks.xcresult
+          bash scripts/ios-link-smoke.sh
       - name: Check the linked pairing screenshot
         if: ${{ !cancelled() && steps.task-link.outcome != 'skipped' }}
         run: |

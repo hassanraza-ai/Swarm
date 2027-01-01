@@ -141,6 +141,8 @@ export async function activity(db: Database, p: Project, message: string) {
 
 export async function meeting(db: Database, projectId: string, change: MeetingChange) {
   const p = await project(db, projectId);
+  requireCondition(!p.setup.direct?.compare || change.type !== 'start',
+    'Meetings are unavailable while comparing independent submissions.');
   await activity(db, p, await changeMeeting(db, p, (await revisions(db, p))[0], change));
 }
 
@@ -528,7 +530,8 @@ export async function approve(db: Database, projectId: string, revisionId: strin
     await authorizeAssignment(db, person.id, p.setup, 'review', review.runnerId);
     await db.query('INSERT INTO reviewers(revision_id,employee_id,name,title,runner_id,adapter) VALUES($1,$2,$3,$4,$5,$6)',
       [revisionId, person.id, person.name, person.title, review.runnerId, review.adapter]);
-    await activity(db, p, 'Owner requested independent review by ' + person.name + ' with up to two repairs per task');
+    await activity(db, p, 'Owner requested independent review by ' + person.name +
+      (p.setup.direct?.compare ? ' for both candidates without automatic repairs' : ' with up to two repairs per task'));
   }
   for (const { employeeId, roleId } of staffing) {
     const role = revision.plan.roles.find(item => item.id === roleId);

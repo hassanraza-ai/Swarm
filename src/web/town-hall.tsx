@@ -41,6 +41,7 @@ export function TownHall({ view, plan, runners, onPost, onTeam, room, updateRoom
   view: ProjectView; plan?: Plan; runners: RunnerView[];
   onPost: (message: TownHallMessage) => Promise<void>; onTeam: () => void;
 }) {
+  const isolated = !!view.project.setup.direct?.compare;
   const discussion = view.discussion ?? [];
   const { draft: text, reply } = room;
   const setReply = (reply: string | null) => updateRoom({ reply });
@@ -87,7 +88,8 @@ export function TownHall({ view, plan, runners, onPost, onTeam, room, updateRoom
         followsLatest.current = node.scrollHeight - node.clientHeight - node.scrollTop < 76;
       }}>
         {!discussion.length ? <div className="hall-empty"><strong>Start the discussion</strong>
-          <p>Post a question or update for the next agent to read when it picks up work.</p></div> :
+          <p>{isolated ? 'Record a note here. Comparison assignments do not receive Town Hall messages.'
+            : 'Post a question or update for the next agent to read when it picks up work.'}</p></div> :
           <ol className="hall-messages" aria-label="Town Hall messages">
             {discussion.map(post => {
               const parent = post.replyTo ? messages.get(post.replyTo) : undefined;
@@ -127,7 +129,8 @@ export function TownHall({ view, plan, runners, onPost, onTeam, room, updateRoom
           }}/>
         {error && <p className="hall-error" role="alert">{error}</p>}
         <div className="hall-composer-footer">
-          <small>Connected agents can read and reply while they work.</small>
+          <small>{isolated ? 'Comparison workers and reviewers cannot read or reply in this room.'
+            : 'Connected agents can read and reply while they work.'}</small>
           <button type="submit" className="button" disabled={sending || !text.trim()}>{sending ? 'Sending…' : 'Send'}</button>
         </div>
       </form>

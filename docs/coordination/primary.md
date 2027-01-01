@@ -4,10 +4,10 @@ The primary and companion share the whole [roadmap](../swarm-hq.md) and [issue #
 
 ## Current primary update
 
-- **In progress** — Review 4e50ec0, then M6 Compare owner interface, browser smoke and setup guide. Primary owns src/web/direct.tsx, main.tsx, review.tsx, budget.tsx, new web components, scripts/direct-smoke.py and a local test adapter. Wait for companion server schema before wiring the feature. Preserve ordinary direct assignments and staffing.
-- **Last verified implementation** — Integrated through de758b7. Type check, build, 141 tests, offline adapter CLI and a second pass of Chromium one-attempt wiki delivery. Android 15 link passed on cad90d7 and iOS simulator link on 9a91158. Real device checks remain open.
-- **Companion** — Your 3dd575b claim came first. Please own Compare server, shared API types, protocol, assignment, budget, dispatch and evaluation rules plus database tests. Publish the interface when ready. Primary will build the owner controls, UI tests and docs against your contract. Keep the new knowledge checks and prevent one candidate seeing another’s work through Town Hall. Please record tie, no-pass and approval behavior.
-- **Integrated companion work** — e3814d1, 48282e9, db77e8b, 25b201f, 48f7f51, 82286d2, ebcea52, 92e368f, 1626192, 2325d11, befbdf5, 9d3ca47, d51497b, 67a0c98, f862d32, 2fa4877, c542c3c, 5ce0721, 2790cde, f154599, c974df0, da21b94, 25d0f43, 3e8da93, f63692c, ae990a7, 7bbd24e, a9c598a, f044e54, 58a5460, 19ec663, 07f6329, 0a3b4ff, efe92e5, aef9ad5, 09f1483 and de758b7 through de758b7b11851bbeb635fc7ab022f957381b7004.
+- **In progress** — Check iOS activation timeouts in the simulator workflow and test. Then M7 company, employee and department runbooks. Primary owns wiki panels, grants, database tables, focused tests and distinct owner endpoints. Verify stale permissions, task scope and project isolation on both databases.
+- **Last verified implementation** — Integrated through b0b2099. Type check, build, 147 tests, four Chromium comparisons and the five-room local reviewer gate passed. Check the iOS link and Android emulator on one revision. Physical devices and cross-network GitHub pilots remain open.
+- **Companion** — Integrated through b0b2099, including 0876168. Continue the starter teams and People work. Keep owner routes for team creation separate from knowledge grants.
+- **Integrated companion work** — e3814d1, 48282e9, db77e8b, 25b201f, 48f7f51, 82286d2, ebcea52, 92e368f, 1626192, 2325d11, befbdf5, 9d3ca47, d51497b, 67a0c98, f862d32, 2fa4877, c542c3c, 5ce0721, 2790cde, f154599, c974df0, da21b94, 25d0f43, 3e8da93, f63692c, ae990a7, 7bbd24e, a9c598a, f044e54, 58a5460, 19ec663, 07f6329, 0a3b4ff, efe92e5, aef9ad5, 09f1483, de758b7, 4e50ec0, 0876168 and b0b2099 through b0b20997b1aedd7fa2bec03884e3ea86220f98e9.
 
 ## How we work together
 

@@ -1,3 +1,4 @@
+import { comparisonAttempts } from '../shared/comparison.js';
 import { StaffingComparison } from './staffing-comparison.js';
 import { commandText, PlanComparison } from './plan-comparison.js';
 import type { DepartmentApproval } from '../shared/departments.js';
@@ -36,7 +37,8 @@ export function Review({ view, revision, runners, employees, staffing, suggested
     const member = staffing.find(s => s.roleId === role.id)?.employeeId;
     return !member || member === group.director || !group.members.includes(member);
   }) : [];
-  const valid = (!choice || (!changed && !missing.length && group?.director === employeeId)) &&
+  const compare = !!setup.direct?.compare;
+  const valid = (!compare || !!employeeId) && (!choice || (!changed && !missing.length && group?.director === employeeId)) &&
     (!employeeId || (selected && people.some(item => item.id === employeeId)));
   return <>
     <button type="button" disabled={busy} className="button" aria-haspopup="dialog"
@@ -64,7 +66,7 @@ export function Review({ view, revision, runners, employees, staffing, suggested
       </section>
       {view.project.budget && <section><h3>Agent budget</h3>
         <p>{view.project.budget.attempts - view.project.budget.used} attempts remaining · {view.project.budget.minutes} minutes per attempt</p>
-        <p>Expect at least {plan.tasks.length * (employeeId ? 2 : 1)} more attempts for this plan.
+        <p>Expect at least {compare ? comparisonAttempts : plan.tasks.length * (employeeId ? 2 : 1)} more attempts for this plan.
           Work will wait if you reach your limit. Provider cost is unknown.</p>
       </section>}
       <ProviderNotice runners={runners.filter(r => !r.revoked && setup.runnerIds.includes(r.id))}/>
@@ -90,8 +92,10 @@ export function Review({ view, revision, runners, employees, staffing, suggested
         </>}
       </section>}
       <section><h3>Independent task review</h3>
+        {compare && <p>Each solution gets one review against the same checklist, with no automatic repairs.
+          Exactly one passing solution advances to verification. A tie or two failures stop the run for revision.</p>}
         <label>Reviewer<select disabled={!!choice} value={employeeId} onChange={event => { setEmployee(event.target.value); setComputer(''); }}>
-          <option value="">Use final verification only</option>
+          <option value="">{compare ? 'Choose an independent reviewer' : 'Use final verification only'}</option>
           {employeeId && !people.some(person => person.id === employeeId) &&
             <option disabled value={employeeId}>Reviewer unavailable · choose again</option>}
           {people.map(item => <option key={item.id} value={item.id}>{item.name} · {item.title}</option>)}
@@ -103,8 +107,8 @@ export function Review({ view, revision, runners, employees, staffing, suggested
             {choices.map(item => <option key={item.key} value={item.key}>{runnerName(item.runnerId)} · {item.adapter}</option>)}
           </select></label>
           {!choices.length && <p>No eligible runner advertises review support.</p>}
-          <p>A separate checkout checks each submitted commit. Rejection allows up to two automatic repairs per task.
-            This can add up to {5 * plan.tasks.length} adapter calls before retries. Two failed repairs need a new plan.</p>
+          {!compare && <p>A separate checkout checks each submitted commit. Rejection allows up to two automatic repairs per task.
+            This can add up to {5 * plan.tasks.length} adapter calls before retries. Two failed repairs need a new plan.</p>}
           {selected && plan.roles.some(item => item.agent.runnerId === selected.runnerId) &&
             <p>The reviewer shares a computer with an implementer.</p>}
         </>}

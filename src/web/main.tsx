@@ -1,3 +1,5 @@
+import { directStaffing, comparisonAttempts } from '../shared/comparison.js';
+import { CompareOptions } from './compare-options.js';
 import { Routines } from './routines.js';
 import { Deliverables } from './deliverables.js';
 import { ComputerQueue } from './computer-queue.js';
@@ -112,7 +114,8 @@ function SetupFields({ employees, runners, workspace, setup, onSubmit, busy }: {
   employees: Employee[]; runners: RunnerView[]; workspace: WorkspaceSettings; setup?: ProjectSetup;
   onSubmit: (setup: ProjectSetup & { sourcePath?: string }, feedback?: string) => void; busy: boolean;
 }) {
-  const [direct, setDirect] = useState(!!setup?.direct);
+  const [mode, setMode] = useState(setup?.direct?.compare ? 'compare' : setup?.direct ? 'direct' : 'managed');
+  const direct = mode !== 'managed', compare = mode === 'compare';
   const [source, setSource] = useState(setup ? (setup.repository === 'local' ? 'new' : 'github') : workspace.local ? 'new' : 'github');
   const local = source !== 'github';
   const active = runners.filter(runner => !runner.revoked && (!local || runner.id === workspace.localRunnerId));
@@ -141,9 +144,10 @@ function SetupFields({ employees, runners, workspace, setup, onSubmit, busy }: {
   }
   if (native && setup?.direct) return <p>Open this project in your signed-in browser to revise the assignment and verification command.</p>;
   return <form className="form" onSubmit={submit}>
-    {!native && <label>Workflow<select value={direct ? 'direct' : 'managed'} onChange={event => setDirect(event.target.value === 'direct')}>
+    {!native && <label>Workflow<select value={mode} onChange={event => setMode(event.target.value)}>
       <option value="managed">Managed project</option>
       <option value="direct">Direct assignment</option>
+      <option value="compare">Compare two solutions</option>
     </select></label>}
     {setup && !direct && <label>Planning instructions<textarea name="feedback" required placeholder="What should the agents do next?" rows={3}/></label>}
     <div className="form-grid"><label>Project name<input name="name" maxLength={100} required autoComplete="off"
@@ -162,8 +166,8 @@ function SetupFields({ employees, runners, workspace, setup, onSubmit, busy }: {
       placeholder="What should the agents deliver?"/></label>
     <label>Constraints<textarea name="constraints" rows={2} defaultValue={setup?.constraints}
       placeholder="Project rules, dependencies, or scope limits"/></label>
-    {direct && <DirectFields employees={employees} initial={setup?.direct}/>}
-    <BudgetFields key={String(direct)} limits={setup?.limits ?? (direct ? { attempts: 1, minutes: 30 } : undefined)}/>
+    {direct && <DirectFields compare={compare} choices={leads} employees={employees} initial={setup?.direct}/>}
+    <BudgetFields key={mode} compare={compare} limits={setup?.limits ?? (direct ? { attempts: compare ? comparisonAttempts : 1, minutes: 30 } : undefined)}/>
     <fieldset><legend>Eligible runners</legend>
       {active.length ? <div className="choices">{active.map(runner => <label key={runner.id} className="choice">
         <input type="checkbox" checked={local || selected.includes(runner.id)} disabled={local}
@@ -172,7 +176,7 @@ function SetupFields({ employees, runners, workspace, setup, onSubmit, busy }: {
       </label>)}</div> : <p className="muted">Enroll a runner before creating a project.</p>}
     </fieldset>
     <div className="form-grid">
-      <label>{direct ? 'Implementation adapter' : 'Lead agent'}<select value={leadValue} onChange={event => setLead(event.target.value)} required>
+      <label>{compare ? 'First implementation adapter' : direct ? 'Implementation adapter' : 'Lead agent'}<select value={leadValue} onChange={event => setLead(event.target.value)} required>
         <option value="" disabled>Choose an adapter</option>
         {leads.map(option => <option key={option.key} value={option.key}>{option.label}</option>)}
       </select></label>
@@ -182,8 +186,8 @@ function SetupFields({ employees, runners, workspace, setup, onSubmit, busy }: {
       </select></label>
     </div>
     <ProviderNotice runners={eligible}/>
-    <Button submit disabled={busy || !leadValue || !publisherValue || (direct && !employees.some(person => !person.paused))}>
-      {direct ? 'Prepare assignment' : setup ? 'Start revised planning' : 'Start planning'}</Button>
+    <Button submit disabled={busy || !leadValue || !publisherValue || (direct && employees.filter(person => !person.paused).length < (compare ? 3 : 1))}>
+      {compare ? 'Prepare comparison' : direct ? 'Prepare assignment' : setup ? 'Start revised planning' : 'Start planning'}</Button>
   </form>;
 }
 
@@ -276,7 +280,7 @@ function ProjectPage({ view, runners, workspace, refresh, room, updateRoom, empl
   const confirmedMailbox = consent && consent.revision === revision?.id &&
     consent.repository === workspace.mailbox?.repository && consent.repositoryId === workspace.mailbox.repositoryId
     ? workspace.mailbox : undefined;
-  const people = project.setup.direct ? [{ roleId: 'assignee', employeeId: project.setup.direct.employeeId }]
+  const people = project.setup.direct ? directStaffing(project.setup.direct)
     : room.staffing?.revisionId === revision?.id ? room.staffing?.people ?? [] : [];
   const [teamVersion, setTeamVersion] = useState(0);
   const suggestedReviewer = room.staffing?.revisionId === revision?.id ? room.staffing?.reviewerId : undefined;
@@ -327,6 +331,12 @@ function ProjectPage({ view, runners, workspace, refresh, room, updateRoom, empl
     <ErrorNotice>{error}</ErrorNotice>
     {(project.budget?.held || section === 'Overview') ? <RunBudget project={project} runners={runners} busy={busy}
       increase={change => void action('budget', change)}/> : null}
+    {project.setup.direct?.compare && project.phase === 'blocked' && section === 'Office' &&
+      <section className="panel decision inline wrap"><strong>Comparison paused</strong>
+        <Button secondary onClick={() => setSection('Tasks')}>View comparison</Button>
+      </section>}
+    {project.setup.direct?.compare && (section === 'Plan' || section === 'Overview' || section === 'Tasks') &&
+      <CompareOptions view={view}/>}
     {project.question && <section className="panel decision"><h2>Decision needed</h2><p>{project.question.prompt}</p>
       <div className="inline wrap">{project.question.options.map(option => <Button key={option} secondary
         onClick={() => setAnswer(option)}>{option}</Button>)}</div>
