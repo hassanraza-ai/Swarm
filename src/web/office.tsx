@@ -3,7 +3,7 @@ import { teamWall, WallPanel } from './wall.js';
 import type { CardSummary } from '../shared/cards.js';
 import type { ProjectSummary } from '../shared/views.js';
 import { useEffect, useState } from 'react';
-import type { Desk } from './desks.js';
+import { officeStatus, type Desk } from './desks.js';
 import { ViewControls, withSceneFallback } from './renderer.js';
 
 const SceneBoundary = withSceneFallback(() => import('./scene.js'));
@@ -65,12 +65,15 @@ export function Office({ desks, selected, select, tasks, discuss, zoomed, angle,
         <time dateTime={contact.lastSeen}>{new Date(contact.lastSeen).toLocaleString()}</time>
       </p>}
       {notice && <p role="status">{notice}</p>}
+      {active.stopping && <p role="status">Stop requested. The last update showed a running job. Check the computer to confirm it stopped.</p>}
       {booking && otherRoom && <div className="decision">
         <p>{active.state === 'Booked elsewhere' ? 'Assigned' : 'Last reported'} in <strong>{otherRoom.name}</strong>
           {' · '}{booking.desk === '$reviewer' ? 'Review' : booking.role} · Attempt {booking.attempt}</p>
         <button type="button" className="text-link" onClick={() => open(booking)}>Open {booking.title} →</button>
       </div>}
-      {active.current && !booking && active.state !== 'Status unknown' && <p><strong>{active.current.label}</strong> · Attempt {active.current.attempt}</p>}
+      {active.current && !booking && active.state !== 'Status unknown' && <p><strong>{active.current.label}</strong>
+        {active.current.attempt > 0 && <> · {active.stopping || active.current.status === 'queued' || active.state === 'Offline'
+          ? 'Last attempt' : 'Attempt'} {active.current.attempt}</>}</p>}
       {submission && <section className="decision" aria-label="Under review">
         <h3>Submitted changes</h3>
         <p>{submission.summary}</p>
@@ -84,7 +87,7 @@ export function Office({ desks, selected, select, tasks, discuss, zoomed, angle,
       <h3>Assignments</h3>
       {!active.cards.length && <p>{active.id === '$lead' ? 'Coordinates planning and decisions in Town Hall.' : 'No assigned tasks.'}</p>}
       {active.cards.map(({ key, task, state, waiting, job }) => <details key={task.id}>
-        <summary>{task.title} <small>· {['Status unknown', 'Offline'].includes(active.state) ? 'last known: ' : ''}{state}</small></summary>
+        <summary>{task.title} <small>· {officeStatus(active, state)}</small></summary>
         <p><a href={'#task/' + key}>Open task details</a></p>
         <p>{task.instructions}</p>
         {waiting.length > 0 && <p>Waiting for {waiting.join(', ')}</p>}

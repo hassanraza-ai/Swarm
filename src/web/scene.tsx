@@ -46,9 +46,12 @@ function Station({ desk, selected, index, focus, zoom }: {
   const shirt = ['#4979a5','#d58155','#627955'][index];
   const skin = ['#b67954','#e2aa78','#915f45'][index];
   const reviewing = desk.state === 'Reviewing';
-  const light = desk.booking ? '#a1aee5' : desk.state === 'Working' ? '#51dfb2'
+  const paused = desk.stopping || desk.state === 'Room paused';
+  const disconnected = ['Offline', 'Lost contact', 'Status unknown'].includes(desk.state);
+  const seat = disconnected ? '#acbab8' : '#37504f';
+  const light = paused ? '#523e2b' : disconnected ? '#435052' : desk.booking ? '#a1aee5'
+    : desk.state === 'Working' ? '#51dfb2'
     : reviewing ? '#263345' : desk.state === 'Planning' ? '#aacfeb'
-    : ['Offline', 'Status unknown'].includes(desk.state) ? '#708081'
     : ['Needs answer','Blocked'].includes(desk.state) ? '#ff9956' : '#c6e8de';
   return <group position={[(index-1)*2.9,0,.4]} onClick={event => { event.stopPropagation(); focus(); }}
     onDoubleClick={event => { event.stopPropagation(); zoom(); }}>
@@ -58,7 +61,11 @@ function Station({ desk, selected, index, focus, zoom }: {
     <Block at={[0,1.14,.5]} size={[.13,.37,.12]} color="#243033"/>
     <Block at={[0,1.53,.5]} size={[1.06,.67,.11]} color="#253336"/>
     <Block at={[0,1.53,.563]} size={[.94,.55,.025]} color={light}/>
-    {reviewing ? <>
+    {disconnected ? <group position={[0,1.53,.584]} rotation={[0,0,Math.PI / 4]}>
+      <Block at={[0,0,0]} size={[.46,.08,.024]} color="#e3b7a4"/>
+      <Block at={[0,0,0]} size={[.08,.46,.026]} color="#e3b7a4"/>
+    </group> : paused ? [-1,1].map(side =>
+      <Block key={side} at={[.11*side,1.53,.583]} size={[.1,.34,.025]} color="#ffd584"/>) : reviewing ? <>
       <Block at={[-.09,1.66,.583]} size={[.65,.07,.025]} color="#ff9987"/>
       <Block at={[-.04,1.52,.583]} size={[.75,.07,.025]} color="#84e0af"/>
       <Block at={[-.14,1.38,.583]} size={[.55,.07,.025]} color="#84e0af"/>
@@ -66,9 +73,9 @@ function Station({ desk, selected, index, focus, zoom }: {
     <Block at={[0,.99,-.12]} size={[.8,.05,.26]} color="#494e4c"/>
     <Block at={[.81,1.09,.1]} size={[.18,.26,.18]} color="#faf0d6"/>
     <Block at={[0,.38,-.78]} size={[.14,.65,.14]} color="#48565a"/>
-    <Block at={[0,.69,-.78]} size={[.77,.15,.75]} color="#37504f"/>
-    <Block at={[0,1,-1.1]} size={[.77,.8,.14]} color="#37504f"/>
-    {!desk.booking && !['Offline', 'Status unknown'].includes(desk.state) && <group>
+    <Block at={[0,.69,-.78]} size={[.77,.15,.75]} color={seat}/>
+    <Block at={[0,1,-1.1]} size={[.77,.8,.14]} color={seat}/>
+    {!paused && !desk.booking && !disconnected && <group>
       <Block at={[0,1.15,-.77]} size={[.63,.82,.51]} color={shirt}/>
       {[-1,1].map(side => <group key={side}>
         <Arm side={side} skin={skin} shirt={shirt} working={desk.state === 'Working'}/>

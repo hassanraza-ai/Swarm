@@ -104,13 +104,55 @@ def check(browser, width):
     assert not scenes
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
 
+    if width != 375:
+        press('3D room')
+        expect(camera).to_be_visible(timeout=15000)
+        assert scenes
+
+    def sync():
+        page.evaluate("window.dispatchEvent(new Event('online'))")
+
+    # Model the outstanding lease, a selective exception, loss of contact,
+    # and requeue. The visible controls must never mutate these fixtures.
+    original = job.copy()
+    job.update(status='running', error=None)
+    project.update(phase='executing')
+    control = dict(version=1, paused=True, active=1, queued=0, publishing=0)
+    api['workspace']['control'] = control
+    sync()
+    expect(desk).to_contain_text('Stop requested')
+    expect(page.get_by_label('Personal board')).to_contain_text('Last attempt 2')
+    page.get_by_role('button', name=re.compile('^Team wall')).first.press('Enter')
+    panel = page.get_by_role('dialog', name='Team wall')
+    expect(panel.get_by_role('button', name='Active 0')).to_be_visible()
+    expect(panel.get_by_role('button', name='Pending 1')).to_be_visible()
+    expect(panel).to_contain_text('Stop requested')
+    page.keyboard.press('Escape')
+    control.update(version=2, keep=dict(id='demo', generation=1, name='Reports'))
+    api['runners'][0].update(lastSeen=datetime.now(timezone.utc).isoformat())
+    sync()
+    expect(desk).to_contain_text('Working')
+    api['runners'][0].update(revoked=True)
+    sync()
+    expect(desk).to_contain_text('Offline')
+    expect(page.get_by_label('Personal board')).to_contain_text('Lost contact')
+    api['runners'][0].update(revoked=False)
+    job.update(status='queued')
+    control.pop('keep')
+    control.update(version=3, active=0, queued=1)
+    sync()
+    expect(desk).to_contain_text('Room paused')
+    job.update(original)
+    project.update(phase='blocked')
+    del api['workspace']['control']
+    sync()
+    expect(desk).to_contain_text('Blocked')
+    assert not writes
+
     if width == 375:
         press('Team board →')
         page.get_by_role('link', name='Check columns', exact=True).first.press('Enter')
     else:
-        press('3D room')
-        expect(camera).to_be_visible(timeout=15000)
-        assert scenes
         screen = page.locator('.wall-screen')
         expect(screen).to_be_in_viewport()
         bounds = screen.bounding_box()
