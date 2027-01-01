@@ -7,6 +7,7 @@ import test from 'node:test';
 import pg from 'pg';
 import { migrate, transaction, type Database } from '../src/server/db.js';
 import { hire, manageEmployee } from '../src/server/employees.js';
+import { maintainProjects, prepareSharedRoutines } from '../src/server/maintenance.js';
 import { LocalStore, localRunnerId } from '../src/server/local-store.js';
 import { advanceRoutine, changeRoutine, dueProjects, readRoutine, routineChange } from '../src/server/routines.js';
 import * as workflow from '../src/server/workflow.js';
@@ -120,6 +121,77 @@ test('recurring direct proposals respect holds, coalesce missed dates and never 
   }
 });
 
+test('a failed package write cannot starve later proposals or lease recovery', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'swarm-maintenance-'));
+  const store = await LocalStore.open(root);
+  try {
+    const token = await store.setLocalRunner({ ...pc, slots: 2 });
+    const brief = await store.transaction('catalog', setup);
+    const first = await store.createProject(brief);
+    const second = await store.createProject({ ...brief, name: 'Second report' });
+    const rooms = [first, second];
+    const inspect = (project: string) => store.transaction({ project, readOnly: true }, async db =>
+      (await db.query("SELECT status,losses FROM jobs WHERE mode='inspect' ORDER BY generation")).rows);
+    const write = (project: string, sql: string) => store.transaction({ project }, db => db.query(sql));
+    // Fail during the final event write, after the job or generation has
+    // changed. The entire first transaction must still roll back.
+    const fail = () => write(first, `CREATE TRIGGER fixture_failure BEFORE INSERT ON events
+      BEGIN SELECT RAISE(ABORT, 'private fixture detail'); END`);
+    const repair = () => write(first, 'DROP TRIGGER fixture_failure');
+    const failure = { message: '1 project check failed.' };
+    assert.ok(await store.claim(token));
+    assert.ok(await store.claim(token));
+    for (const project of rooms) await write(project, "UPDATE jobs SET lease_until='2000-01-01T00:00:00.000Z'");
+    await fail();
+    for (let tick = 0; tick < 2; tick++) {
+      await assert.rejects(store.sweep(), failure);
+      assert.deepEqual(await inspect(first), [{ status: 'running', losses: 0 }]);
+      assert.deepEqual(await inspect(second), [{ status: 'queued', losses: 1 }]);
+    }
+    await repair();
+    await store.sweep();
+    assert.deepEqual(await inspect(first), [{ status: 'queued', losses: 1 }]);
+
+    for (const [index, project] of rooms.entries()) {
+      await store.transaction({ project }, async db => {
+        await delivered(db, project);
+        await changeRoutine(db, project, true, { ...schedule, due: new Date(start + day + index).toISOString() }, start);
+      });
+    }
+    const state = (project: string) => store.transaction({ project, readOnly: 'with-catalog' }, async db => {
+      const view = await readRoutine(db, project, true);
+      return [view.generation, view.routine?.remaining];
+    });
+    const tick = () => store.prepareRoutines(start + 2 * day);
+    await fail();
+    for (let i = 0; i < 2; i++) {
+      await assert.rejects(tick(), failure);
+      assert.deepEqual(await state(first), [1, 2]);
+      assert.deepEqual(await state(second), [2, 1]);
+    }
+    await repair();
+    await tick();
+    for (const project of rooms) {
+      assert.deepEqual(await state(project), [2, 1]);
+      assert.equal((await inspect(project)).length, 2);
+    }
+  } finally {
+    await store.stop();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('maintenance stops between projects on shutdown even after a partial failure', async () => {
+  const controller = new AbortController();
+  const seen: string[] = [];
+  await assert.rejects(maintainProjects(['first', 'second', 'third'], controller.signal, async project => {
+    seen.push(project);
+    if (project === 'first') throw Error('private driver error');
+    controller.abort();
+  }), { message: '1 project check failed.' });
+  assert.deepEqual(seen, ['first', 'second']);
+});
+
 const connectionString = process.env.SWARM_TEST_DATABASE_URL;
 test('two coordinators prepare one proposal per occurrence and a revoked runner stops future scheduling',
   { skip: !connectionString }, async () => {
@@ -147,6 +219,44 @@ test('two coordinators prepare one proposal per occurrence and a revoked runner 
       await tick(start + 8 * day);
       assert.equal((await transaction(pool, db => readRoutine(db, project, false))).routine?.state, 'unavailable');
       assert.equal((await pool.query('SELECT id FROM jobs')).rowCount, 1);
+    } finally {
+      await pool.end();
+      await admin.query('DROP SCHEMA IF EXISTS ' + schema + ' CASCADE');
+      await admin.end();
+    }
+  });
+
+test('a rejected PostgreSQL schedule update rolls back only its own generation and retries once repaired',
+  { skip: !connectionString }, async () => {
+    const schema = 'maintenance_' + randomUUID().replaceAll('-', '');
+    const admin = new pg.Pool({ connectionString });
+    const pool = new pg.Pool({ connectionString, options: '-c search_path=' + schema });
+    try {
+      await admin.query('CREATE SCHEMA ' + schema);
+      await migrate(pool);
+      const first = randomUUID(), second = randomUUID();
+      await transaction(pool, async db => {
+        const brief = await setup(db);
+        await db.query('INSERT INTO runners(id,registration,token_hash) VALUES($1,$2,$3)', [localRunnerId, pc, randomUUID()]);
+        for (const [index, project] of [first, second].entries()) {
+          await db.query("INSERT INTO projects(id,setup,phase) VALUES($1,$2,'planning')", [project, brief]);
+          await delivered(db, project);
+          await changeRoutine(db, project, false, { ...schedule, days: index ? 7 : 1,
+            due: new Date(start + day + index).toISOString() }, start);
+        }
+      });
+      // Fail at the last write in the daily room, after enqueueing inspect.
+      await pool.query('ALTER TABLE recurring_work ADD CONSTRAINT fixture_failure CHECK (days <> 1 OR remaining = 2)');
+      const tick = () => prepareSharedRoutines(pool, start + 2 * day, new AbortController().signal);
+      const jobs = async () => (await pool.query('SELECT project_id, generation, mode FROM jobs ORDER BY project_id')).rows;
+      for (let i = 0; i < 2; i++) {
+        await assert.rejects(tick(), { message: '1 project check failed.' });
+        assert.deepEqual(await jobs(), [{ project_id: second, generation: 2, mode: 'inspect' }]);
+        assert.deepEqual(await transaction(pool, db => dueProjects(db, start + 2 * day)), [first]);
+      }
+      await pool.query('ALTER TABLE recurring_work DROP CONSTRAINT fixture_failure');
+      await Promise.all([tick(), tick()]);
+      assert.deepEqual(await jobs(), [first, second].sort().map(project_id => ({ project_id, generation: 2, mode: 'inspect' })));
     } finally {
       await pool.end();
       await admin.query('DROP SCHEMA IF EXISTS ' + schema + ' CASCADE');

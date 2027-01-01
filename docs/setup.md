@@ -409,4 +409,6 @@ After a direct assignment delivers, open **Tools → Recurring work** in the own
 
 The coordinator checks every 30 seconds while running. It waits for the current delivery, local application and any company, employee or assigned computer pause to clear. A late start prepares a single proposal for missed dates and then uses the next future slot. One delivered run is required before another proposal. Repeated checks and restarts cannot issue the same proposal twice. A manual revision, cancellation, budget change or ineligible assignment ends the schedule. Review the reason in Tools and create a new schedule when ready.
 
+If a storage error interrupts one proposal, its transaction rolls back. The coordinator continues checking other due rooms and retries the affected room on a later check. The desktop also checks expired leases independently in each package. The server log reports the number of failed project checks. Check storage availability before changing schedules.
+
 The schedule lives in this workspace. Activity stays with the project. Moving a project package to another installation does not enable future proposals there. Scheduling currently supports direct work on a daily or weekly cadence. Event triggers and unattended approvals are unavailable.
