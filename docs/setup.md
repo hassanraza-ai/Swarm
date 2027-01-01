@@ -125,6 +125,8 @@ The generated config uses the built-in Codex adapter and one concurrent job slot
 
 Set `"publisher": true` in the config of the computer that should verify the integration and open the pull request. Authenticate that computer using `gh auth login`. Enable Git access to the target repository on each runner. For GitHub HTTPS credentials managed by the GitHub CLI, run `gh auth setup-git`. Set up both capabilities before enrollment. Runners make outbound connections to Swarm and the tools they use. A runner keeps downloaded Git objects under its configured work root and creates a fresh worktree for each job.
 
+The runner keys its Git cache by the full repository address, including the case of local paths. The first job after this upgrade downloads the required objects again. Earlier caches remain on disk. If a job reports a mismatched cached Git remote, stop the runner, verify the assigned repository and inspect the runner’s Git configuration. After resolving any unexpected changes, move the `repositories` directory under the runner’s work root aside and restart to rebuild it. Keep the project package and its `repository` directory intact.
+
 ### Pair from a second PC
 
 1. On that computer, run `npm run runner -- pair .runner/config.json`. Leave it open. It prints the dashboard address and a twelve-character code valid for ten minutes.

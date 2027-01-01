@@ -1,7 +1,7 @@
 import type { Progress } from '../shared/metering.js';
 import { createHash } from 'node:crypto';
 import { access, mkdir, mkdtemp, rename, rm } from 'node:fs/promises';
-import { basename, join } from 'node:path';
+import { basename, isAbsolute, join } from 'node:path';
 import { z } from 'zod';
 import { adapterJob, completionSchemas, sha, type Commit, type RunnerJob, type TownHallConnection, type TownHallMessage } from '../shared/protocol.js';
 import { runAdapter } from './adapter.js';
@@ -20,9 +20,12 @@ export async function perform(job: RunnerJob, config: Config, options: RunOption
   const { project, input } = job;
   const { signal, progress, confirmLease } = options;
   const isLocal = project.repository === 'local';
-  if (isLocal && !project.localRepository) throw new Error('Local repository was not assigned by the app');
+  if (isLocal && (!project.localRepository || !isAbsolute(project.localRepository))) {
+    throw new Error('The app must assign an absolute local repository path');
+  }
+  if (!isLocal && project.localRepository !== undefined) throw new Error('GitHub jobs cannot specify a local repository');
   const repository = project.localRepository ?? project.repository.replace(/\.git$/, '');
-  const origin = isLocal ? repository : repository + '.git';
+  const origin = isLocal ? (process.platform === 'win32' ? repository.replaceAll('\\', '/') : repository) : repository + '.git';
   const target = 'refs/heads/' + project.branch;
   const prefix = 'swarm/' + project.id + '/' + project.generation;
   const githubSlug = repository.slice('https://github.com/'.length);
@@ -30,7 +33,9 @@ export async function perform(job: RunnerJob, config: Config, options: RunOption
   const opts = { signal, env: transport };
   const cache = join(config.workRoot, 'repositories');
   await mkdir(cache, { recursive: true, mode: 0o700 });
-  const mirror = join(cache, createHash('sha256').update(repository.toLowerCase()).digest('hex'));
+  // File systems may distinguish paths that differ only in case. Never reuse an
+  // older case-folded cache, even if its original remote still exists.
+  const mirror = join(cache, createHash('sha256').update('v2\0').update(origin).digest('hex'));
   const directory = await mkdtemp(join(config.workRoot, 'job-'));
   const workspace = join(directory, basename(directory));
   let worktreeReady = false;
@@ -39,14 +44,14 @@ export async function perform(job: RunnerJob, config: Config, options: RunOption
   const gh = (args: string[], label: string, input?: string) =>
     checked('gh', args, label, { ...opts, cwd: workspace, input });
   const lookup = async (ref: string) => {
-    const remote = await git(['ls-remote', '--exit-code', '--refs', 'origin', ref], 'Look up ' + ref);
+    const remote = await git(['ls-remote', '--exit-code', '--refs', origin, ref], 'Look up ' + ref);
     return sha.parse(remote.split(/\s/)[0]);
   };
   const haveCommit = async (revision: string) => (await execute('git',
     ['cat-file', '-e', revision + '^{commit}'], { ...opts, cwd: mirror })).code === 0;
   const download = async (revision: string) => {
     if (await haveCommit(revision)) return;
-    const result = await execute('git', ['fetch', '--no-tags', '--no-write-fetch-head', 'origin',
+    const result = await execute('git', ['fetch', '--no-tags', '--no-write-fetch-head', origin,
       revision + ':refs/swarm-cache/' + revision], { ...opts, cwd: mirror });
     if (result.code !== 0 && !(await haveCommit(revision))) throw commandError('Fetch commit ' + revision, result);
   };
@@ -72,13 +77,21 @@ export async function perform(job: RunnerJob, config: Config, options: RunOption
       const seed = await mkdtemp(join(cache, 'setup-'));
       try {
         await checked('git', ['init', '--bare', seed], 'Initialize local repository cache', opts);
-        await git(['remote', 'add', 'origin', origin], 'Configure GitHub repository', seed);
+        await git(['remote', 'add', 'origin', origin], 'Configure repository cache', seed);
         try { await rename(seed, mirror); }
         catch (error) {
           // Another runner process may have initialized the same cache.
           try { await access(join(mirror, 'HEAD')); } catch { throw error; }
         }
       } finally { await rm(seed, { recursive: true, force: true }); }
+    }
+    // Worktrees expose origin to adapters. Require one matching URL and no
+    // alternate push destination. Runner transfers use the assignment directly,
+    // even if a later tool changes the remote while the job is in progress.
+    const remote = await git(['config', '--local', '--null', '--get-regexp', '^remote\\.origin\\.(url|pushurl)$'],
+      'Check cached Git remote');
+    if (remote !== 'remote.origin.url\n' + origin + '\0') {
+      throw new Error('Cached Git remote does not match the assigned repository');
     }
     const latest = await lookup(target);
     if (job.mode === 'inspect') return { sha: latest };
@@ -143,9 +156,9 @@ export async function perform(job: RunnerJob, config: Config, options: RunOption
         }
 
         await confirmLease();
-        const previous = await git(['ls-remote', '--heads', 'origin', destination], 'Inspect integration branch');
+        const previous = await git(['ls-remote', '--heads', origin, destination], 'Inspect integration branch');
         const expected = previous ? sha.parse(previous.split(/\s/)[0]) : '';
-        await work(['push', '--force-with-lease=' + destination + ':' + expected, 'origin', integrated + ':' + destination],
+        await work(['push', '--force-with-lease=' + destination + ':' + expected, origin, integrated + ':' + destination],
           'Publish verified integration branch');
         const beforePr = await lookup(target);
         if (beforePr !== candidate) {
@@ -204,7 +217,7 @@ export async function perform(job: RunnerJob, config: Config, options: RunOption
     const commit = sha.parse(await work(['rev-parse', 'HEAD'], 'Resolve task commit'));
     const ref = prefix + '/' + task.id + '/' + job.attempt;
     await confirmLease();
-    await work(['push', 'origin', commit + ':refs/heads/' + ref], 'Publish task commit');
+    await work(['push', origin, commit + ':refs/heads/' + ref], 'Publish task commit');
     return { ...implementation, task: task.id, ref, sha: commit };
   } finally {
     if (worktreeReady) {
