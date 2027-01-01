@@ -1,3 +1,4 @@
+import { agentModes } from '../src/shared/protocol.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
@@ -8,7 +9,7 @@ import { departmentWork } from '../src/shared/departments.js';
 import { changeDepartment, departmentChange, departments } from '../src/server/departments.js';
 import { directory, hire, manageEmployee } from '../src/server/employees.js';
 import { LocalStore, localRunnerId } from '../src/server/local-store.js';
-import { approve, complete, identifyRunner } from '../src/server/workflow.js';
+import { approve, complete, identifyRunner, raiseBudget } from '../src/server/workflow.js';
 
 test('department membership requires a distinct roster including its director and accepts no authorization fields', () => {
   const director = randomUUID();
@@ -85,6 +86,70 @@ test('department queues share employee capacity, survive restart and stay outsid
     assert.deepEqual(await store.board(), board);
     assert.deepEqual(await store.transaction('catalog', directory), employees);
     assert.equal(await store.claim(token), null);
+  } finally {
+    await store.stop();
+    await rm(root, { recursive: true, force: true, maxRetries: 3 });
+  }
+});
+
+test('director review waits for the shared run budget after roster retirement and package restart', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'swarm-delegation-'));
+  let store = await LocalStore.open(root);
+  try {
+    const add = (name: string) => store.transaction('catalog', db => hire(db, { name, title: name, managerId: null }));
+    const director = await add('Director'), writer = await add('Writer'), helper = await add('Unassigned');
+    const roster = { name: 'Docs', director: director.id, members: [director.id, writer.id, helper.id] };
+    const group = await store.transaction('catalog', db => changeDepartment(db, { type: 'create', roster }));
+    const registration = { name: 'PC', publisher: true, timed: true as const, slots: 2,
+      adapters: [{ name: 'demo', modes: [...agentModes] }] };
+    const token = await store.setLocalRunner(registration);
+    const agent = { runnerId: localRunnerId, adapter: 'demo' };
+    const limits = { attempts: 1, minutes: 2 };
+    const project = await store.createProject({ name: 'Doc', branch: 'main', repository: 'local', objective: 'Write',
+      constraints: '', runnerIds: [localRunnerId], publisherId: localRunnerId, lead: agent, limits });
+    const revision = randomUUID();
+    const plan = { summary: 'Plan', teams: [{ id: 'dev', name: 'Developers', mission: 'Write' }],
+      roles: [{ id: 'writer', title: 'Author', team: 'dev', agent }],
+      tasks: [{ id: 'write', title: 'Write', instructions: 'Write', role: 'writer', dependsOn: [], acceptance: ['Check'] }],
+      checks: [{ executable: 'npm', args: ['test'] }] };
+    await store.transaction({ project }, async db => {
+      await db.query("UPDATE projects SET phase='review',base=$1", ['a'.repeat(40)]);
+      await db.query("UPDATE jobs SET status='done'");
+      await db.query('INSERT INTO revisions(id,project_id,generation,number,plan) VALUES($1,$2,1,1,$3)', [revision, project, plan]);
+    });
+    const start = (employeeId: string) => store.transaction({ project }, db => approve(db, project, revision,
+      [{ roleId: 'writer', employeeId }], undefined, { ...agent, employeeId: director.id }, { ...group, ...limits }));
+    await assert.rejects(start(randomUUID()), /department member/);
+    const pause = (paused: boolean) => store.transaction('catalog', db => manageEmployee(db, director.id, { type: 'pause', paused }));
+    await pause(true);
+    await assert.rejects(start(writer.id), /available reviewer/);
+    assert.equal((await store.detail(project)).revisions[0].department, undefined);
+    await pause(false);
+    await start(writer.id);
+    await store.transaction('catalog', db => changeDepartment(db, { type: 'archive', ...group }));
+    const task = await store.claim(token);
+    assert.ok(task && task.job.mode === 'implement');
+    await store.transaction({ project }, async db => complete(db, await identifyRunner(db, token), task.job.id,
+      task.lease, { ok: true, result: { task: 'write', ref: 'swarm/' + project + '/1/write/1', sha: 'b'.repeat(40),
+        summary: 'Done', checks: ['Check'] } }));
+    await store.stop();
+    store = await LocalStore.open(root);
+    const next = await store.setLocalRunner(registration);
+    const view = await store.detail(project);
+    assert.deepEqual(view.project.budget, { ...limits, used: 1, held: 1 });
+    const receipt = { ...group, ...limits, name: roster.name, director: director.id, directorName: director.name };
+    assert.deepEqual(view.revisions[0].department, receipt);
+    const copy = await readFile(join(view.project.packagePath!, 'project.json'), 'utf8');
+    assert.deepEqual(JSON.parse(copy).revisions[0].department, receipt);
+    assert.ok(!copy.includes(helper.id) && !copy.includes(helper.name));
+    assert.equal(await store.claim(next), null);
+    await store.transaction({ project }, db => raiseBudget(db, project, { generation: 1, previous: 1, attempts: 2 }));
+    const review = await store.claim(next);
+    assert.ok(review && review.job.mode === 'review');
+    assert.equal(review.job.input.employee?.id, director.id);
+    const live = await store.detail(project);
+    assert.equal(live.project.budget?.used, 2);
+    assert.deepEqual(live.revisions[0].department, receipt);
   } finally {
     await store.stop();
     await rm(root, { recursive: true, force: true, maxRetries: 3 });

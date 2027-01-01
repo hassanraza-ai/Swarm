@@ -26,6 +26,10 @@ export const staffingSchema = `
     employee_id uuid NOT NULL, name text NOT NULL, title text NOT NULL,
     PRIMARY KEY (revision_id, role_id)
   );
+  CREATE TABLE IF NOT EXISTS department_runs (
+    revision_id uuid PRIMARY KEY REFERENCES revisions(id), department_id uuid NOT NULL,
+    name text NOT NULL, version integer NOT NULL, attempts integer NOT NULL, minutes integer NOT NULL
+  );
   CREATE TABLE IF NOT EXISTS reviewers (
     revision_id uuid PRIMARY KEY REFERENCES revisions(id), employee_id uuid NOT NULL,
     name text NOT NULL, title text NOT NULL, runner_id uuid NOT NULL, adapter text NOT NULL

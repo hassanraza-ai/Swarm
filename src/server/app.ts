@@ -2,7 +2,7 @@ import { history, historyQuery } from './history.js';
 import { measurement } from '../shared/metering.js';
 import { recordUsage, runUsage } from './usage.js';
 import { accessHold, restoreAccess } from './github-access.js';
-import { departments, changeDepartment, departmentChange } from './departments.js';
+import { departments, changeDepartment, departmentChange, departmentApproval } from './departments.js';
 import { meetingChange } from '../shared/meeting-change.js';
 import { wikiChange, wikiSearch, changePage, searchPages } from './knowledge.js';
 import { control, previewControl } from './control.js';
@@ -237,7 +237,7 @@ export function createApp(db: Pool | LocalStore, options: Options) {
     control: local ? await local.company() : await act(db => control(db)),
     githubHold: options.mailbox && !local ? await act(db => accessHold(db, options.mailbox!)) : undefined,
     mailbox: options.mailbox && { repository: options.mailbox.repository, repositoryId: options.mailbox.repositoryId },
-    managePhones: Boolean(phonePool && !res.locals.phone), signIn, githubLogin: res.locals.githubLogin, projectsRoot: local?.projectsRoot, localRunnerId: local ? localRunnerId : undefined }));
+    departmentApprovals: true, managePhones: Boolean(phonePool && !res.locals.phone), signIn, githubLogin: res.locals.githubLogin, projectsRoot: local?.projectsRoot, localRunnerId: local ? localRunnerId : undefined }));
   owner.get('/projects', async (_req, res) => res.json(local ? await local.summaries() : await act(workflow.projects)));
   owner.get('/board', async (_req, res) => res.json(local ? await local.board() :
     await act(async db => companyBoard(db, await directory(db)))));
@@ -374,11 +374,12 @@ export function createApp(db: Pool | LocalStore, options: Options) {
   });
   owner.post('/projects/:id/approve', async (req, res) => {
     const projectId = id.parse(req.params.id);
-    const { revisionId, people, mailbox, review } = z.object({ revisionId: id, review: reviewer.optional(), people: staffing.default([]),
+    const { revisionId, people, mailbox, review, department } = z.object({
+      department: departmentApproval.optional(), revisionId: id, review: reviewer.optional(), people: staffing.default([]),
       mailbox: z.object({ repository: z.string(), repositoryId: z.number().int() }).optional() }).parse(req.body);
     if (mailbox) requireCondition(!local && options.mailbox?.repositoryId === mailbox.repositoryId &&
       options.mailbox.repository === mailbox.repository, 'GitHub destination changed. Review the plan again.');
-    await act(db => workflow.approve(db, projectId, revisionId, people, mailbox, review), { project: projectId });
+    await act(db => workflow.approve(db, projectId, revisionId, people, mailbox, review, department), { project: projectId });
     res.json({ ok: true });
   });
   owner.post('/projects/:id/threads/:thread/recover', async (req, res) => {

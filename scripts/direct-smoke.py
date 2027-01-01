@@ -279,11 +279,13 @@ def exercise_team(page, url, api, width, runner, worker, reviewer):
         print(width, "saved team, cancelled source")
         return
 
+    crew = api("departments", dict(type="create", roster=dict(
+        name="Shipping", director=reviewer, members=[worker, reviewer])))
     # Open approval once, reload, then explicitly map and approve again.
     for iteration in range(2):
         page.get_by_label("Workspace teams").select_option(label="Delivery crew")
         page.get_by_label("Assign Writer 1").select_option(worker)
-        page.get_by_label("Assign Writer 2").select_option("-")
+        page.get_by_label("Assign Writer 2").select_option("-" if iteration == 0 else worker)
         page.get_by_role("button", name="Check and fill assignments").click()
         expect(page.get_by_text("Draft assignments updated.", exact=False)).to_be_visible()
         expect(writer).to_have_value(worker)
@@ -296,7 +298,12 @@ def exercise_team(page, url, api, width, runner, worker, reviewer):
         start = dialog.get_by_role("button", name="Approve revision 1 and start")
         assert start.is_disabled()
         dialog.get_by_label("Review computer").select_option(index=1)
+        dialog.get_by_role("combobox", name="Assign to department").select_option(crew["id"])
+        expect(dialog.get_by_label("Reviewer")).to_be_disabled()
+        dialog.get_by_label("Review computer").select_option(index=1)
         if iteration == 0:
+            expect(dialog).to_contain_text("Go back and assign")
+            expect(start).to_be_disabled()
             page.reload()
             expect(writer).to_have_value("")
             page.get_by_text("Saved teams", exact=True).click()
@@ -309,7 +316,9 @@ def exercise_team(page, url, api, width, runner, worker, reviewer):
     assert len([j for j in result["jobs"] if j["mode"] == "review" and j["status"] == "done"]) == 3
     assert result["reviewer"]["id"] == reviewer and result["assignments"][0]["id"] == worker
     assert not errors, errors
-    print(width, "delivered with 3 independent reviews", result["project"]["delivery"]["sha"])
+    assert result["revisions"][0]["department"]["id"] == crew["id"]
+    assert result["revisions"][0]["department"]["director"] == reviewer
+    print(width, "delivered with 3 department director reviews", result["project"]["delivery"]["sha"])
 
 
 def exercise_floor(browser, url, api, runner, worker):

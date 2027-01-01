@@ -34,6 +34,7 @@ interface WorkspaceSettings {
   control?: CompanyControl;
   local: boolean;
   signIn: boolean;
+  departmentApprovals?: boolean;
   managePhones?: boolean;
   githubLogin?: string;
   githubHold?: Hold;
@@ -387,6 +388,8 @@ function ProjectPage({ view, runners, workspace, refresh, room, updateRoom, empl
       {!revisions.length && <section className="panel"><h2>Execution plan</h2><p className="muted">Preparing the work for your review.</p></section>}
       {revisions.map(item => <details className="panel plan" key={item.id} open={item.id === revision?.id}>
         <summary>Revision {item.number} · {item.approved ? 'Approved' : 'Proposed'}</summary>
+        {item.department && <p><strong>{item.department.name}</strong> · Roster v{item.department.version} · Director review by {item.department.directorName}
+          <br/>Run budget at approval · {item.department.attempts} attempts of {item.department.minutes} minutes each</p>}
         <p>{item.plan.summary}</p><h3>Teams and roles</h3>
         {item.plan.teams.map(team => <div className="team" key={team.id}><strong>{team.name}</strong><p>{team.mission}</p>
           <ul>{item.plan.roles.filter(role => role.team === team.id).map(role => <li key={role.id}>
@@ -454,8 +457,8 @@ function ProjectPage({ view, runners, workspace, refresh, room, updateRoom, empl
     <div className="project-actions">
       {section === 'Plan' && project.phase === 'review' && revision && <Review
         key={JSON.stringify([revision.id, people, confirmedMailbox, suggestedReviewer, teamVersion])} suggestedReviewer={suggestedReviewer} view={view} revision={revision} runners={runners}
-        employees={employees} staffing={people} mailbox={confirmedMailbox?.repository} busy={busy || !!(confirmedMailbox && workspace.githubHold)}
-        approve={review => void action('approve', { revisionId: revision.id, people, mailbox: confirmedMailbox, review })}/>}
+        departmentApprovals={workspace.departmentApprovals} employees={employees} staffing={people} mailbox={confirmedMailbox?.repository} busy={busy || !!(confirmedMailbox && workspace.githubHold)}
+        approve={(review, department) => void action('approve', { revisionId: revision.id, people, mailbox: confirmedMailbox, review, department })}/>}
       {project.phase === 'delivered' && <Button secondary onClick={() => setRevising(prev => !prev)}>Plan next run</Button>}
       {['blocked', 'cancelled', 'owner_input'].includes(project.phase) && <Button secondary onClick={() => setRevising(prev => !prev)}>Request revision</Button>}
       {!['cancelled', 'delivered'].includes(project.phase) && <Button secondary disabled={busy}

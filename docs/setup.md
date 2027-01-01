@@ -245,6 +245,14 @@ Choose **Open department board** to see tasks currently assigned to members acro
 
 In **Edit roster**, choosing another director keeps the previous one as a member until you uncheck them. If someone else changed the roster, cancel and reopen before saving. **Archive department** retires the group and frees its name. Employees, their history, project assignments, approvals and reporting lines stay in place. Department membership grants no additional access. The roster stays in the workspace when you transfer a project.
 
+### Give a department a managed project
+
+Upgrade the coordinator and clients together. Choose a managed project with a run budget. In **Plan**, assign every role to a member of one department. Keep the director separate. You can use a saved team to fill in names. Select **Review and start → Assign to department** and choose the department. The director becomes the reviewer. Pick a review computer and check the work, budget and permissions before approving.
+
+The director checks each submitted commit. A rejection can send it back for up to two repairs before the owner must intervene. Implementation, repairs, reviews, retries and earlier planning share one attempt limit for this run. Exhausting the limit holds the next assignment until the owner increases it. Separate projects have separate budgets. Sharing a director between rooms still limits that person to one active assignment. No employee can add further roles or expand the approved plan.
+
+If the roster or budget changes during review, reopen the plan and confirm the current terms. Approval records the department ID, name, roster version, director and original limits with the revision. A portable project includes this record and the assigned people. Other roster members stay private to the workspace. Editing or archiving a department preserves existing approvals. To change approved staffing, cancel the run and request a new revision. For an ordinary managed run, leave **No department** selected.
+
 ### Reuse a team in another project
 
 Open **Plan** in the desktop app or a signed-in browser. Assign at least one employee to the current revision or choose a project with an approved team. Expand **Saved teams**, enter a workspace label, optionally pick a separate reviewer, and select **Save current team**. The template contains only that label and the employee IDs. Use a label that is safe to show across the workspace.

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import { id } from '../shared/protocol.js';
-import type { Department, Roster } from '../shared/departments.js';
+import { id, runLimits, type Plan, type ProjectSetup, type Reviewer, type Staffing } from '../shared/protocol.js';
+import type { Department, DepartmentApproval, DepartmentReceipt, Roster } from '../shared/departments.js';
 import type { Database } from './db.js';
 import { directory } from './employees.js';
 import { requireCondition } from './errors.js';
@@ -68,4 +68,34 @@ export async function changeDepartment(db: Database, change: z.infer<typeof depa
       [randomUUID(), member, action, now]);
   }
   return { id: department, version: (previous?.version ?? 0) + 1 };
+}
+
+export const departmentApproval = z.strictObject({ ...existing, ...runLimits.shape });
+
+// A department run has one level of delegation. Only named staff may execute
+// its fixed plan. The director reviews each commit using the normal review
+// path, so repairs, interruptions and reviews consume the same run budget.
+export async function assignDepartment(db: Database, revision: string, setup: ProjectSetup,
+  plan: Plan, staffing: Staffing, review: Reviewer | undefined, choice: DepartmentApproval) {
+  requireCondition(!setup.direct && setup.limits, 'Choose a managed plan with an attempt limit.', 422);
+  requireCondition(choice.attempts === setup.limits.attempts && choice.minutes === setup.limits.minutes,
+    'The run budget changed. Review it again before assigning the department.');
+  const group = (await departments(db)).find(d => d.id === choice.id);
+  requireCondition(group && group.version === choice.version, 'Department changed. Review the current roster.');
+  requireCondition(review?.employeeId === group.director, 'Select the department director as reviewer.', 422);
+  requireCondition(staffing.length === plan.roles.length && staffing.every(s =>
+    s.employeeId !== group.director && group.members.includes(s.employeeId)),
+  'Assign every role to a department member other than the director.', 422);
+  await db.query(`INSERT INTO department_runs(revision_id,department_id,name,version,attempts,minutes)
+    VALUES($1,$2,$3,$4,$5,$6)`, [revision, group.id, group.name, group.version, choice.attempts, choice.minutes]);
+  return group.name;
+}
+
+export async function departmentReceipts(db: Database, project: string) {
+  const { rows } = await db.query<DepartmentReceipt & { revision: string }>(`
+    SELECT d.revision_id AS revision,d.department_id AS id,d.name,d.version,d.attempts,d.minutes,
+      v.employee_id AS director,v.name AS "directorName"
+    FROM department_runs d JOIN revisions r ON r.id=d.revision_id
+    JOIN reviewers v ON v.revision_id=d.revision_id WHERE r.project_id=$1`, [project]);
+  return new Map(rows.map(({ revision, ...receipt }) => [revision, receipt]));
 }
