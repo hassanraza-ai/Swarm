@@ -1,3 +1,4 @@
+import { dispatchState } from './control.js';
 import { randomUUID } from 'node:crypto';
 import type { Pool } from 'pg';
 import type { Plan } from '../shared/protocol.js';
@@ -55,6 +56,7 @@ interface Pending {
 }
 
 async function claimPublication(db: Database, destination: Destination) {
+  if ((await dispatchState(db)).paused) return;
   await db.query(`UPDATE github_threads SET state='reconcile', attempt=NULL
     WHERE state='working' AND started_at<$1`, [new Date(Date.now() - 5 * 60_000).toISOString()]);
   const { rows: [row] } = await db.query<Pending>(`

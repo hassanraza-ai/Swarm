@@ -34,6 +34,8 @@ In **People**, hire employees and choose their managers. Assign them to roles du
 
 For independent review, choose **Review and start**, select a separate employee and a review computer, then confirm the revision. The task moves to the reviewer's desk until they accept it or request changes. The task panel keeps each verdict and commit. Swarm sends up to two repairs back to the developer before asking you for a new revision.
 
+In **Headquarters**, [pause the company](docs/setup.md#pause-all-rooms) to hold all rooms and interrupt active assignments. In **Overview**, track [agent attempts](docs/setup.md#set-a-run-budget) and approve a higher limit if needed. Provider cost remains unknown.
+
 ## What the workflow looks like
 
 | Step | What Swarm records | What you control |

@@ -1,3 +1,4 @@
+import { DispatchControl } from './control.js';
 import { BudgetFields, RunBudget } from './budget.js';
 import { CompanyBoard } from './company.js';
 import { TaskPanel } from './task-panel.js';
@@ -9,7 +10,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { People } from './people.js';
 import type { Employee, ProjectSetup } from '../shared/protocol.js';
-import type { JobView, Phase, ProjectSummary, ProjectView, RunnerView } from '../shared/views.js';
+import type { CompanyControl, JobView, Phase, ProjectSummary, ProjectView, RunnerView } from '../shared/views.js';
 import { Team, Tools, TownHall } from './town-hall.js';
 import { emptyRoom, Inbox, RoomPicker, sections, type RoomState } from './rooms.js';
 import { Office } from './office.js';
@@ -18,6 +19,7 @@ import { desksFor } from './desks.js';
 import './styles.css';
 
 interface WorkspaceSettings {
+  control?: CompanyControl;
   local: boolean;
   signIn: boolean;
   managePhones?: boolean;
@@ -532,6 +534,7 @@ function App() {
           onClick={() => navigate('/projects/' + project.id)}>{project.name}</button>)}</nav>}
       <main className="content">
         <ErrorNotice>{error}</ErrorNotice>
+        {workspace.control?.paused && <DispatchControl state={workspace.control} refresh={refresh}/>}
         {path === '/board' ? <CompanyBoard projects={projects} employees={employees} runners={runners}
           employee={employeeFilter} select={filterEmployee} open={card => {
             updateRoom(card.projectId, { section: 'Tasks', filter: '', desk: card.roleId });
@@ -568,6 +571,7 @@ function App() {
             <header className="page-title"><div><h1>Headquarters</h1><p>Manage teams and decisions across project rooms.</p></div>
               <div className="inline wrap">{workspace.local && <Button secondary onClick={() => navigate('/projects/open')}>Open .swarm project</Button>}
                 <Button onClick={() => navigate('/projects/new')}>+ New project</Button></div></header>
+            {workspace.control && !workspace.control.paused && <DispatchControl state={workspace.control} refresh={refresh}/>}
             {!!projects.length && <>
               <Inbox projects={projects} employees={employees} open={(id, section, key) => {
                 updateRoom(id, { section, filter: '' });

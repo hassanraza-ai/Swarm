@@ -358,3 +358,6 @@ ul { padding-left: 1.2rem; }
 .camera-controls button:last-child { border-radius: 0 24px 24px 0; }
 .camera-controls button:hover:enabled { background: #f5faed; }
 @media (max-width: 575px) { .nameplate { padding: 2px 4px; } }
+
+.dispatch-control .section-head { flex-wrap: wrap; gap: 10px; }
+.dispatch-control p { margin: 10px 0 0; overflow-wrap: anywhere; }

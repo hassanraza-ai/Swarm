@@ -74,7 +74,7 @@ export function mountPhones(api: Router, owner: Router, pool: Pool, password: bo
   });
   mobile.use((req, _res, next) => {
     const allowed = req.method === 'GET' ? /^\/(workspace|board|projects(\/[\w-]+)?|runners|employees(\/[\w-]+\/history)?)$/ :
-      /^\/(employees(\/[\w-]+\/manage)?|projects(\/[\w-]+\/(approve|answer|revise|retry|cancel|town-hall|threads\/[\w-]+\/recover))?)$/;
+      /^\/(company\/control|employees(\/[\w-]+\/manage)?|projects(\/[\w-]+\/(approve|answer|revise|retry|budget|cancel|town-hall|threads\/[\w-]+\/recover))?)$/;
     requireCondition(['GET', 'POST'].includes(req.method) && allowed.test(req.path), 'Use your signed-in browser to manage devices.', 403);
     next();
   }, owner);

@@ -8,7 +8,7 @@ Use the [shared PostgreSQL coordinator](setup.md) with HTTPS, a certificate your
 
 1. Sign in to your own workspace in a browser, including on the phone itself if desired. Open **Runners → Pair a phone**.
 2. Enter the exact HTTPS address, a recognizable device name and all five groups of the code in Swarm HQ. Treat the code as an owner credential. Never enter it into a link supplied by another person. A new code replaces the prior one from the same browser session. Codes expire in five minutes and a successful connection consumes the code.
-3. Open HQ to see blockers, switch projects or inspect a plan before approval. The phone can manage every project and hire employees. Only the browser manages device access. Phone access lasts seven days. Pair again after expiration.
+3. Open HQ to see blockers, switch projects or inspect a plan before approval. The phone can manage every project, hire employees, increase attempt limits and pause or resume the whole company. Only the browser manages device access. Phone access lasts seven days. Pair again after expiration.
 4. To disconnect, sign out on the phone or use **Runners → Revoke phone** in the browser. Browser logout invalidates its outstanding code. Previously paired phones have independent sessions. Revocation rejects future requests, and an online client clears the session on its next check. A disconnected phone may still show its last screen. Use a device lock.
 
 Keep notifications and app links out of the release checklist until tested. The current build requires opening Swarm to refresh. It sends no push notifications. If the workspace becomes unreachable on startup, check the address and certificate. Forgetting a session locally while offline still requires revoking it from a browser.

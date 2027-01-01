@@ -1,4 +1,5 @@
 import { companyBoard } from './board.js';
+import { controlSchema, control, countWork, dispatchState, type ControlChange } from './control.js';
 import { budgetSchema } from './budgets.js';
 import { mailboxSchema } from './mailbox.js';
 import { pairingSchema } from './pairing.js';
@@ -161,6 +162,7 @@ export class LocalStore {
           registration TEXT NOT NULL, last_seen TEXT NOT NULL DEFAULT (now()), revoked INTEGER NOT NULL DEFAULT 0);
         CREATE TABLE IF NOT EXISTS packages(id TEXT PRIMARY KEY, path TEXT NOT NULL UNIQUE);
       `);
+      db.exec(controlSchema);
       db.exec(directorySchema);
       db.exec(loginSchema);
       db.exec(pairingSchema);
@@ -321,6 +323,18 @@ export class LocalStore {
     });
   }
 
+  company(change?: ControlChange) {
+    return this.serial(async () => {
+      const totals = { active: 0, queued: 0, publishing: 0 };
+      for (const pkg of this.packages.values()) {
+        const counts = await this.use(pkg, countWork, 'read');
+        totals.active += counts.active;
+        totals.queued += counts.queued;
+      }
+      return this.use(undefined, db => control(db, change, totals), change ? 'write' : 'read');
+    });
+  }
+
   board() {
     return this.serial(async () => {
       const employees = await this.use(undefined, directory, 'read');
@@ -400,6 +414,7 @@ export class LocalStore {
   applyDelivery(projectId: string) {
     return this.transaction({ project: projectId }, async db => {
       const { project } = await workflow.details(db, projectId);
+      requireCondition(!(await dispatchState(db)).paused, 'Company paused. Resume before applying a delivery.');
       requireCondition(project.setup.repository === 'local' && project.phase === 'delivered' &&
         project.delivery?.branch && !project.delivery.url, 'No verified local branch is ready to apply');
       const delivery = project.delivery;

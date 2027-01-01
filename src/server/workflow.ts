@@ -1,3 +1,4 @@
+import { dispatchState } from './control.js';
 import { deadlineFor, projectWithUsage, reserve, usage, withinBudget } from './budgets.js';
 import { dependants } from '../shared/cards.js';
 import { threads, recordReceipt, queueThreads } from './mailbox.js';
@@ -406,6 +407,11 @@ export async function reap(db: Database) {
   `);
   for (const j of rows) {
     const p = await project(db, j.project_id);
+    if (j.status === 'running' && (await dispatchState(db)).paused) {
+      await db.query("UPDATE jobs SET status='queued',lease_hash=NULL,lease_until=NULL WHERE id=$1", [j.id]);
+      await activity(db, p, 'Company pause interrupted ' + j.label + '. Requeued for resume.');
+      continue;
+    }
     if (j.status === 'running' && (await deadlineFor(db, p, j) ?? Infinity) <= Date.now()) {
       await fail(db, p, j, 'Agent time limit reached. Review progress before retrying.');
       continue;
@@ -444,6 +450,7 @@ const leaseSeconds = 60;
 export async function claim(db: Database, runner: Runner, limit = runner.registration.slots, busy?: Set<string>): Promise<{ job: RunnerJob; lease: string; leaseSeconds: number } | null> {
   await db.query('UPDATE runners SET last_seen=now() WHERE id=$1', [runner.id]);
   await reap(db);
+  if ((await dispatchState(db)).paused) return null;
   const unavailable = busy ?? new Set(await occupied(db));
   // Skip busy employees in SQL so one blocked role cannot stall independent work.
   const params = [runner.id, limit, ...unavailable];
@@ -490,6 +497,7 @@ export async function leasedJob(db: Database, runner: Runner, jobId: string, lea
       AND lease_hash=$3 AND lease_until>now() AND j.status='running' AND j.generation=p.generation
   `, [jobId, runner.id, hash(lease)]);
   requireCondition(j, 'This attempt no longer owns the job');
+  requireCondition(!(await dispatchState(db)).paused, 'Company paused. Stop this assignment.');
   const p = await project(db, j.project_id);
   const deadline = await deadlineFor(db, p, j);
   requireCondition(!deadline || deadline > Date.now(), 'Agent time limit reached');

@@ -1,3 +1,4 @@
+import { control } from './control.js';
 import { companyBoard } from './board.js';
 import { managePhones, mountPhones } from './phones.js';
 import { mountReplies, type Webhook } from './github-replies.js';
@@ -197,7 +198,12 @@ export function createApp(db: Pool | LocalStore, options: Options) {
     if (credential.success) await act(db => db.query('DELETE FROM sessions WHERE token_hash=$1', [workflow.hash(credential.data)]));
     res.clearCookie(cookieName, cookie).json({ ok: true });
   });
-  owner.get('/workspace', (_req, res) => res.json({ local: Boolean(local),
+  owner.post('/company/control', async (req, res) => {
+    const change = z.object({ paused: z.boolean(), version: z.number().int().nonnegative() }).parse(req.body);
+    res.json(local ? await local.company(change) : await act(db => control(db, change)));
+  });
+  owner.get('/workspace', async (_req, res) => res.json({ local: Boolean(local),
+    control: local ? await local.company() : await act(db => control(db)),
     mailbox: options.mailbox && { repository: options.mailbox.repository, repositoryId: options.mailbox.repositoryId },
     managePhones: Boolean(phonePool && !res.locals.phone), signIn, githubLogin: res.locals.githubLogin, projectsRoot: local?.projectsRoot, localRunnerId: local ? localRunnerId : undefined }));
   owner.get('/projects', async (_req, res) => res.json(local ? await local.summaries() : await act(workflow.projects)));

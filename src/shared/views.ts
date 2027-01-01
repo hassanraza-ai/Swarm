@@ -1,5 +1,13 @@
 import type { EmployeeSnapshot, Commit, Mode, Plan, ProjectSetup, Question, Registration, TownHallPost } from './protocol.js';
 
+export interface CompanyControl {
+  version: number;
+  paused: boolean;
+  active: number;
+  queued: number;
+  publishing: number;
+}
+
 export type Phase =
   | 'planning' | 'owner_input' | 'review' | 'executing' | 'verifying'
   | 'delivered' | 'blocked' | 'cancelled';

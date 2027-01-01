@@ -130,7 +130,7 @@ test('two runners plan, recover a lease, verify Git work, and retry pull request
     }
     const alpha = await enroll('alpha', true), beta = await enroll('beta', false), isolated = await enroll('isolation', true);
     const setup: ProjectSetup = {
-      limits: { attempts: 3, minutes: 20 }, name: 'First project', repository: 'https://github.com/fixture/swarm', branch: 'main', objective: 'Deliver the reference example.',
+      limits: { attempts: 2, minutes: 20 }, name: 'First project', repository: 'https://github.com/fixture/swarm', branch: 'main', objective: 'Deliver the reference example.',
       constraints: '', runnerIds: [alpha.id, beta.id], lead: { runnerId: alpha.id, adapter: 'reference' }, publisherId: alpha.id,
     };
     const { id } = await ok<{ id: string }>('/projects', setup);
@@ -203,9 +203,18 @@ test('two runners plan, recover a lease, verify Git work, and retry pull request
     }
     const settings = await (await phone('/workspace', 'GET', ios, credential)).json();
     assert.equal(settings.managePhones, false);
+    const pause = { paused: true, version: settings.control.version };
+    assert.equal((await phone('/company/control', 'POST', android, credential, pause)).status, 200);
+    assert.equal((await phone('/company/control', 'POST', ios, credential, pause)).status, 409);
+    assert.equal((await phone(path + '/budget', 'POST', ios, credential, { generation: 1, previous: 2, attempts: 3 })).status, 200);
     const answer = { questionJob: waiting.project.questionJob, answer: 'Yes' };
     assert.equal((await phone(path + '/answer', 'POST', android, credential, answer)).status, 200);
     assert.equal((await view()).project.phase, 'planning');
+    assert.equal(await claim(alpha), null);
+    const frozen = (await ok('/workspace')).control;
+    assert.equal(frozen.paused, true);
+    assert.equal(frozen.queued, 1);
+    await ok('/company/control', { paused: false, version: frozen.version });
     assert.equal((await phone(path + '/answer', 'POST', android, credential, answer)).status, 409);
     const [paired] = await ok('/phones');
     assert.deepEqual(Object.keys(paired).sort(), ['expiresAt', 'id', 'name']);
@@ -251,6 +260,14 @@ test('two runners plan, recover a lease, verify Git work, and retry pull request
     await ok(path + '/approve', { revisionId: review.revisions[0].id, mailbox: destination,
       people: [{ roleId: 'writer-a', employeeId: hire.id }] });
 
+    const dispatch = (await ok('/workspace')).control;
+    const stopped = await ok('/company/control', { version: dispatch.version, paused: true });
+    assert.equal(stopped.queued, 2);
+    assert.equal(await flush(), false);
+    assert.equal(published.length, 0);
+    assert.equal(await claim(alpha), null);
+    assert.equal(await claim(beta), null);
+    await ok('/company/control', { version: stopped.version, paused: false });
     for (let i = 0; i < 4; i++) assert.ok(await flush());
     assert.equal(await flush(), false);
     assert.equal(published.length, 4);

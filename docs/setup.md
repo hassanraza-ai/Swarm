@@ -198,3 +198,11 @@ New plans created from the app start with editable limits of 40 agent attempts a
 **When work stops.** A full budget holds queued agent assignments. Other rooms continue. Open the alert at HQ or go to the project's Overview, set a new total and confirm the increase. Each change is recorded and applies only to the displayed run and previous limit. A timed-out attempt needs a manual retry. The runner stops work slightly before the deadline to allow process cleanup. A job already sent to a remote provider may still consume resources there.
 
 **Provider charges.** One agent attempt can issue many model requests. These limits do not cap tokens or money. Provider cost is unknown. Set spending limits with your provider before using metered accounts. Use the reference adapter for an offline demonstration.
+
+## Pause all rooms
+
+Use **Headquarters → Pause company** to stop new assignments across the workspace. The panel shows outstanding leases, queued jobs and in-flight GitHub issue or comment writes. A pause survives a restart. Signed-in browsers and paired phones can use these controls. You can still read evidence, cancel a run or answer a question during a pause.
+
+During a pause the coordinator refuses lease renewals and late results, holds new issue and comment publications and blocks applying local deliveries. Runners stop on a rejected renewal or lease expiration. Wait for outstanding leases to clear, normally within 70 seconds. A lease count cannot confirm that an external process stopped. A push, PR, provider call or GitHub request already sent may finish. Check affected branches and external services before resuming. If a machine cannot be trusted, revoke it separately.
+
+Choose **Resume company** to release the queue. Interrupted assignments start over with a fresh attempt. Uncommitted edits may be lost and previous attempts still count against the run budget. Paused employees remain paused. The coordinator rejects a repeated decision from an older screen. The workspace records each change and the queue counts in `control_history`.
