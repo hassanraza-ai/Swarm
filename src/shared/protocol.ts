@@ -80,6 +80,7 @@ export const verificationCommand = z.object({
 });
 export const projectSetup = z.object({
   direct: z.strictObject({
+    compare: z.strictObject({ employeeId: id, agent: agent.strict() }).optional(),
     employeeId: id, acceptance: z.array(message).min(1).max(12), check: verificationCommand.strict(),
   }).optional(),
   limits: runLimits.optional(),

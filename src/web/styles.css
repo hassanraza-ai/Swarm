@@ -425,6 +425,8 @@ article.graph-node::after { left: calc(100% + 20px); }
   article.graph-node::after { top: calc(100% + 20px); }
 }
 
+.comparison, .comparison .panel, .comparison .form-grid { min-width: 0; overflow-wrap: anywhere; }
+.comparison .panel ol { padding-left: 1.25rem; }
 .wiki .panel { min-width: 0; overflow-wrap: anywhere; }
 .outputs, .outputs details, .outputs form > label, .outputs select, .outputs .stack { min-width: 0; overflow-wrap: anywhere; }
 .outputs form { grid-template-columns: minmax(0,1fr); }

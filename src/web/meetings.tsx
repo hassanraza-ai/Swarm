@@ -34,7 +34,7 @@ function Minutes({ meeting: m, current }: { meeting: MeetingView; current: boole
 export function Meetings({ view, refresh }: { view: ProjectView; refresh: () => Promise<void> }) {
   const { project, assignments, reviewer } = view;
   const revision = view.revisions.find(r => r.generation === project.generation && r.approved);
-  const working = revision && (project.phase === 'executing' || project.phase === 'blocked');
+  const working = !project.setup.direct?.compare && revision && (project.phase === 'executing' || project.phase === 'blocked');
   const latest = view.meetings?.[0];
   const [archive, setArchive] = useState<MeetingView>();
   const [busy, setBusy] = useState(false);

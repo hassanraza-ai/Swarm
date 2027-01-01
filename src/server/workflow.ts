@@ -25,6 +25,7 @@ import { planSchema, projectSetup, completionSchemas, jobInput, type BudgetIncre
   type Mode, type Staffing, type Reviewer, type Plan, type ProjectSetup, type Question, type Registration, type RunnerJob, type TownHallMessage } from '../shared/protocol.js';
 import type { JobView, Phase, ProjectSummary, ProjectView, RunnerView } from '../shared/views.js';
 import { HttpError, requireCondition } from './errors.js';
+import { candidatePlan, comparisonAttempts, comparisonHold, comparisonPlan, directStaffing } from '../shared/comparison.js';
 import { planProblem, taskOrder } from '../shared/plan-check.js';
 import { assignmentActor, ownerActor, posts, postsAfter, publishResult, savePost } from './town-hall.js';
 
@@ -68,7 +69,8 @@ export async function projects(db: Reader): Promise<ProjectSummary[]> {
   return rows.map(p => {
     const summary = projectSummary(p);
     const failed = failures.rows.filter(row => row.project_id === p.id);
-    if (!failed.length) return summary;
+    if (!failed.length) return p.phase === 'blocked' && p.setup.direct?.compare
+      ? { ...summary, blocker: { label: comparisonHold, count: 1, affected: 0 } } : summary;
     const revision = active.rows.find(row => row.project_id === p.id);
     const taskIds = failed.flatMap(row => row.task_id ? [row.task_id] : []);
     const affected = revision ? dependants(revision.plan, taskIds).size - taskIds.length : 0;
@@ -139,6 +141,8 @@ export async function activity(db: Database, p: Project, message: string) {
 
 export async function meeting(db: Database, projectId: string, change: MeetingChange) {
   const p = await project(db, projectId);
+  requireCondition(!p.setup.direct?.compare || change.type !== 'start',
+    'Meetings are unavailable while comparing independent submissions.');
   await activity(db, p, await changeMeeting(db, p, (await revisions(db, p))[0], change));
 }
 
@@ -158,12 +162,14 @@ export async function postOwnerMessage(db: Database, projectId: string, message:
 
 export async function readAgentDiscussion(db: Database, runner: Runner, jobId: string, lease: string, after?: string) {
   const { j, p } = await leasedJob(db, runner, jobId, lease);
+  requireCondition(!p.setup.direct?.compare, 'Town Hall is isolated for comparisons', 403);
   requireCondition(j.adapter, 'Only agent assignments can read Town Hall', 422);
   return postsAfter(db, p.id, after);
 }
 
 export async function postAgentMessage(db: Database, runner: Runner, jobId: string, lease: string, message: TownHallMessage) {
   const { j, p } = await leasedJob(db, runner, jobId, lease);
+  requireCondition(!p.setup.direct?.compare, 'Town Hall is isolated for comparisons', 403);
   requireCondition(j.adapter, 'Only agent assignments can post in Town Hall', 422);
   const actor = assignmentActor(j);
   const role = j.mode === 'review' ? '$reviewer' : j.mode === 'implement' ? j.input.task?.role : undefined;
@@ -196,9 +202,20 @@ async function checkSetup(db: Reader, setup: ProjectSetup) {
   if (setup.direct) {
     requireCondition(setup.limits, 'Set attempt and time limits for this assignment', 422);
     requireCondition(canRun(roster, setup.lead, 'implement'), 'Choose an eligible implementation adapter', 422);
-    const employee = (await directory(db)).find(person => person.id === setup.direct?.employeeId);
+    const employees = await directory(db);
+    const employee = employees.find(person => person.id === setup.direct?.employeeId);
     requireCondition(employee && !employee.paused, 'Choose an active employee for this assignment', 422);
     await authorizeAssignment(db, employee.id, setup, 'implement', setup.lead.runnerId);
+    const other = setup.direct.compare;
+    if (other) {
+      requireCondition(setup.limits.attempts >= comparisonAttempts, 'Reserve at least four attempts for two submissions and two reviews', 422);
+      requireCondition(employee.id !== other.employeeId && employees.some(person => person.id === other.employeeId && !person.paused),
+        'Choose a different active employee for the second submission', 422);
+      requireCondition(canRun(roster, other.agent, 'implement'), 'Choose an eligible second implementation adapter', 422);
+      await authorizeAssignment(db, other.employeeId, setup, 'implement', other.agent.runnerId);
+      requireCondition(roster.some(r => r.adapters.some(a => a.modes.includes('review'))),
+        'Include a review adapter for the independent evaluator', 422);
+    }
   } else {
     requireCondition(['delegate', 'draft', 'revise'].every(mode => canRun(roster, setup.lead, mode as AgentMode)),
       'Choose an eligible lead adapter that supports delegation, drafting, and revision', 422);
@@ -227,6 +244,7 @@ export function orderedTasks(plan: Plan) {
 function directPlan(setup: ProjectSetup) {
   const { direct, lead, name, objective } = setup;
   requireCondition(direct, 'Direct assignment details are missing', 422);
+  if (direct.compare) return planSchema.parse(comparisonPlan(setup));
   return planSchema.parse({
     summary: 'Direct assignment · ' + name,
     teams: [{ id: 'direct', name: 'Direct assignment', mission: objective }],
@@ -384,10 +402,13 @@ async function dispatchTasks(db: Database, p: Project, revision: Revision) {
   const implementation = all.filter(j => j.mode === 'implement');
   const pending = new Set((await threads(db, p)).filter(thread => thread.state !== 'confirmed').map(thread => thread.taskId));
   const reviewer = await reviewerFor(db, revision.id);
+  const reviewed = new Set<string>();
   const accepted = new Set(all.filter(job => job.mode === 'review' && job.status === 'done')
     .flatMap(job => {
       const verdict = completionSchemas.review.parse(job.result);
-      return verdict.criteria.every(item => item.passed) ? [job.task_id + '/' + verdict.sha] : [];
+      const key = job.task_id + '/' + verdict.sha;
+      reviewed.add(key);
+      return verdict.criteria.every(item => item.passed) ? [key] : [];
     }));
   const completed = new Map(implementation.filter(j => j.status === 'done' && !pending.has(j.task_id!) &&
     (!reviewer || accepted.has(j.task_id + '/' + (j.result as Commit).sha)))
@@ -405,10 +426,26 @@ async function dispatchTasks(db: Database, p: Project, revision: Revision) {
     const employee = person ? { id: person.id, name: person.name, title: person.title } : undefined;
     await enqueue(db, p, 'implement', task.title, role.agent.runnerId, role.agent.adapter, { task, plan, commits, employee }, task.id);
   }
-  if (p.phase === 'executing' && completed.size === order.length) {
+  let selected = order;
+  if (p.setup.direct?.compare) {
+    // No repair loop or early winner. Wait for both independently reviewed
+    // commits and the configured handoff receipts, in either completion order.
+    if (p.phase !== 'executing' || pending.size || !reviewer || order.length !== 2 ||
+      !order.every(task => implementation.some(job => job.task_id === task.id && job.status === 'done' &&
+        reviewed.has(task.id + '/' + (job.result as Commit).sha)))) return;
+    if (completed.size !== 1) {
+      await setPhase(db, p, 'blocked');
+      await activity(db, p, (completed.size ? 'Both candidates passed. ' : 'Neither candidate passed. ') + comparisonHold);
+      return;
+    }
+    selected = order.filter(task => completed.has(task.id));
+    await activity(db, p, 'Only ' + selected[0].title + ' passed every criterion. Verifying that submission alone.');
+  }
+  if (p.phase === 'executing' && completed.size === selected.length) {
     await setPhase(db, p, 'verifying');
     await enqueue(db, p, 'deliver', p.setup.repository === 'local' ? 'Integrate and verify local branch' : 'Integrate, verify, and open pull request', p.setup.publisherId, null,
-      { plan, ...(reviewer && p.base ? { reviewedBase: p.base } : {}), commits: order.map(task => completed.get(task.id)!) });
+      { plan: p.setup.direct?.compare ? candidatePlan(plan, selected[0].id) : plan,
+        ...(reviewer && p.base ? { reviewedBase: p.base } : {}), commits: selected.map(task => completed.get(task.id)!) });
   }
 }
 async function enqueueReview(db: Database, p: Project, plan: Plan, worker: Job, submission: Commit,
@@ -469,7 +506,8 @@ export async function approve(db: Database, projectId: string, revisionId: strin
     'This revision is no longer awaiting approval');
   const current = await checkSetup(db, p.setup);
   if (p.setup.direct) {
-    requireCondition(isDeepStrictEqual(staffing, [{ roleId: 'assignee', employeeId: p.setup.direct.employeeId }]),
+    requireCondition(!p.setup.direct.compare || review, 'Choose an independent evaluator for both submissions', 422);
+    requireCondition(isDeepStrictEqual(staffing, directStaffing(p.setup.direct)),
       'Confirm the original assignee or revise the assignment.', 422);
     requireCondition(isDeepStrictEqual(revision.plan, directPlan(p.setup)),
       'Assignment scope changed. Request a new revision.');
@@ -492,7 +530,8 @@ export async function approve(db: Database, projectId: string, revisionId: strin
     await authorizeAssignment(db, person.id, p.setup, 'review', review.runnerId);
     await db.query('INSERT INTO reviewers(revision_id,employee_id,name,title,runner_id,adapter) VALUES($1,$2,$3,$4,$5,$6)',
       [revisionId, person.id, person.name, person.title, review.runnerId, review.adapter]);
-    await activity(db, p, 'Owner requested independent review by ' + person.name + ' with up to two repairs per task');
+    await activity(db, p, 'Owner requested independent review by ' + person.name +
+      (p.setup.direct?.compare ? ' for both candidates without automatic repairs' : ' with up to two repairs per task'));
   }
   for (const { employeeId, roleId } of staffing) {
     const role = revision.plan.roles.find(item => item.id === roleId);
@@ -682,6 +721,9 @@ export async function claim(db: Database, runner: Runner, limit = runner.registr
     return null;
   }
   const expectedManifest = runner.registration.adapters.find(a => a.name === j.adapter)?.manifest;
+  const isolated = !!p.setup.direct?.compare;
+  const plan = j.input.plan;
+  const input = isolated && plan && j.task_id ? { ...j.input, plan: candidatePlan(plan, j.task_id) } : j.input;
   const knowledge = j.adapter && j.input.employee && (j.mode === 'implement' || j.mode === 'review')
     ? await takeWikiGrant(db, p.id, j.id, local) : undefined;
   const lease = token();
@@ -695,10 +737,11 @@ export async function claim(db: Database, runner: Runner, limit = runner.registr
   return { lease, leaseSeconds, job: {
     version: 1, id: j.id, attempt: j.attempt + 1, mode: j.mode, label: j.label, adapter: j.adapter,
     ...(expectedManifest ? { expectedManifest } : {}),
-    ...(j.adapter && expectedManifest?.discussion !== 'snapshot' ? { liveDiscussion: true as const } : {}),
+    ...(!isolated && j.adapter && expectedManifest?.discussion !== 'snapshot' ? { liveDiscussion: true as const } : {}),
     project: { id: p.id, generation: p.generation, base: p.base, name, repository, branch, objective, constraints },
-    input: { ...jobInput.parse({ ...j.input, decisions: p.decisions,
-      ...(j.adapter ? { discussion: await posts(db, p.id, 24) } : {}) }), ...(knowledge ? { knowledge } : {}) },
+    input: { ...jobInput.parse({ ...input, decisions: isolated ? [] : p.decisions,
+      discussion: !isolated && j.adapter ? await posts(db, p.id, 24) : undefined }),
+      ...(knowledge ? { knowledge } : {}) },
   } };
 }
 export async function leasedJob(db: Database, runner: Runner, jobId: string, lease: string) {
@@ -810,6 +853,13 @@ export async function complete(db: Database, runner: Runner, jobId: string, leas
         j.input.submission.sha === verdict.sha, 'Review does not match the submitted commit', 422);
       requireCondition(verdict.criteria.length === worker.input.task.acceptance.length, 'Review every acceptance criterion', 422);
       const failed = verdict.criteria.flatMap((item, i) => item.passed ? [] : [i + 1]);
+      if (p.setup.direct?.compare) {
+        const assessment = reviewer.name + (failed.length ? ' rejected ' : ' accepted ') + commit.task + ' at ' + commit.sha +
+          (failed.length ? ' · failed criteria ' + failed.join(', ') : '');
+        await activity(db, p, assessment);
+        await recordReceipt(db, p, commit.task, [assessment, 'Delivery requires exactly one passing submission.'].join('\n\n'));
+        return dispatchTasks(db, p, approved);
+      }
       if (failed.length) {
         const count = (await jobs(db, p)).filter(other => other.task_id === j.task_id &&
           other.mode === 'review' && other.status === 'done').length;

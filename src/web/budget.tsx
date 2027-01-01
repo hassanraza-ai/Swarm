@@ -1,15 +1,17 @@
+import { comparisonAttempts } from '../shared/comparison.js';
 import { useState } from 'react';
 import { AttemptReport } from './usage.js';
 import type { BudgetIncrease, ProjectSetup } from '../shared/protocol.js';
 import type { ProjectView, RunnerView } from '../shared/views.js';
 
-export function BudgetFields({ limits }: { limits?: ProjectSetup['limits'] }) {
+export function BudgetFields({ limits, compare }: { limits?: ProjectSetup['limits']; compare?: boolean }) {
   return <fieldset>
     <legend>Agent budget for this run</legend>
     <div className="form-grid">
-      <label>Attempt limit<input type="number" min="1" max="10000" name="attempts" required defaultValue={limits?.attempts ?? 40}/></label>
+      <label>Attempt limit<input type="number" min={compare ? comparisonAttempts : 1} max="10000" name="attempts" required defaultValue={Math.max(compare ? comparisonAttempts : 1, limits?.attempts ?? 40)}/></label>
       <label>Minutes per attempt<input type="number" min="1" max="1440" name="minutes" required defaultValue={limits?.minutes ?? 30}/></label>
     </div>
+    {compare && <p>Reserve at least four attempts for two submissions and two independent assessments.</p>}
     <p>Planning, reviews, repairs and retries each use an attempt. Unused attempts expire with this run.
       Repository inspection and final verification are separate. Provider charges are unknown and uncapped.</p>
   </fieldset>;
