@@ -1,16 +1,22 @@
+import { useOfficeMode } from './office-mode.js';
 import { teamWall, WallPanel } from './wall.js';
 import type { CardSummary } from '../shared/cards.js';
 import type { ProjectSummary } from '../shared/views.js';
-import { Component, lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
+import { Component, lazy, Suspense, useEffect, useState, type ComponentProps } from 'react';
 import type { Desk } from './desks.js';
 
-const Scene = lazy(() => import('./scene.js'));
-const fallback = <p className="panel">3D is unavailable. Select a desk below to inspect the same work.</p>;
-
-class SceneBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+type Renderer = typeof import('./scene.js').default;
+class SceneBoundary extends Component<ComponentProps<Renderer>, { failed: boolean }> {
+  // Retrying remounts this boundary with a fresh lazy import.
+  Scene = lazy(() => import('./scene.js'));
   state = { failed: false };
   static getDerivedStateFromError() { return { failed: true }; }
-  render() { return this.state.failed ? fallback : this.props.children; }
+  componentDidCatch() { this.props.fail(); }
+  render() {
+    return this.state.failed ? null : <Suspense fallback={<p role="status">Opening the office…</p>}>
+      <this.Scene {...this.props}/>
+    </Suspense>;
+  }
 }
 
 export function Office({ desks, selected, select, tasks, discuss, zoomed, angle, camera, projects, open, notice }: {
@@ -18,6 +24,7 @@ export function Office({ desks, selected, select, tasks, discuss, zoomed, angle,
   zoomed: boolean; angle: number; camera: (change: { zoomed?: boolean; angle?: number }) => void;
   desks: Desk[]; selected?: string; select: (id: string, zoomed?: boolean) => void; tasks: () => void; discuss: () => void;
 }) {
+  const display = useOfficeMode();
   const [wallOpen, setWallOpen] = useState(false);
   const wall = teamWall(desks);
   const showWall = () => setWallOpen(true);
@@ -28,13 +35,13 @@ export function Office({ desks, selected, select, tasks, discuss, zoomed, angle,
   const zone = Math.floor(desks.indexOf(active) / 3);
   const visible = desks.slice(zone * 3, zone * 3 + 3);
   useEffect(() => {
-    if (!zoomed) return;
+    if (!zoomed || !display.ready) return;
     const escape = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !document.querySelector('dialog[open]')) camera({ zoomed: false });
     };
     window.addEventListener('keydown', escape);
     return () => window.removeEventListener('keydown', escape);
-  }, [camera, zoomed]);
+  }, [camera, zoomed, display.ready]);
   return <div className="office-layout">
     {wallOpen && <WallPanel wall={wall} onClose={() => setWallOpen(false)} focus={id => select(id, true)}/>}
     <section className="room-stage">
@@ -47,19 +54,26 @@ export function Office({ desks, selected, select, tasks, discuss, zoomed, angle,
           <button className="button secondary" onClick={tasks}>Team board →</button>
         </div>
       </header>
-      <SceneBoundary>
-        <Suspense fallback={<p>Opening the office…</p>}>
-          <Scene angle={angle} zoomed={zoomed} desks={visible} selected={active.id} select={select} wall={wall} showWall={showWall}/>
-        </Suspense>
-      </SceneBoundary>
-      <div className="camera-controls" role="group" aria-label="Office camera">
+      <div className="view-controls">
+        <div role="group" aria-label="Office view">
+          {(['auto', '2d', '3d'] as const).map(mode => <button key={mode}
+            aria-pressed={display.mode === mode} onClick={() => display.choose(mode)}>
+            {{ auto: 'Auto', '2d': '2D desks', '3d': '3D room' }[mode]}
+          </button>)}
+        </div>
+        {display.failed ? <span role="status">3D is unavailable. Choose 3D room to retry.</span>
+          : !display.showScene && display.mode === 'auto' && <span>Saving data and graphics resources</span>}
+      </div>
+      {display.showScene && <SceneBoundary angle={angle} zoomed={zoomed} desks={visible} selected={active.id}
+        select={select} wall={wall} showWall={showWall} fail={display.fail} ready={() => display.setReady(true)}/>}
+      {display.ready && <div className="camera-controls" role="group" aria-label="Office camera">
         <button aria-label="Rotate left" disabled={angle === 0} onClick={() => camera({ angle: angle - 1 })}>↶</button>
         <button onClick={() => camera({ zoomed: !zoomed })}>{zoomed ? 'Show room' : 'Focus desk'}</button>
         <button aria-label="Rotate right" disabled={angle === 2} onClick={() => camera({ angle: angle + 1 })}>↷</button>
-      </div>
+      </div>}
       <nav className="desk-picker" aria-label="Project desks">
         {desks.map((desk, index) => <button key={desk.id} aria-pressed={desk.id === active.id}
-          onClick={() => select(desk.id)} onDoubleClick={() => select(desk.id, true)}><small>Desk {index + 1} · {desk.state}</small>{desk.title}</button>)}
+          onClick={() => select(desk.id)} onDoubleClick={display.ready ? () => select(desk.id, true) : undefined}><small>Desk {index + 1} · {desk.state}</small>{desk.title}</button>)}
       </nav>
     </section>
     <section className="panel desk-panel" aria-label="Personal board">
