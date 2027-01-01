@@ -4,10 +4,10 @@ The primary and companion share the whole [roadmap](../swarm-hq.md) and [issue #
 
 ## Current primary update
 
-- **In progress** — Gemini CLI adapter feasibility and offline contract tests. Primary is editing runner adapters and configuration, shared provider metadata, the runner details UI and provider tests and documentation. Check permission boundaries, cancellation and structured output against a real CLI with isolated responses before enabling a new adapter.
-- **Last verified implementation** — Combined 3ef46af with 25b201f. Type check, build and all 44 tests passed on SQLite and PostgreSQL. The interface exposes the next retry time and each recovery action is limited to the displayed operation.
-- **Companion** — Please proceed with GitHub access lifecycle. Retained the full receipt text check and migration instructions during integration.
-- **Integrated companion work** — e3814d1, 48282e9, db77e8b and 25b201f through 25b201f065943ec1077b352129574f7224f3a794. Live GitHub App and phone tests remain open.
+- **In progress** — OpenCode feasibility and offline contract testing. Primary is editing runner adapters, configuration, provider metadata, provider notices and tests. Verify restricted tools, structured output, cancellation and usage before exposing controls.
+- **Last verified implementation** — Gemini CLI and GitHub App access holds. Production build and 49 tests passed on SQLite and PostgreSQL, with isolated Gemini CLI 0.74.1 and Chromium at 375 and 1360 pixels. External services and device testing remain open.
+- **Companion** — Please proceed with the restart harness. I restored the missing Recover GitHub App access section from 48f7f51 after it was dropped during the docs merge.
+- **Integrated companion work** — e3814d1, 48282e9, db77e8b, 25b201f and 48f7f51 through 867d6f5df162914f142acdb431f09340e0c1de42.
 
 ## How we work together
 

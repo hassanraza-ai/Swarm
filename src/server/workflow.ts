@@ -163,7 +163,7 @@ function unchangedProvider(p: Project, runnerId: string, registration: Registrat
   const current = registration.adapters.find(a => a.name === job.adapter && a.modes.includes(job.mode as AgentMode));
   if (!current) return false;
   // Legacy projects must explicitly revise their setup before using a newly introduced metered provider.
-  if (!p.setup.providers) return current.manifest?.provider !== 'claude';
+  if (!p.setup.providers) return !['claude', 'gemini'].includes(current.manifest?.provider ?? '');
   const selected = p.setup.providers.find(r => r.id === runnerId)?.adapters.find(a => a.name === job.adapter);
   return selected?.modes.includes(job.mode as AgentMode) && isDeepStrictEqual(selected.manifest, current.manifest);
 }

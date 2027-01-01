@@ -1,7 +1,7 @@
 import type { Registration } from '../shared/protocol.js';
 import type { RunnerView } from '../shared/views.js';
 
-const providers = { reference: 'Offline demo', codex: 'Codex', claude: 'Claude Code', process: 'Custom process' };
+const providers = { reference: 'Offline demo', codex: 'Codex', claude: 'Claude Code', gemini: 'Gemini CLI', process: 'Custom process' };
 const permissions = {
   'codex-sandbox': 'Codex sandbox',
   'restricted-files': 'Restricted file tools',
@@ -16,8 +16,9 @@ export function AdapterDetails({ adapters }: Pick<Registration, 'adapters'>) {
       {manifest ? <>
         <p>{permissions[manifest.permissions]} · {manifest.discussion === 'live' ? 'Live Town Hall' : 'Discussion at start'}</p>
         <p>{manifest.stream === 'events' ? 'Event stream' : 'Status updates'} · Stops child processes on cancellation · Fresh session on retry</p>
+        {manifest.gemini && <p>{manifest.gemini.model} · {manifest.gemini.maxTurns} turns per attempt · Token reporting</p>}
         <p>Structured results · Git worktree · {manifest.usage === 'offline' ? 'Offline' :
-          manifest.usage === 'estimate' ? 'Estimated USD ' + manifest.maxBudgetUsd + ' per attempt limit' : 'Cost unknown'}</p>
+          manifest.usage === 'estimate' ? 'Estimated limit of USD ' + manifest.maxBudgetUsd + ' per attempt' : 'Cost unknown'}</p>
       </> : <p>Pair an updated runner to see permissions, usage and discussion access.</p>}
     </details>)}</div>;
 }
@@ -25,11 +26,21 @@ export function AdapterDetails({ adapters }: Pick<Registration, 'adapters'>) {
 export function ProviderNotice({ runners }: { runners: RunnerView[] }) {
   const limits = runners.flatMap(runner => runner.adapters.flatMap(({ name, manifest }) =>
     manifest?.provider === 'claude' ? [runner.name + ' · ' + name + ' · USD ' + manifest.maxBudgetUsd] : []));
-  if (!limits.length) return null;
-  return <aside className="provider-notice">
-    <strong>Claude Code is eligible</strong>
-    <p>Planning and execution can send project data to Claude. The CLI checks an estimated limit for each attempt.
-      Actual charges can exceed it. Set a spending limit with your provider.</p>
-    <ul>{limits.map((item, index) => <li key={index}>{item} per attempt</li>)}</ul>
-  </aside>;
+  const gemini = runners.flatMap(runner => runner.adapters.flatMap(({ name, manifest }) =>
+    manifest?.gemini ? [runner.name + ' · ' + name + ' · ' + manifest.gemini.model + ' · ' + manifest.gemini.maxTurns] : []));
+  if (!limits.length && !gemini.length) return null;
+  return <>
+    {gemini.length > 0 && <aside className="provider-notice">
+      <strong>Gemini CLI is eligible</strong>
+      <p>Planning and execution can send source, project instructions and discussion to Google.
+        Each turn can incur charges. Set a spending limit with your provider.</p>
+      <ul>{gemini.map((item, index) => <li key={index}>{item} turns per attempt</li>)}</ul>
+    </aside>}
+    {limits.length > 0 && <aside className="provider-notice">
+      <strong>Claude Code is eligible</strong>
+      <p>Planning and execution can send project data to Claude. The CLI checks an estimated limit for each attempt.
+        Actual charges can exceed it. Set a spending limit with your provider.</p>
+      <ul>{limits.map((item, index) => <li key={index}>{item} per attempt</li>)}</ul>
+    </aside>}
+  </>;
 }

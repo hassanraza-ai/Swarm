@@ -16,18 +16,28 @@ export const agentMode = z.enum(agentModes);
 export const modes = [...agentModes, 'inspect', 'deliver'] as const;
 export type Mode = typeof modes[number];
 export type AgentMode = typeof agentModes[number];
+export const geminiOptions = z.object({
+  model: z.string().regex(/^gemini-[a-z0-9][a-z0-9.-]{0,63}$/),
+  maxTurns: z.number().int().min(1).max(100),
+});
 export const adapterManifest = z.object({
   version: z.literal(1),
-  provider: z.enum(['codex', 'reference', 'claude', 'process']),
+  provider: z.enum(['codex', 'reference', 'claude', 'gemini', 'process']),
   start: z.literal('process'), prompt: z.literal('stdin'), cancellation: z.literal('process-tree'),
   stream: z.enum(['status', 'events']), resume: z.literal(false), structured: z.literal(true),
   permissions: z.enum(['restricted-files', 'codex-sandbox', 'trusted-process']),
   discussion: z.enum(['live', 'snapshot']), artifacts: z.literal('worktree'),
-  usage: z.enum(['unknown', 'estimate', 'offline']),
+  usage: z.enum(['unknown', 'estimate', 'offline', 'tokens']),
+  gemini: geminiOptions.optional(),
   maxBudgetUsd: z.number().min(0.01).max(10000).optional(),
-}).refine(value => value.provider === 'claude'
-  ? value.maxBudgetUsd !== undefined && value.usage === 'estimate' && value.permissions === 'restricted-files' && value.discussion === 'snapshot'
-  : value.maxBudgetUsd === undefined && value.usage !== 'estimate', 'Invalid provider budget or permissions');
+}).refine(value => {
+  if (value.provider === 'gemini') return value.gemini && value.usage === 'tokens' &&
+    value.permissions === 'restricted-files' && value.discussion === 'snapshot' && value.maxBudgetUsd === undefined;
+  if (value.gemini || value.usage === 'tokens') return false;
+  return value.provider === 'claude'
+    ? value.maxBudgetUsd !== undefined && value.usage === 'estimate' && value.permissions === 'restricted-files' && value.discussion === 'snapshot'
+    : value.maxBudgetUsd === undefined && value.usage !== 'estimate';
+}, 'Invalid provider budget or permissions');
 export type AdapterManifest = z.infer<typeof adapterManifest>;
 export const capability = z.object({ name: key, modes: z.array(agentMode).min(1).max(agentModes.length), manifest: adapterManifest.optional() });
 export const agent = z.object({ runnerId: id, adapter: key });
