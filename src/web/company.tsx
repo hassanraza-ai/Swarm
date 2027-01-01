@@ -13,15 +13,15 @@ export function reportsTo(people: Employee[], managerId: string) {
   return team;
 }
 
-export function CompanyBoard({ projects, employees, runners, open, employee, select }: {
-  projects: ProjectSummary[]; employees: Employee[]; runners: RunnerView[];
-  open: (card: CardSummary) => void; employee: string; select: (id: string) => void;
-}) {
+export function useCompanyCards(enabled = true) {
   const [cards, setCards] = useState<CardSummary[]>();
-  const [project, setProject] = useState('');
-  const [includeTeam, setIncludeTeam] = useState(false);
   const [error, setError] = useState('');
   useEffect(() => {
+    if (!enabled) {
+      setCards(undefined);
+      setError('');
+      return;
+    }
     let active = true, busy = false;
     const load = async () => {
       if (busy) return;
@@ -35,7 +35,17 @@ export function CompanyBoard({ projects, employees, runners, open, employee, sel
     void load();
     const timer = setInterval(load, 3000);
     return () => { active = false; clearInterval(timer); };
-  }, []);
+  }, [enabled]);
+  return { cards, error };
+}
+
+export function CompanyBoard({ projects, employees, runners, open, employee, select }: {
+  projects: ProjectSummary[]; employees: Employee[]; runners: RunnerView[];
+  open: (card: CardSummary) => void; employee: string; select: (id: string) => void;
+}) {
+  const [project, setProject] = useState('');
+  const [includeTeam, setIncludeTeam] = useState(false);
+  const { cards, error } = useCompanyCards();
   const team = reportsTo(employees, employee);
   const person = employees.find(item => item.id === employee);
   const filtered = (cards ?? []).filter(card => (!project || card.projectId === project) &&
