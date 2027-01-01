@@ -1,7 +1,7 @@
 import type { CardSummary } from '../src/shared/cards.js';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
 import { hire, manageEmployee } from '../src/server/employees.js';
+import { copyPackage, verifyBackup } from '../src/server/recovery.js';
 import { createApp } from '../src/server/app.js';
 import { LocalStore, localRunnerId } from '../src/server/local-store.js';
 import { agentModes, type ProjectSetup, type RunnerJob, type TownHallPost } from '../src/shared/protocol.js';
@@ -146,8 +147,14 @@ test('a .swarm package carries source and planning history to a fresh installati
 
     const retiredAuth = app.token;
     await app.close();
-    const copied = join(root, 'portable.swarm');
-    await cp(packagePath, copied, { recursive: true });
+    const backup = join(root, 'plan-backup');
+    const saved = await copyPackage('backup', packagePath, backup);
+    assert.equal(saved.id, id);
+    assert.equal(saved.revisions, first.revisions.length);
+    assert.equal(saved.discussion, first.discussion.length);
+    assert.equal(saved.decisions, first.project.decisions.length);
+    const { path: copied, digest } = await copyPackage('restore', backup, join(root, 'recovered'));
+    assert.equal(digest, saved.digest);
     app = await serve(join(root, 'fresh-install'), join(root, 'runner-two'));
     const { id: restored } = await app.call<{ id: string }>('/projects/open', { path: copied });
     assert.equal(restored, id);
@@ -300,6 +307,22 @@ test('a .swarm package carries source and planning history to a fresh installati
     assert.equal((await view()).project.generation, 2);
     assert.match(await readFile(join(copied, 'history.jsonl'), 'utf8'), /Deliver the portable notes fixture/);
     assert.match(await readFile(join(copied, 'START_HERE.md'), 'utf8'), /Plan a second run/);
+    const followUp = await view();
+    await app.close();
+    const next = await copyPackage('backup', copied, join(root, 'follow-up'));
+    assert.equal(next.head, ref);
+    assert.ok(next.recordedCommits >= 6, 'initial, rejected, repaired, two remaining tasks and delivery');
+    const recovered = await copyPackage('restore', next.path, join(root, 'fresh-copy'));
+    app = await serve(join(root, 'last-install'), join(root, 'runner-four'));
+    await app.call('/projects/open', { path: recovered.path });
+    const reopened = await view();
+    assert.deepEqual(reopened.revisions, followUp.revisions);
+    assert.deepEqual(reopened.project.decisions, followUp.project.decisions);
+    assert.deepEqual(reopened.discussion, followUp.discussion);
+    assert.deepEqual(reopened.jobs, followUp.jobs);
+    assert.deepEqual(reopened.events, followUp.events);
+    assert.equal((await verifyBackup(backup)).digest, saved.digest);
+    assert.equal((await verifyBackup(next.path)).digest, next.digest);
   } finally {
     await app.close();
     await rm(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
