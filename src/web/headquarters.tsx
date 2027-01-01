@@ -1,5 +1,5 @@
 import { useRef, type ReactNode } from 'react';
-import type { ProjectSummary, RunnerView, Phase } from '../shared/views.js';
+import type { ProjectSummary, RunnerView, Phase, CompanyControl } from '../shared/views.js';
 import type { CardSummary } from '../shared/cards.js';
 import { useCompanyCards } from './company.js';
 import { floorRooms, zoneSize } from './lobby.js';
@@ -8,16 +8,16 @@ import { withSceneFallback, ViewControls } from './renderer.js';
 
 const FloorScene = withSceneFallback(() => import('./floor-scene.js'));
 
-export function Headquarters({ projects, order, runners, phases, selected, choose, enter, resume, open, stale, paused, children }: {
+export function Headquarters({ projects, order, runners, phases, selected, choose, enter, resume, open, stale, paused, keep, children }: {
   projects: ProjectSummary[]; order: string[]; runners: RunnerView[]; phases: Record<Phase, string>;
   selected: string; choose: (id: string) => void; enter: (id: string) => void; resume: (id: string) => void;
-  open: (card: CardSummary) => void; stale: boolean; paused: boolean; children: ReactNode;
+  open: (card: CardSummary) => void; stale: boolean; paused: boolean; keep?: CompanyControl['keep']; children: ReactNode;
 }) {
   const display = useOfficeMode();
   const labels = useRef<(HTMLButtonElement | null)[]>([]);
   const { cards, error } = useCompanyCards();
   const unavailable = stale || !!error;
-  const rooms = floorRooms(order, projects, unavailable ? undefined : cards, runners, paused);
+  const rooms = floorRooms(order, projects, unavailable ? undefined : cards, runners, paused, Date.now(), keep);
   if (!rooms.length) return null;
   const active = rooms.find(room => room.project.id === selected) ?? rooms[0];
   const { project, tasks, staffed, done, silent } = active;
@@ -72,7 +72,7 @@ export function Headquarters({ projects, order, runners, phases, selected, choos
             <div className="room-totals">
               <progress max={tasks.length} value={done} aria-label="Completed tasks"/>
               <span>{done} of {tasks.length} done</span>
-              <span>{paused ? 'Company paused' : staffed.length + ' active'}</span>
+              <span>{active.onHold ? 'Room paused' : staffed.length + ' active'}</span>
               {silent > 0 && <span>{silent} lost contact</span>}
             </div>
             {tasks.slice(0,3).map(card => <button className="room-task" key={card.key} onClick={() => open(card)}>

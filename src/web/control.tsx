@@ -1,18 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
-import type { ControlPreview, RoomImpact } from '../shared/impact.js';
+import { interrupted, kept, type ControlPreview, type RoomImpact } from '../shared/impact.js';
 import type { CompanyControl } from '../shared/views.js';
 import { api } from './mobile.js';
 import { createReader } from './poll.js';
 
 type Controls = { state: CompanyControl; refresh: () => Promise<void> };
 
-function Room({ room }: { room: RoomImpact }) {
+function Room({ room, exempt }: { room: RoomImpact; exempt: boolean }) {
   const { jobs, threads, budget } = room;
   const running = jobs.filter(job => job.status === 'running').length;
   const inFlight = threads.filter(thread => thread.state === 'working').length;
   return <details open={running > 0 || inFlight > 0}>
     <summary>
-      {room.name} <small>Run {room.generation} · {running} running · {jobs.length - running} queued
+      {room.name}{exempt && ' · Stays active'} <small>Run {room.generation} · {running} running · {jobs.length - running} queued
         {!!threads.length && ' · ' + threads.length + ' GitHub'}</small>
     </summary>
     {jobs.some(job => job.adapter) && <p>{budget
@@ -31,7 +31,12 @@ function Room({ room }: { room: RoomImpact }) {
   </details>;
 }
 
-function Preview({ state, refresh, close }: Controls & { close: () => void }) {
+type Action = 'pause' | 'resume';
+const key = (room: RoomImpact) => room.id + '/' + room.generation;
+
+function Preview({ state, refresh, close, action }: Controls & { close: () => void; action: Action }) {
+  const resume = action === 'resume';
+  const [choice, choose] = useState('');
   const dialog = useRef<HTMLDialogElement>(null);
   const [plan, setPlan] = useState<ControlPreview>();
   const [request, setRequest] = useState(0);
@@ -48,7 +53,12 @@ function Preview({ state, refresh, close }: Controls & { close: () => void }) {
   }, [request]);
   const changed = state.version !== version || state.paused !== paused ||
     (plan && (plan.version !== version || plan.paused !== paused));
-  const blocked = paused && (!plan || !!failure || !!plan.active || !!state.active);
+  const options = plan?.selective
+    ? plan.rooms.filter(r => r.jobs.length || r.threads.some(t => t.generation === r.generation)) : [];
+  const selected = options.find(r => key(r) === choice);
+  const draining = resume && !!plan && interrupted(plan) > 0;
+  const review = resume || !!choice;
+  const blocked = review && (!plan || !!failure || draining || (!!choice && !selected));
   function reload() {
     setPlan(undefined);
     setFailure('');
@@ -59,9 +69,9 @@ function Preview({ state, refresh, close }: Controls & { close: () => void }) {
     if (updating || changed || blocked) return;
     setUpdating(true);
     try {
-      // Pausing always covers all rooms, including arrivals after the preview.
-      // A queue change must never prevent an emergency stop.
-      await api(path, { version, paused: !paused, ...(paused && { preview: plan!.preview }) });
+      // Only a full pause may proceed without a fresh queue snapshot.
+      await api(path, { version, paused: !resume, ...(review && { preview: plan!.preview }),
+        ...(selected && { keep: { id: selected.id, generation: selected.generation } }) });
       dialog.current?.close();
       await refresh();
     } catch (error) {
@@ -72,47 +82,65 @@ function Preview({ state, refresh, close }: Controls & { close: () => void }) {
   return <dialog ref={dialog} className="review-sheet impact" aria-labelledby="impact-title" onClose={close}
     onCancel={event => { if (updating) event.preventDefault(); }}>
     <header className="section-head">
-      <h2 id="impact-title">{paused ? 'Resume all rooms?' : 'Pause all rooms?'}</h2>
+      <h2 id="impact-title">{resume ? 'Resume all rooms?' : choice ? 'Pause other rooms?' : 'Pause all rooms?'}</h2>
       <button className="button secondary" disabled={updating} onClick={() => dialog.current?.close()}>Cancel</button>
     </header>
-    <p>{paused ? 'Queued jobs and GitHub writes can start immediately. Interrupted agents need another attempt.'
-      : 'All rooms will pause, including new work. Running agents will be asked to stop. Uncommitted work can be lost. External requests may still finish.'}</p>
+    {!paused && <label>Keep one run active
+      <select value={choice} disabled={updating || (!choice && !options.length)} onChange={e => choose(e.target.value)}>
+        <option value="">None · Pause every room</option>
+        {choice && !selected && <option disabled value={choice}>Run unavailable</option>}
+        {options.map(r => <option key={key(r)} value={key(r)}>{r.name} · Run {r.generation} · {r.id.slice(0, 8)}</option>)}
+      </select>
+    </label>}
+    <p>{resume ? 'Queued jobs and GitHub writes can start immediately. Interrupted agents need another attempt.'
+      : selected ? <>Only <strong>{selected.name} · Run {selected.generation}</strong> may continue, including its GitHub writes.
+        Other rooms, new rooms and later runs will pause.</>
+      : 'All rooms will pause, including new work.'}</p>
+    {!resume && <p>Paused agents will be asked to stop. Uncommitted work can be lost. External requests may still finish.</p>}
     <div className="impact-totals">
       <strong>{counts.active} active</strong><strong>{counts.queued} queued</strong>
       <strong>{counts.publishing} writes in progress</strong>
     </div>
-    {paused && !!counts.active && <p role="status">Wait for outstanding leases to expire.</p>}
+    {draining && <p role="status">Wait for paused leases to expire, then refresh the preview.</p>}
     {failure && <p role="alert" className="error">{failure}</p>}
     {changed && <p role="alert">Company controls changed. Close this preview and check the current state.</p>}
     <div className="inline wrap">
       <button className="button" disabled={updating || !!changed || blocked}
-        onClick={() => void change()}>{paused ? 'Resume all rooms' : 'Pause all rooms'}</button>
+        onClick={() => void change()}>{resume ? 'Resume all rooms' : choice ? 'Pause other rooms' : 'Pause all rooms'}</button>
       <button className="button secondary" disabled={updating || (!plan && !failure)} onClick={reload}>Refresh preview</button>
     </div>
     {!plan && !failure && <p role="status">Checking affected rooms…</p>}
     {plan && !changed && <>
-      <h3>Affected rooms · {plan.rooms.length}</h3>
+      <h3>Rooms with work · {plan.rooms.length}</h3>
       <small>Snapshot at review time. Dispatch still checks permissions, limits and capacity. Provider charges are unknown.</small>
       {!plan.rooms.length && <p>No pending work.</p>}
-      {plan.rooms.map(room => <Room key={room.id} room={room}/>)}
+      {plan.rooms.map(room => <Room key={room.id} room={room}
+        exempt={resume ? kept(plan, room) : selected === room}/>)}
     </>}
   </dialog>;
 }
 
 export function DispatchControl({ state, refresh }: Controls) {
-  const [open, setOpen] = useState(false);
-  const { active, queued, publishing, paused } = state;
-  const draining = paused && active > 0;
+  const [action, setAction] = useState<Action>();
+  const { active, queued, publishing, paused, keep } = state;
+  const draining = paused && !keep && active > 0;
   return <section className={'panel dispatch-control' + (paused ? ' decision' : '')} aria-label="Company controls">
     <header className="section-head">
-      <h2>{paused ? 'Company paused' : 'Company activity'}</h2>
-      <button className="button secondary" aria-haspopup="dialog" onClick={() => setOpen(true)}>
-        {paused ? 'Resume company' : 'Pause company'}
-      </button>
+      <h2>{keep ? 'Selective pause' : paused ? 'Company paused' : 'Company activity'}</h2>
+      <div className="inline wrap">
+        {(!paused || keep) && <button className="button secondary" aria-haspopup="dialog" onClick={() => setAction('pause')}>
+          Pause company
+        </button>}
+        {paused && <button className="button secondary" aria-haspopup="dialog" onClick={() => setAction('resume')}>
+          Resume company
+        </button>}
+      </div>
     </header>
+    {keep && <p>Only <strong>{keep.name} · Run {keep.generation} · {keep.id.slice(0, 8)}</strong> may continue.
+      All other runs are paused.</p>}
     <p>{active} active leases · {queued} queued jobs · {publishing} GitHub writes in progress</p>
     {draining && <p role="status">Waiting for leases to expire. This usually takes up to 70 seconds.</p>}
-    {paused && <p>Assignments and new GitHub writes are on hold. Requests already sent may still finish.</p>}
-    {open && <Preview state={state} refresh={refresh} close={() => setOpen(false)}/>}
+    {paused && !keep && <p>Assignments and new GitHub writes are on hold. Requests already sent may still finish.</p>}
+    {action && <Preview state={state} action={action} refresh={refresh} close={() => setAction(undefined)}/>}
   </section>;
 }

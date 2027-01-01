@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { ControlPreview, RoomImpact } from '../shared/impact.js';
+import { kept, type ControlPreview, type RoomImpact } from '../shared/impact.js';
 import type { Database } from './db.js';
 import { projectWithUsage } from './budgets.js';
 
@@ -34,7 +34,7 @@ export async function affectedRooms(db: Database, local = false): Promise<RoomIm
   return [...rooms.values()].filter(room => room.jobs.length || room.threads.length);
 }
 
-export function impact(state: Pick<ControlPreview, 'version' | 'paused'>, rooms: RoomImpact[]): ControlPreview {
+export function impact(state: Pick<ControlPreview, 'version' | 'paused' | 'keep'>, rooms: RoomImpact[]): ControlPreview {
   // Same totals can conceal a different assignment or a changed run budget.
   // Bind a reviewed snapshot to the actual queue, independent of package order.
   rooms.sort((a, b) => a.id.localeCompare(b.id));
@@ -47,6 +47,8 @@ export function impact(state: Pick<ControlPreview, 'version' | 'paused'>, rooms:
     publishing += room.threads.filter(thread => thread.state === 'working').length;
   }
   const { paused, version } = state;
-  const preview = createHash('sha256').update(JSON.stringify([version, paused, rooms])).digest('hex');
-  return { version, paused, active, queued, publishing, rooms, preview };
+  // Progress in the exempt run must not prevent a resume of other rooms.
+  const affected = rooms.filter(room => !kept(state, room));
+  const preview = createHash('sha256').update(JSON.stringify([version, paused, affected])).digest('hex');
+  return { ...state, active, queued, publishing, rooms, preview, selective: true };
 }

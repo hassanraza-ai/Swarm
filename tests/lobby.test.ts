@@ -53,3 +53,13 @@ test('HQ prioritizes blockers by impact ahead of active reviews and finished tas
   deepStrictEqual(room.tasks.map(c => c.key), ['rev/b', 'rev/a', 'plan/csv', 'rev/c', 'rev/end']);
   equal(cards[0].key, 'rev/end');
 });
+
+test('the floor shows active desks only for the run exempted from a company pause', () => {
+  const keep = { id: project.id, name: project.name, generation: 3 };
+  const projects = [{ ...project, generation: 3 }, { ...project, id: 'other', generation: 3 }];
+  const cards = [card, { ...card, projectId: 'other' }];
+  const visible = () => floorRooms(['docs', 'other'], projects, cards, [computer], true, now, keep);
+  deepStrictEqual(visible().map(room => room.staffed.length), [1, 0]);
+  projects[0].generation++;
+  deepStrictEqual(visible().map(room => room.staffed.length), [0, 0]);
+});

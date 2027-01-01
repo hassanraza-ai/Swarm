@@ -7,7 +7,7 @@ import { readPolicy, restriction, authorizeAssignment } from './employee-access.
 import { lastTransfer } from './transfers.js';
 import type { TransferSource, TransferOptions, TransferRequest } from '../shared/protocol.js';
 import { isDeepStrictEqual } from 'node:util';
-import { dispatchState } from './control.js';
+import { canDispatch, pausedFor } from './control.js';
 import { deadlineFor, projectWithUsage, reserve, usage, withinBudget } from './budgets.js';
 import { dependants } from '../shared/cards.js';
 import { threads, recordReceipt, queueReviewReceipt, queueThreads } from './mailbox.js';
@@ -47,7 +47,7 @@ interface Revision extends QueryResultRow {
 type Reader = Database;
 
 function projectSummary(p: Project) {
-  return { budget: usage(p), id: p.id, name: p.setup.name, repository: p.setup.repository, phase: p.phase,
+  return { budget: usage(p), generation: p.generation, id: p.id, name: p.setup.name, repository: p.setup.repository, phase: p.phase,
     updatedAt: p.updated_at.toISOString() };
 }
 export async function projects(db: Reader): Promise<ProjectSummary[]> {
@@ -540,7 +540,7 @@ export async function reap(db: Database) {
   `);
   for (const j of rows) {
     const p = await project(db, j.project_id);
-    if (j.status === 'running' && (await dispatchState(db)).paused) {
+    if (j.status === 'running' && await pausedFor(db, p.id, p.generation)) {
       await db.query("UPDATE jobs SET status='queued',lease_hash=NULL,lease_until=NULL WHERE id=$1", [j.id]);
       await activity(db, p, 'Company pause interrupted ' + j.label + '. Requeued for resume.');
       continue;
@@ -636,7 +636,6 @@ const leaseSeconds = 60;
 export async function claim(db: Database, runner: Runner, limit = runner.registration.slots, busy?: Set<string>): Promise<{ job: RunnerJob; lease: string; leaseSeconds: number } | null> {
   await db.query('UPDATE runners SET last_seen=now() WHERE id=$1', [runner.id]);
   await reap(db);
-  if ((await dispatchState(db)).paused) return null;
   const unavailable = busy ?? new Set(await occupied(db));
   // Skip busy employees in SQL so one blocked role cannot stall independent work.
   const params = [runner.id, limit, ...unavailable];
@@ -645,7 +644,7 @@ export async function claim(db: Database, runner: Runner, limit = runner.registr
   )` : '';
   const { rows: [j] } = await db.query<Job>(`
     SELECT j.* FROM jobs j JOIN projects p ON p.id=j.project_id
-    WHERE j.runner_id=$1 AND j.status='queued' AND j.generation=p.generation
+    WHERE j.runner_id=$1 AND j.status='queued' AND j.generation=p.generation AND ${canDispatch}
       AND (p.phase IN ('planning','executing','verifying') OR
         (p.phase='blocked' AND j.mode IN ('implement','review') AND EXISTS (
           SELECT 1 FROM jobs f WHERE f.project_id=p.id AND f.generation=p.generation
@@ -696,7 +695,7 @@ export async function leasedJob(db: Database, runner: Runner, jobId: string, lea
       AND lease_hash=$3 AND lease_until>now() AND j.status='running' AND j.generation=p.generation
   `, [jobId, runner.id, hash(lease)]);
   requireCondition(j, 'This attempt no longer owns the job');
-  requireCondition(!(await dispatchState(db)).paused, 'Company paused. Stop this assignment.');
+  requireCondition(!await pausedFor(db, j.project_id, j.generation), 'Company paused. Stop this assignment.');
   const p = await project(db, j.project_id);
   const deadline = await deadlineFor(db, p, j);
   requireCondition(!deadline || deadline > Date.now(), 'Agent time limit reached');

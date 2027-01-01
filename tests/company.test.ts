@@ -76,3 +76,68 @@ test('company pause fences current work, holds other rooms and survives restart'
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test('a selective pause keeps just the reviewed run and never grants another room or revision its exception', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'swarm-keep-'));
+  let store = await LocalStore.open(root);
+  try {
+    const registration = { name: 'Local', slots: 3, publisher: true,
+      adapters: [{ name: 'reference', modes: [...agentModes] }] };
+    let token = await store.setLocalRunner(registration);
+    const setup = {
+      name: 'Website', repository: 'local', objective: 'Queue two rooms', constraints: '', branch: 'main',
+      lead: { runnerId: localRunnerId, adapter: 'reference' }, runnerIds: [localRunnerId], publisherId: localRunnerId,
+    };
+    const project = await store.createProject(setup);
+    const other = await store.createProject(setup);
+    const first = await store.claim(token);
+    const second = await store.claim(token);
+    assert.ok(first && second && first.job.project.id === project && second.job.project.id === other);
+    const heartbeat = (claim: typeof first) => store.transaction({ project: claim.job.project.id }, async db =>
+      workflow.heartbeat(db, await workflow.identifyRunner(db, token), claim.job.id, claim.lease));
+    const keep = { id: project, generation: 1 };
+    const select = { version: 0, paused: true, keep };
+    const { preview } = await store.previewCompany();
+    await assert.rejects(store.company(select), /Review/);
+    await assert.rejects(store.company({ ...select, preview, keep: { ...keep, generation: 2 } }), /current run/);
+    await assert.rejects(store.company({ ...select, preview, paused: false }), /changed/);
+    const selected = await store.company({ ...select, preview });
+    assert.deepEqual(selected.keep, { ...keep, name: 'Website' });
+    await heartbeat(first);
+    await assert.rejects(heartbeat(second), /Company paused/);
+    await assert.rejects(store.company({ version: 1, paused: false, preview: (await store.previewCompany()).preview }), /outstanding/);
+    await store.transaction({ project: other }, db => db.query("UPDATE jobs SET lease_until=$1", [new Date(0).toISOString()]));
+    await store.sweep();
+    const late = await store.createProject({ ...setup, name: 'Late addition' });
+    assert.equal(await store.claim(token), null);
+    const paused = await store.previewCompany();
+    assert.equal(paused.active, 1);
+    assert.equal(paused.queued, 2);
+    assert.ok(paused.rooms.some(room => room.id === late));
+    await assert.rejects(store.company({ version: 1, paused: false }), /Review/);
+    // The exempt lease never lost permission and must not delay a resume.
+    await store.company({ version: 1, paused: false, preview: paused.preview });
+    await heartbeat(first);
+    await store.company({ ...select, version: 2, preview: (await store.previewCompany()).preview });
+    await store.stop();
+    store = await LocalStore.open(root);
+    token = await store.setLocalRunner(registration);
+    assert.deepEqual((await store.company()).keep, selected.keep);
+    const restarted = await store.claim(token);
+    assert.ok(restarted && restarted.job.project.id === project);
+    await assert.rejects(heartbeat(first), /no longer/);
+    await heartbeat(restarted);
+    await store.transaction({ project }, db => workflow.cancel(db, project));
+    await store.transaction({ project }, db => workflow.requestRevision(db, project, 'New scope'));
+    assert.equal((await store.detail(project)).project.generation, 2);
+    assert.equal(await store.claim(token), null);
+    const full = await store.company({ version: 3, paused: true });
+    assert.deepEqual(full, { version: 4, paused: true, active: 0, queued: 3, publishing: 0 });
+    assert.equal((await store.company()).keep, undefined);
+    await assert.rejects(store.company({ ...select, version: 4, preview: (await store.previewCompany()).preview }), /changed/);
+    assert.equal(await store.claim(token), null);
+  } finally {
+    await store.stop();
+    await rm(root, { recursive: true, force: true, maxRetries: 3 });
+  }
+});

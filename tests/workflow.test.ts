@@ -390,7 +390,21 @@ test('two runners plan, recover a lease, verify Git work, and retry pull request
     assert.equal(plannedPause.rooms[0].jobs.length, 2);
     assert.ok(!JSON.stringify(plannedPause).includes(setup.objective));
     assert.deepEqual(await preview(), plannedPause);
-    const stopped = await ok('/company/control', { version: dispatch.version, paused: true });
+    const extra = await ok('/projects', commandSetup);
+    const select = { version: dispatch.version, paused: true, keep: { id: extra.id, generation: 1 } };
+    assert.equal((await request('/company/control', select)).status, 409);
+    assert.equal((await request('/company/control', { ...select, preview: plannedPause.preview })).status, 409);
+    const selective = await ok('/company/control', { ...select, preview: (await preview()).preview });
+    assert.equal(selective.keep.id, extra.id);
+    assert.equal(await flush(), false);
+    assert.equal(await claim(alpha), null);
+    assert.equal(await claim(beta), null);
+    const exempt = await claim(isolated);
+    assert.equal(exempt?.job.project.id, extra.id);
+    const stopped = await ok('/company/control', { version: selective.version, paused: true });
+    assert.equal(stopped.keep, undefined);
+    assert.equal((await request(jobPath(exempt!, 'heartbeat'), { lease: exempt!.lease }, isolated.token)).status, 409);
+    await ok('/projects/' + extra.id + '/cancel', {});
     assert.equal(stopped.queued, 2);
     assert.equal(await flush(), false);
     assert.equal(published.length, 0);
@@ -400,7 +414,19 @@ test('two runners plan, recover a lease, verify Git work, and retry pull request
     // Throttling before a POST leaves the objective queued across coordinator restarts.
     const limited = (sentWrite = false) => new GitHubRateLimit(new Date(Date.now() + 120_000), sentWrite);
     const release = () => db.query('UPDATE github_limits SET retry_at=now()');
-    assert.ok(await flushPublication(db, { ...destination, async publish() { throw limited(); } }, resumeAfterPublication));
+    const snapshot = await preview();
+    const keepRun = await ok('/company/control', { paused: true, version: snapshot.version, preview: snapshot.preview,
+      keep: { id, generation: snapshot.rooms[0].generation } });
+    let fenced = false;
+    assert.ok(await flushPublication(db, { ...destination, async publish(_, beforeWrite) {
+      await beforeWrite!();
+      await ok('/company/control', { paused: true, version: keepRun.version });
+      await assert.rejects(beforeWrite!(), /no longer authorized/);
+      fenced = true;
+      throw limited();
+    } }, resumeAfterPublication));
+    assert.ok(fenced, 'Publication must honor a full pause even after selective preflight passed');
+    await ok('/company/control', { version: keepRun.version + 1, paused: false });
     await migrate(db);
     const pausedThreads = (await view()).threads!;
     assert.equal(pausedThreads.length, 4);

@@ -148,11 +148,28 @@ def exercise(page, url, api, width, paths, runner, worker, reviewer, meetings):
     expect(impact).to_contain_text("Sam")
     expect(impact).to_contain_text("Agent attempts left · " + ("2 of 2" if independent else "1 of 1"))
     assert impact.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+    # Hold the worker until the owner selects a run, avoiding a race with dispatch.
+    manage = "employees/" + worker + "/manage"
+    if not meetings:
+        api(manage, dict(type="pause", paused=True))
     button("Resume all rooms").press("Enter")
     expect(button("Pause company")).to_be_visible()
-    owner.close()
     if meetings:
+        owner.close()
         exercise_meeting(page, api, path)
+    else:
+        button("Pause company").press("Enter")
+        owner.get_by_label("Keep one run active").select_option(created.json()["id"] + "/1")
+        selective = owner.get_by_role("dialog", name="Pause other rooms?")
+        expect(selective).to_contain_text(title + " · Run 1")
+        assert selective.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+        button("Pause other rooms").press("Enter")
+        expect(owner.get_by_role("heading", name="Selective pause")).to_be_visible()
+        assert api("workspace")["control"]["keep"]["id"] == created.json()["id"]
+        late = api("projects", dict(name="New work", repository="local", branch="main", objective="Hold",
+            constraints="", lead=dict(runnerId=runner, adapter="reference"), runnerIds=[runner], publisherId=runner,
+            limits=dict(attempts=1, minutes=5)))
+        api(manage, dict(type="pause", paused=False))
     for _ in range(180):
         view = api(path)
         if view["project"]["phase"] in ("delivered", "blocked"):
@@ -160,6 +177,20 @@ def exercise(page, url, api, width, paths, runner, worker, reviewer, meetings):
         time.sleep(.25)
     project = view["project"]
     assert project["phase"] == "delivered", view["jobs"]
+    if not meetings:
+        held = "projects/" + late["id"]
+        assert api(held)["jobs"][0]["attempt"] == 0
+        button("Pause company").press("Enter")
+        button("Pause all rooms").press("Enter")
+        expect(owner.get_by_role("heading", name="Company paused")).to_be_visible()
+        assert "keep" not in api("workspace")["control"]
+        api(held + "/cancel", {})
+        button("Resume company").press("Enter")
+        expect(owner.get_by_text("No pending work.", exact=True)).to_be_visible()
+        expect(button("Resume all rooms")).to_be_enabled()
+        button("Resume all rooms").press("Enter")
+        expect(button("Pause company")).to_be_visible()
+        owner.close()
     assert project["budget"]["used"] == (2 if independent else 1)
     modes = ["inspect", "implement"] + (["review"] if independent else []) + ["deliver"]
     assert [job["mode"] for job in view["jobs"]] == modes

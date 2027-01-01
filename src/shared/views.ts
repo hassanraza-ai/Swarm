@@ -1,6 +1,7 @@
 import type { AdapterManifest, AgentMode, EmployeeSnapshot, Commit, Mode, Plan, ProjectSetup, Question, Registration, TownHallPost } from './protocol.js';
 
 export interface CompanyControl {
+  keep?: { id: string; name: string; generation: number };
   version: number;
   paused: boolean;
   active: number;
@@ -13,6 +14,7 @@ export type Phase =
   | 'delivered' | 'blocked' | 'cancelled';
 
 export interface ProjectSummary {
+  generation?: number;
   id: string;
   name: string;
   repository: string;

@@ -610,7 +610,7 @@ function App() {
                   View decisions ({attention(projects).length})
                 </Button>}</div></header>
             {projects.length ? <Headquarters projects={projects} runners={runners} order={tabs.map(tab => tab.id)}
-              phases={labels} selected={highlight} choose={chooseRoom} paused={!!workspace.control?.paused}
+              phases={labels} selected={highlight} choose={chooseRoom} paused={!!workspace.control?.paused} keep={workspace.control?.keep}
               stale={workspaceStale} open={openCard} resume={id => navigate('/projects/' + id)}
               enter={id => {
                 chooseRoom(id);
