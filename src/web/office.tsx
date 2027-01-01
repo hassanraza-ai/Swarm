@@ -2,22 +2,11 @@ import { useOfficeMode } from './office-mode.js';
 import { teamWall, WallPanel } from './wall.js';
 import type { CardSummary } from '../shared/cards.js';
 import type { ProjectSummary } from '../shared/views.js';
-import { Component, lazy, Suspense, useEffect, useState, type ComponentProps } from 'react';
+import { useEffect, useState } from 'react';
 import type { Desk } from './desks.js';
+import { ViewControls, withSceneFallback } from './renderer.js';
 
-type Renderer = typeof import('./scene.js').default;
-class SceneBoundary extends Component<ComponentProps<Renderer>, { failed: boolean }> {
-  // Retrying remounts this boundary with a fresh lazy import.
-  Scene = lazy(() => import('./scene.js'));
-  state = { failed: false };
-  static getDerivedStateFromError() { return { failed: true }; }
-  componentDidCatch() { this.props.fail(); }
-  render() {
-    return this.state.failed ? null : <Suspense fallback={<p role="status">Opening the office…</p>}>
-      <this.Scene {...this.props}/>
-    </Suspense>;
-  }
-}
+const SceneBoundary = withSceneFallback(() => import('./scene.js'));
 
 export function Office({ desks, selected, select, tasks, discuss, zoomed, angle, camera, projects, open, notice }: {
   projects: ProjectSummary[]; open: (card: CardSummary) => void; notice: string;
@@ -54,16 +43,7 @@ export function Office({ desks, selected, select, tasks, discuss, zoomed, angle,
           <button className="button secondary" onClick={tasks}>Team board →</button>
         </div>
       </header>
-      <div className="view-controls">
-        <div role="group" aria-label="Office view">
-          {(['auto', '2d', '3d'] as const).map(mode => <button key={mode}
-            aria-pressed={display.mode === mode} onClick={() => display.choose(mode)}>
-            {{ auto: 'Auto', '2d': '2D desks', '3d': '3D room' }[mode]}
-          </button>)}
-        </div>
-        {display.failed ? <span role="status">3D is unavailable. Choose 3D room to retry.</span>
-          : !display.showScene && display.mode === 'auto' && <span>Saving data and graphics resources</span>}
-      </div>
+      <ViewControls display={display}/>
       {display.showScene && <SceneBoundary angle={angle} zoomed={zoomed} desks={visible} selected={active.id}
         select={select} wall={wall} showWall={showWall} fail={display.fail} ready={() => display.setReady(true)}/>}
       {display.ready && <div className="camera-controls" role="group" aria-label="Office camera">

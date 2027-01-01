@@ -1,0 +1,55 @@
+import { deepStrictEqual, equal } from 'node:assert/strict';
+import { test } from 'node:test';
+import type { CardSummary } from '../src/shared/cards.js';
+import type { ProjectSummary } from '../src/shared/views.js';
+import { floorRooms } from '../src/web/lobby.js';
+
+const now = Date.UTC(2026, 4, 1);
+const lastSeen = new Date(now).toISOString();
+const computer = { id: 'pc', lastSeen, revoked: false };
+const project: ProjectSummary = {
+  id: 'docs', name: 'Design', repository: 'local', phase: 'executing', updatedAt: lastSeen,
+};
+const card: CardSummary = {
+  projectId: 'docs', role: 'Reviewer', employeeName: 'Zoe', employeeId: 'person', desk: '$reviewer',
+  key: 'plan/csv', title: 'Check export', roleId: 'build', waiting: [], impact: 0, state: 'running',
+  revision: 1, runnerId: 'pc', attempt: 1,
+};
+
+test('HQ preserves tab order and separates rooms with identical titles across independent board refreshes', () => {
+  const rooms = floorRooms(['docs', 'removed', 'web'], [{ ...project, id: 'web' }, project],
+    [{ ...card, projectId: 'removed' }, card], [computer], false, now);
+  deepStrictEqual(rooms.map(room => room.project.id), ['docs', 'web']);
+  deepStrictEqual(rooms[0].staffed, [card]);
+  deepStrictEqual(rooms[1].tasks, []);
+  const [missing] = floorRooms(['docs'], [project], undefined, [computer], false, now);
+  deepStrictEqual(missing.tasks, []);
+  deepStrictEqual(missing.staffed, []);
+});
+
+test('HQ shows confirmed activity only for current, unrevoked runners and active rooms', () => {
+  for (const contact of [[], [{ ...computer, revoked: true }], [{ ...computer, lastSeen: 'invalid' }],
+    [{ ...computer, lastSeen: new Date(now - 60000).toISOString() }]]) {
+    const [room] = floorRooms(['docs'], [project], [card], contact, false, now);
+    equal(room.staffed.length, 0);
+    equal(room.silent, 1);
+  }
+  for (const phase of ['review', 'delivered', 'cancelled', 'owner_input'] as const) {
+    equal(floorRooms(['docs'], [{ ...project, phase }], [card], [computer], false, now)[0].staffed.length, 0);
+  }
+  const [paused] = floorRooms(['docs'], [project], [card], [computer], true, now);
+  equal(paused.staffed.length, 0);
+  equal(paused.silent, 0);
+});
+
+test('HQ prioritizes blockers by impact ahead of active reviews and finished tasks without sorting the board', () => {
+  const cards: CardSummary[] = [
+    { ...card, key: 'rev/end', state: 'done' }, card, { ...card, key: 'rev/a', state: 'failed' },
+    { ...card, key: 'rev/b', state: 'failed', impact: 4 }, { ...card, key: 'rev/c', state: 'held' },
+  ];
+  const [room] = floorRooms(['docs'], [{ ...project, phase: 'blocked' }], cards, [computer], false, now);
+  equal(room.done, 1);
+  deepStrictEqual(room.staffed, [card]);
+  deepStrictEqual(room.tasks.map(c => c.key), ['rev/b', 'rev/a', 'plan/csv', 'rev/c', 'rev/end']);
+  equal(cards[0].key, 'rev/end');
+});

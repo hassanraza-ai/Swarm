@@ -43,7 +43,7 @@ export function Inbox({ projects, employees, open }: {
 }) {
   const queue = attention(projects);
   return <section className="inbox panel" aria-labelledby="attention">
-    <div className="section-head"><h2 id="attention">Needs your attention</h2><span>{queue.length}</span></div>
+    <div className="section-head"><h2 id="attention" tabIndex={-1}>Needs your attention</h2><span>{queue.length}</span></div>
     {!queue.length && <p>No pending questions, blockers or plans to review.</p>}
     {queue.map(({ project, title, section }) => {
       const blocker = project.blocker;

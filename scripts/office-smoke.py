@@ -36,6 +36,8 @@ def check(browser, width):
     api = {'workspace': dict(local=False, signIn=True), 'employees': [], 'projects': [project],
            'projects/demo': view, 'runners': [dict(id='pc', name='PC', adapters=[], slots=1,
                                                   lastSeen=now, revoked=False)]}
+    api['board'] = [dict(projectId='demo', key='plan/csv', state='failed', desk='engineer', runnerId='pc',
+                         role='Engineer', title='Check columns', impact=0)]
     writes, scenes, errors = [], [], []
 
     def respond(route):
@@ -48,26 +50,47 @@ def check(browser, width):
                 project.update(phase='executing')
                 return route.fulfill(json={})
             return route.fulfill(json=api[path.removeprefix('/api/v1/')])
-        if path.startswith('/assets/scene-'):
+        if path.startswith(('/assets/scene-', '/assets/floor-scene-', '/assets/react-three-fiber.')):
             scenes.append(path)
-        asset = WEB / ('index.html' if path == '/projects/demo' else path.lstrip('/'))
+        asset = WEB / ('index.html' if path in ('/', '/projects/demo') else path.lstrip('/'))
         if asset.resolve().is_relative_to(WEB) and asset.is_file():
             return route.fulfill(path=asset)
         route.abort()
 
-    page = browser.new_page(viewport={'width': width, 'height': 850}, reduced_motion='reduce')
+    page = browser.new_page(service_workers='block', viewport={'width': width, 'height': 850}, reduced_motion='reduce')
     page.set_default_timeout(8000)
     page.on('pageerror', lambda error: errors.append(str(error)))
     page.route('**/*', respond)
     page.add_init_script("""Object.defineProperties(navigator, {
         connection: {value: {saveData: true}}, hardwareConcurrency: {value: 8}, deviceMemory: {value: 8}
     })""")
-    page.goto('https://office.test/projects/demo')
+    page.goto('https://office.test/')
 
     def press(name):
         page.get_by_role('button', name=name, exact=True).press('Enter')
 
-    press('Office')
+    lobby = page.get_by_role('navigation', name='Select a room')
+    expect(lobby.get_by_role('button', name=re.compile('Reports'))).to_have_attribute('aria-pressed', 'true')
+    press('View decisions (1)')
+    expect(page.locator('#attention')).to_be_focused()
+    page.get_by_role('region', name='Selected room').get_by_role('button', name=re.compile('Check columns')).press('Enter')
+    expect(page.get_by_role('dialog', name='Check columns')).to_be_visible()
+    assert page.url.endswith('/projects/demo#task/plan/csv')
+    page.go_back()
+    expect(lobby).to_be_visible()
+    assert not scenes
+    if width != 375:
+        press('3D floor')
+        expect(page.locator('.lobby-map.mapped')).to_be_visible(timeout=15000)
+        assert any('floor-scene-' in path for path in scenes)
+        page.locator('canvas').evaluate("""canvas =>
+          canvas.getContext('webgl2').getExtension('WEBGL_lose_context').loseContext()""")
+        expect(page.locator('canvas')).to_have_count(0)
+        expect(lobby).to_be_visible()
+        expect(page.get_by_text('3D is unavailable.', exact=False)).to_be_visible()
+        press('Auto')
+        scenes.clear()
+    press('Open office →')
     expect(page.get_by_text('Saving data and graphics resources')).to_be_visible()
     camera = page.get_by_role('group', name='Office camera')
     expect(camera).to_have_count(0)
