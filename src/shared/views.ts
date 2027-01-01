@@ -1,4 +1,4 @@
-import type { EmployeeSnapshot, Commit, Mode, Plan, ProjectSetup, Question, Registration, TownHallPost } from './protocol.js';
+import type { AdapterManifest, AgentMode, EmployeeSnapshot, Commit, Mode, Plan, ProjectSetup, Question, Registration, TownHallPost } from './protocol.js';
 
 export interface CompanyControl {
   version: number;
@@ -74,3 +74,18 @@ export interface ProjectView {
 }
 
 export type TaskCommit = Commit;
+
+type AttemptSource = { runnerId: string; adapter: string; mode: AgentMode };
+export interface RunUsage {
+  generation: number;
+  total: number;
+  groups: (AttemptSource & {
+    provider?: AdapterManifest['provider']; used: number; repeats: number;
+  })[];
+  page: number;
+  pages: number;
+  attempts: (AttemptSource & {
+    jobId: string; attempt: number; employee: string | null; taskId: string | null;
+    startedAt: string; deadline: string;
+  })[];
+}

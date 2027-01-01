@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
+import { runUsage } from '../src/server/usage.js';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -68,6 +70,22 @@ test('time limits fence late completions and spent slots survive restart and ret
     await store.transaction({ project }, db => workflow.cancel(db, project));
     await assert.rejects(store.transaction({ project }, db => workflow.requestRevision(db, project, 'again',
       { ...setup, limits: undefined })), /Retain agent limits/);
+    const read = (generation: number) => store.transaction({ project, readOnly: true },
+      db => runUsage(db, project, generation, 0));
+    const writer = new DatabaseSync(join(blocked.project.packagePath!, 'project.sqlite'));
+    try {
+      writer.exec('BEGIN IMMEDIATE');
+      const report = await read(1);
+      assert.equal(report.total, 2);
+      assert.deepEqual(report.attempts.map(row => row.attempt), [2, 1]);
+      assert.deepEqual(report.groups, [{ mode: 'delegate', adapter: 'reference', runnerId: localRunnerId,
+        used: 2, repeats: 1, provider: undefined }]);
+    } finally {
+      writer.close();
+    }
+    await store.transaction({ project }, db => workflow.requestRevision(db, project, 'new run'));
+    await assert.rejects(read(1), /run changed/);
+    assert.deepEqual(await read(2), { generation: 2, total: 0, groups: [], attempts: [], page: 0, pages: 1 });
   } finally {
     await store.stop();
     await rm(root, { recursive: true, force: true });

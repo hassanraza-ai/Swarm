@@ -88,7 +88,7 @@ function adapt(db: DatabaseSync): Database {
   };
 }
 
-type Scope = { project: string } | { job: string; readOnly?: boolean } | 'catalog';
+type Scope = { project: string; readOnly?: boolean } | { job: string; readOnly?: boolean } | 'catalog';
 interface Package { id: string; path: string; lastEvent?: number }
 
 async function atomicWrite(path: string, text: string) {
@@ -315,7 +315,7 @@ export class LocalStore {
       if ('project' in scope) {
         const pkg = this.packages.get(scope.project);
         requireCondition(pkg, 'Project not found', 404);
-        return this.use(pkg, work);
+        return this.use(pkg, work, scope.readOnly ? 'read' : 'write');
       }
       for (const pkg of this.packages.values()) {
         const db = connect(join(pkg.path, 'project.sqlite'), true);

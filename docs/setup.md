@@ -225,6 +225,8 @@ New plans created from the app start with editable limits of 40 agent attempts a
 
 **When work stops.** A full budget holds queued agent assignments. Other rooms continue. Open the alert at HQ or go to the project's Overview, set a new total and confirm the increase. Each change is recorded and applies only to the displayed run and previous limit. A timed-out attempt needs a manual retry. The runner stops work slightly before the deadline to allow process cleanup. A job already sent to a remote provider may still consume resources there.
 
+**Check usage.** Open **Overview → Agent budget → Attempt history** for a bounded run. The report groups reservations by stage, adapter and computer. It uses the provider approved for this run and shows the current computer name with a short ID. Each entry keeps the computer and adapter that received that attempt even after a transfer. A repeated job consumes another slot, including after a lost connection. Times use the device’s local zone. A deadline does not establish how long an agent worked or what a provider billed. The list covers the current run only.
+
 **Provider charges.** One agent attempt can issue many model requests. These limits do not cap tokens or money. Total cost is unknown. Claude Code can report an estimate for a successful attempt in the activity log. Set spending limits with your provider before using metered accounts. Use the reference adapter for an offline demonstration.
 
 ## Pause all rooms

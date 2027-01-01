@@ -1,5 +1,7 @@
+import { useState } from 'react';
+import { AttemptReport } from './usage.js';
 import type { BudgetIncrease, ProjectSetup } from '../shared/protocol.js';
-import type { ProjectView } from '../shared/views.js';
+import type { ProjectView, RunnerView } from '../shared/views.js';
 
 export function BudgetFields({ limits }: { limits?: ProjectSetup['limits'] }) {
   return <fieldset>
@@ -13,9 +15,10 @@ export function BudgetFields({ limits }: { limits?: ProjectSetup['limits'] }) {
   </fieldset>;
 }
 
-export function RunBudget({ project, busy, increase }: {
-  project: ProjectView['project']; busy: boolean; increase: (change: BudgetIncrease) => void;
+export function RunBudget({ project, runners, busy, increase }: {
+  project: ProjectView['project']; runners: RunnerView[]; busy: boolean; increase: (change: BudgetIncrease) => void;
 }) {
+  const [expanded, setExpanded] = useState(false);
   const { budget, generation } = project;
   if (!budget) return null;
   const { used, attempts, minutes, held } = budget;
@@ -25,6 +28,10 @@ export function RunBudget({ project, busy, increase }: {
       <strong>{used} of {attempts} used</strong></header>
     <progress aria-label="Attempts used" max={attempts} value={used}/>
     <p>{minutes} minutes per attempt · Provider cost unknown</p>
+    <details onToggle={event => setExpanded(event.currentTarget.open)}>
+      <summary>Attempt history</summary>
+      {expanded && <AttemptReport key={generation} id={project.id} generation={generation} used={used} runners={runners}/>}
+    </details>
     {held > 0 && <p role="status">{held} {held === 1 ? 'assignment is' : 'assignments are'} waiting for more attempts.
       Other projects can continue.</p>}
     {editable && attempts < 10000 && <details key={generation + '/' + attempts} open={!!held}>

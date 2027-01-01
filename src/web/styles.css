@@ -457,3 +457,18 @@ article.graph-node::after { left: calc(100% + 20px); }
 .room-picker > button small { display: block; margin-top: 4px; font-weight: 450; }
 .room-picker [role=status] { margin: 12px 0 4px; font-size: .85rem; }
 .room-picker > button:focus-visible { outline-offset: -2px; background: #edf4ea; }
+
+.attempt-report { overflow-wrap: anywhere; font-size: .91rem; }
+.attempt-report :is(ul,ol) { padding: 0; list-style: none; }
+.attempt-report li { color: var(--ink); display: grid; }
+.attempt-report small { display: block; }
+.attempt-groups { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(245px,100%),1fr)); gap: 8px; }
+.attempt-groups li { grid-template-columns: 1fr auto; gap: 3px 10px; background: #eaf2e9; border-radius: 10px; padding: 12px; }
+.attempt-groups small { grid-column: 1 / -1; }
+.attempt-groups span { color: var(--accent); font-weight: 600; }
+.attempt-report ol li { padding: 11px 0; border-top: 1px solid var(--line); grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
+.attempt-report nav { justify-content: center; }
+@media (max-width: 800px) {
+  .attempt-report ol li { grid-template-columns: 1fr; gap: 5px; }
+  .attempt-report nav button { min-height: 44px; }
+}
