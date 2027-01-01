@@ -453,3 +453,7 @@ article.graph-node::after { left: calc(100% + 20px); }
   font-weight: 650; border: 0; border-radius: 7px; }
 .view-controls button[aria-pressed=true] { background: var(--paper); color: var(--accent); box-shadow: 0 1px 3px #19352922; }
 @media (max-width: 575px) { .view-controls button { min-height: 44px; padding-inline: 9px; } }
+
+.room-picker > button small { display: block; margin-top: 4px; font-weight: 450; }
+.room-picker [role=status] { margin: 12px 0 4px; font-size: .85rem; }
+.room-picker > button:focus-visible { outline-offset: -2px; background: #edf4ea; }

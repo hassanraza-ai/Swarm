@@ -188,7 +188,7 @@ See [the adapter protocol](adapter.md) to connect another agent tool.
 
 ## Switch rooms on a PC or phone
 
-Open Headquarters to find pending questions, blocked projects and plans waiting for review. Use **Switch room** or **Ctrl+K** (**Cmd+K** on Mac) and enter part of the name. The current section and unsent Town Hall draft stay in memory for each project while this window is open. Reloading or signing out discards drafts.
+Open Headquarters to find pending questions, blocked projects and plans waiting for review. Use **Switch room** or **Ctrl+K** (**Cmd+K** on Mac) and enter part of a project name, task title, role, employee or status. Combine words to narrow the results. Use the arrow keys and Enter to open a task, or Escape to close search. Task results require a current board connection. The current section and unsent Town Hall draft stay in memory for each project while this window is open. Reloading or signing out discards drafts.
 
 Use the desktop build for local execution. For phone access, open your authenticated HTTPS workspace in the phone browser. A loopback address such as 127.0.0.1 on the phone points to the phone itself. Keep an unauthenticated local server on loopback.
 

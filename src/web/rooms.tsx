@@ -1,3 +1,6 @@
+import type { CardSummary } from '../shared/cards.js';
+import { useCompanyCards } from './company.js';
+import { searchRooms } from './search.js';
 import type { Employee, Staffing } from '../shared/protocol.js';
 import { useEffect, useRef, useState } from 'react';
 import type { ProjectSummary } from '../shared/views.js';
@@ -59,14 +62,17 @@ export function Inbox({ projects, employees, open }: {
   </section>;
 }
 
-export function RoomPicker({ projects, navigate }: {
+export function RoomPicker({ projects, navigate, open, stale }: {
   projects: ProjectSummary[]; navigate: (path: string) => void;
+  open: (card: CardSummary) => void; stale: boolean;
 }) {
   const modal = useRef<HTMLDialogElement>(null);
   const [query, setQuery] = useState('');
-  const matches = projects.filter(project => project.name.toLowerCase().includes(query.trim().toLowerCase()));
+  const searching = !!query.trim();
+  const { cards, error } = useCompanyCards(searching && !stale);
+  const { rooms, tasks, total } = searchRooms(projects, error || stale ? [] : cards ?? [], query);
   function show() {
-    setQuery('');
+    if (document.querySelector('dialog[open]')) return;
     modal.current?.showModal();
     modal.current?.querySelector('input')?.focus();
   }
@@ -80,27 +86,60 @@ export function RoomPicker({ projects, navigate }: {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
-  function go(path: string) {
+  function close() {
     modal.current?.close();
+    setQuery('');
+  }
+  function go(path: string) {
+    close();
     navigate(path);
+  }
+  function choose(card: CardSummary) {
+    close();
+    open(card);
   }
   return <>
     <button type="button" className="switch-room" onClick={show} aria-haspopup="dialog">
       Switch room <kbd>⌘ / Ctrl K</kbd>
     </button>
-    <dialog ref={modal} className="room-picker" aria-labelledby="room-picker-title">
+    <dialog ref={modal} className="room-picker" aria-labelledby="room-picker-title" onCancel={close}
+      onKeyDown={event => {
+        if (event.nativeEvent.isComposing) return;
+        if (event.key === 'Escape') {
+          // A native search input otherwise consumes Escape to clear its value.
+          event.preventDefault();
+          event.stopPropagation();
+          close();
+          return;
+        }
+        if (!['ArrowUp', 'ArrowDown'].includes(event.key)) return;
+        const choices = [...event.currentTarget.querySelectorAll<HTMLElement>('input, button[data-result]')];
+        const index = choices.indexOf(event.target as HTMLElement);
+        if (index < 0) return;
+        event.preventDefault();
+        choices[(index + (event.key === 'ArrowUp' ? -1 : 1) + choices.length) % choices.length].focus();
+      }}>
       <div className="section-head"><h2 id="room-picker-title">Switch room</h2>
-        <button type="button" onClick={() => modal.current?.close()}>Close</button></div>
-      <input type="search" aria-label="Find a project" value={query} placeholder="Find a project"
-        onChange={event => setQuery(event.target.value)}
+        <button type="button" onClick={close}>Close</button></div>
+      <input type="search" aria-label="Find a project or task" placeholder="Project, task, role or employee"
+        value={query} maxLength={160} onChange={event => setQuery(event.target.value)}
         onKeyDown={event => {
-          if (event.key === 'Enter' && !event.nativeEvent.isComposing && matches.length)
-            go('/projects/' + matches[0].id);
+          if (event.key !== 'Enter' || event.nativeEvent.isComposing || !searching) return;
+          if (rooms.length) go('/projects/' + rooms[0].id);
+          else if (tasks.length) choose(tasks[0].card);
         }}/>
-      {!query && <button type="button" onClick={() => go('/')}>Headquarters</button>}
-      {matches.map(project => <button type="button" key={project.id}
+      {!searching && <button data-result type="button" onClick={() => go('/')}>Headquarters</button>}
+      {rooms.map(project => <button data-result type="button" key={project.id}
         onClick={() => go('/projects/' + project.id)}>{project.name}</button>)}
-      {!matches.length && <p>No matching projects.</p>}
+      {searching && <p role="status">{stale || error ? 'Task search unavailable. Retrying…'
+        : !cards ? 'Finding tasks…' : !total && !rooms.length ? 'No matching projects or tasks.'
+        : total > tasks.length ? 'Showing ' + tasks.length + ' of ' + total + ' tasks. Narrow your search.'
+        : total + (total === 1 ? ' task' : ' tasks')}</p>}
+      {tasks.map(({ card, project }) => <button data-result type="button" key={card.projectId + '/' + card.key}
+        onClick={() => choose(card)}>
+        {card.title}
+        <small>{project} · {card.employeeName ?? card.role} · {card.state}</small>
+      </button>)}
     </dialog>
   </>;
 }
