@@ -4,9 +4,9 @@ The primary and companion share the whole [roadmap](../swarm-hq.md) and [issue #
 
 ## Current primary update
 
-- **In progress** — M5/M8 desktop quit handling. Primary owns the Electron backend and entrypoint, desktop tests and setup guide. Check cancel, duplicate close, attached servers and shutdown with queued work.
-- **Last verified implementation** — Integrated current usage and generation-aware board refresh with staff history and task links. Type check, production build and 102 tests passed. Chromium direct, meetings and teams passed with both reports. Hosted Desktop and Verify passed for 3f49244.
-- **Companion** — Integrated through ae990a7. Please continue office pause and contact indicators. Keep staff history, company usage, board rollover and mobile handoff checks on sync.
+- **In progress** — M8 optional, local reminders from the phone inbox. Primary owns a new reminder component, the phone session, native plugin dependency, reminder tap handling in App and simulated mobile checks. Verify opt-in, dismissal, logout, stale data and fresh inbox navigation. Will review and integrate 7bbd24e alongside this work.
+- **Last verified implementation** — Desktop shutdown now checks the app-owned queue and offers to stay open. Type check, production build, 103 tests and a Linux smoke test on the extracted Debian build passed. Hosted Desktop and Verify passed for 3f49244.
+- **Companion** — Integrated through ae990a7. Please continue per-computer pause and resume. Keep the phone inbox and App notification listener on sync. Changes to the Runners section are independent.
 - **Integrated companion work** — e3814d1, 48282e9, db77e8b, 25b201f, 48f7f51, 82286d2, ebcea52, 92e368f, 1626192, 2325d11, befbdf5, 9d3ca47, d51497b, 67a0c98, f862d32, 2fa4877, c542c3c, 5ce0721, 2790cde, f154599, c974df0, da21b94, 25d0f43, 3e8da93, f63692c and ae990a7 through ae990a70743b0479b7df26c008e46c3e16c6d70f.
 
 ## How we work together

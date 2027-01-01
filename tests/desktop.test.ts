@@ -1,3 +1,4 @@
+import { createServer as createHttpServer } from 'node:http';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { cp, mkdtemp, rm } from 'node:fs/promises';
@@ -11,9 +12,15 @@ import { fileURLToPath } from 'node:url';
 
 interface Backend {
   origin: string;
+  exited?: Promise<void>;
   stop(): Promise<void>;
 }
-const { openProject, projectArgument, startBackend } = createRequire(import.meta.url)('../desktop/backend.cjs') as {
+const { openProject, projectArgument, startBackend, quitImpact, quitGuard } = createRequire(import.meta.url)('../desktop/backend.cjs') as {
+  quitImpact(instance: Backend): Promise<string | null>;
+  quitGuard(options: {
+    ready(): Promise<Backend>; confirm(impact: string): Promise<boolean>;
+    stop(instance: Backend): Promise<void>; exit(): void; fail(error: unknown): void;
+  }): (event: { preventDefault(): void }) => Promise<void> | void;
   openProject(origin: string, path: string): Promise<string>;
   projectArgument(args: string[], cwd: string): string | null;
   startBackend(root: string, port: number, executable?: string, env?: NodeJS.ProcessEnv): Promise<Backend>;
@@ -40,6 +47,8 @@ test('desktop backend starts, reuses, opens a package, and shuts down only the s
       SWARM_HOME: directory, SWARM_OWNER_PASSWORD: '', SWARM_LOCAL_ADAPTER: 'reference',
     });
     const attached = await startBackend(root, port, process.execPath);
+    assert.equal(await quitImpact(attached), null);
+    assert.equal(await quitImpact(own), null);
     await attached.stop();
     const dashboard = await fetch(own.origin);
     assert.equal(dashboard.status, 200);
@@ -68,5 +77,53 @@ test('desktop backend starts, reuses, opens a package, and shuts down only the s
     await own?.stop();
     await rm(root, { recursive: true, force: true });
     await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test('closing during active work offers one decision, respects cancel and waits for shutdown', async () => {
+  let status = 200;
+  let control = { active: 1, queued: 2, publishing: 0 };
+  const server = createHttpServer((req, res) => {
+    assert.equal(req.url, '/api/v1/workspace');
+    res.writeHead(status, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ control, private: 'excluded' }));
+  }).listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  try {
+    const origin = 'http://127.0.0.1:' + (server.address() as AddressInfo).port;
+    const steps: string[] = [];
+    const backend = { origin, exited: new Promise<void>(() => {}), async stop() { steps.push('stop'); } };
+    let approve = false;
+    const guard = quitGuard({
+      ready: async () => backend,
+      confirm: async summary => {
+        assert.match(summary, /1 active lease · 2 queued jobs/);
+        assert.doesNotMatch(summary, /excluded/);
+        steps.push('confirm');
+        return approve;
+      },
+      stop: async instance => { await instance.stop(); steps.push('stopped'); },
+      exit: () => { steps.push('exit'); },
+      fail: (error: unknown) => { throw error; },
+    });
+    let held = 0;
+    const event = { preventDefault() { held++; } };
+    await Promise.all([guard(event), guard(event)]);
+    assert.deepEqual(steps, ['confirm']);
+    assert.equal(held, 2);
+    approve = true;
+    await Promise.all([guard(event), guard(event)]);
+    assert.deepEqual(steps, ['confirm', 'confirm', 'stop', 'stopped', 'exit']);
+    await guard(event);
+    assert.equal(held, 4);
+    control = { active: 0, queued: 0, publishing: 0 };
+    assert.equal(await quitImpact(backend), null);
+    control.queued = -1;
+    assert.match(await quitImpact(backend) ?? '', /Could not check/);
+    status = 401;
+    assert.match(await quitImpact(backend) ?? '', /Could not check/);
+  } finally {
+    server.closeAllConnections();
+    server.close();
   }
 });

@@ -77,4 +77,55 @@ async function openProject(origin, path) {
   return '/projects/' + result.id;
 }
 
-module.exports = { openProject, projectArgument, startBackend };
+// Check only the child this application started. A separately managed server
+// keeps running on exit, so the desktop should neither query nor stop its jobs.
+async function quitImpact(backend) {
+  if (!backend?.exited) return null;
+  try {
+    const response = await fetch(backend.origin + '/api/v1/workspace', {
+      signal: AbortSignal.timeout(1800), redirect: 'error', cache: 'no-store',
+    });
+    if (response.ok) {
+      const { control } = await response.json();
+      const counts = [control?.active, control?.queued, control?.publishing];
+      if (counts.every(value => Number.isSafeInteger(value) && value >= 0)) {
+        if (!counts.some(Boolean)) return null;
+        const describe = (count, label) => count + ' ' + label + (count === 1 ? '' : 's');
+        return [describe(counts[0], 'active lease'), describe(counts[1], 'queued job'),
+          describe(counts[2], 'GitHub write') + ' in progress'].join(' · ');
+      }
+    }
+  } catch { /* A locked or unreachable coordinator must not look idle. */ }
+  return 'Could not check the local queue. Work may still be running.';
+}
+
+// Electron can send a window close and a quit request while the same dialog
+// is open. Only the final quit, after shutdown settles, is allowed through.
+function quitGuard({ ready, confirm, stop, exit, fail }) {
+  let state = 'open';
+  return function request(event) {
+    if (state === 'stopped') return;
+    event.preventDefault();
+    if (state !== 'open') return;
+    state = 'checking';
+    return (async () => {
+      try {
+        const backend = await ready();
+        const impact = await quitImpact(backend);
+        if (impact && !await confirm(impact)) {
+          state = 'open';
+          return;
+        }
+        state = 'stopping';
+        await stop(backend);
+        state = 'stopped';
+        exit();
+      } catch (error) {
+        state = 'open';
+        fail(error);
+      }
+    })();
+  };
+}
+
+module.exports = { openProject, projectArgument, startBackend, quitGuard, quitImpact };
