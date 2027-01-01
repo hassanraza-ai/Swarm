@@ -1,3 +1,5 @@
+import { ArrangeRoom } from './arrange.js';
+import { palettes, paletteIndex, type Finish, type Placement } from './layout.js';
 import { useRef, type ReactNode } from 'react';
 import type { ProjectSummary, RunnerView, Phase, CompanyControl } from '../shared/views.js';
 import type { CardSummary } from '../shared/cards.js';
@@ -8,8 +10,10 @@ import { withSceneFallback, ViewControls } from './renderer.js';
 
 const FloorScene = withSceneFallback(() => import('./floor-scene.js'));
 
-export function Headquarters({ projects, order, runners, phases, selected, choose, enter, resume, open, stale, paused, keep, children }: {
-  projects: ProjectSummary[]; order: string[]; runners: RunnerView[]; phases: Record<Phase, string>;
+export function Headquarters({ projects, layout, arrange, runners, phases, selected, choose, enter, resume, open, stale, paused, keep, children }: {
+  projects: ProjectSummary[]; layout: Placement[];
+  arrange: (id: string, target: string, finish?: Finish) => void;
+  runners: RunnerView[]; phases: Record<Phase, string>;
   selected: string; choose: (id: string) => void; enter: (id: string) => void; resume: (id: string) => void;
   open: (card: CardSummary) => void; stale: boolean; paused: boolean; keep?: CompanyControl['keep']; children: ReactNode;
 }) {
@@ -17,27 +21,36 @@ export function Headquarters({ projects, order, runners, phases, selected, choos
   const labels = useRef<(HTMLButtonElement | null)[]>([]);
   const { cards, error, syncing } = useCompanyCards(projects);
   const unavailable = stale || !!error;
-  const rooms = floorRooms(order, projects, unavailable ? undefined : cards, runners, paused, Date.now(), keep);
+  const finishes = new Map(layout.map(item => [item.id, item.finish]));
+  const rooms = floorRooms(layout.map(item => item.id), projects, unavailable ? undefined : cards, runners, paused, Date.now(), keep);
   if (!rooms.length) return null;
   const active = rooms.find(room => room.project.id === selected) ?? rooms[0];
   const { project, tasks, staffed, done, silent } = active;
   const zone = Math.floor(rooms.indexOf(active) / zoneSize);
   const zones = Math.ceil(rooms.length / zoneSize);
-  const visible = rooms.slice(zone * zoneSize, (zone + 1) * zoneSize);
+  const visible = rooms.slice(zone * zoneSize, (zone + 1) * zoneSize).map((room, index) => ({
+    ...room, palette: paletteIndex(finishes.get(room.project.id), index),
+  }));
   const phase = (p: ProjectSummary) => stale ? 'Last known · ' + phases[p.phase] :
     p.budget?.held && p.phase !== 'blocked' ? 'Budget hold' : phases[p.phase];
   return <div className="headquarters">
     <section className="lobby" aria-label="Project rooms">
       <div className="lobby-toolbar">
-        <h2>Project rooms</h2>
+        <div className="lobby-heading"><h2>Project rooms</h2>
+          <ArrangeRoom active={project.id} rooms={rooms.map(({ project: item }) =>
+            ({ id: item.id, name: item.name, finish: finishes.get(item.id) }))}
+            save={(id, target, finish) => { arrange(id, target, finish); choose(id); }}/>
+        </div>
         <ViewControls lobby display={display}/>
       </div>
       <div className={'lobby-map' + (display.ready ? ' mapped' : '')} data-count={visible.length}>
         {display.showScene && <FloorScene rooms={visible} selected={project.id} choose={choose} enter={enter}
           ready={() => display.setReady(true)} fail={display.fail} labels={labels.current} stale={unavailable}/>}
         <nav aria-label="Select a room">
-          {visible.map(({ project: item }, i) => <button key={item.id} type="button"
+          {visible.map(({ project: item, palette }, i) => <button key={item.id} type="button"
             ref={node => { labels.current[i] = node; }} aria-pressed={project.id === item.id}
+            data-custom={!!finishes.get(item.id)} data-finish={palettes[palette].name}
+            style={finishes.get(item.id) ? { borderLeftColor: palettes[palette].shades[0] } : undefined}
             title={item.name} onClick={() => choose(item.id)} onDoubleClick={() => enter(item.id)}>
             <strong>{item.name}</strong>
             <span><i data-state={stale ? 'unknown' : item.phase}/>{phase(item)}</span>

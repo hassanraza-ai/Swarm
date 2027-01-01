@@ -1,9 +1,10 @@
+import { arrange, validFinish, type Finish, type Placement } from './layout.js';
 import { useEffect, useRef, useState } from 'react';
 import type { ProjectSummary } from '../shared/views.js';
 import { emptyRoom, sections, type RoomState } from './rooms.js';
 
 const storageKey = 'swarm-rooms-v1';
-type Tab = { id: string; pinned: boolean; room: RoomState };
+type Tab = Placement & { pinned: boolean; room: RoomState };
 type Session = { owner: string; tabs: Tab[] };
 
 // Whitelist both directions. Approval choices, staffing, replies and draft
@@ -21,8 +22,8 @@ function preferences(room?: Partial<RoomState>) {
 }
 
 export function encodeSession(session: Session) {
-  return JSON.stringify({ owner: session.owner, tabs: session.tabs.map(({ id, pinned, room }) =>
-    ({ id, pinned, room: preferences(room) })) });
+  return JSON.stringify({ owner: session.owner, tabs: session.tabs.map(({ id, pinned, room, finish }) =>
+    ({ id, pinned, finish: validFinish(finish), room: preferences(room) })) });
 }
 
 export function decodeSession(text: string, owner: string): Session {
@@ -30,7 +31,8 @@ export function decodeSession(text: string, owner: string): Session {
     const data = JSON.parse(text);
     if (data?.owner === owner && Array.isArray(data.tabs)) {
       const tabs = data.tabs.filter((item: Tab) => typeof item?.id === 'string').map((item: Tab) => ({
-        id: item.id, pinned: item.pinned === true, room: { ...emptyRoom, ...preferences(item.room) },
+        id: item.id, pinned: item.pinned === true,
+        ...(validFinish(item.finish) && { finish: item.finish }), room: { ...emptyRoom, ...preferences(item.room) },
       }));
       return { owner, tabs };
     }
@@ -84,6 +86,8 @@ export function useRoomTabs() {
     forget: (id: string) => setSession(current => current && { ...current, tabs: current.tabs.filter(tab => tab.id !== id) }),
     updateRoom: (id: string, patch: Partial<RoomState>) =>
       change(id, tab => ({ ...tab, room: { ...tab.room, ...patch } })),
+    arrangeRoom: (room: string, target: string, finish?: Finish) => setSession(current =>
+      current && { ...current, tabs: arrange(current.tabs, room, target, finish) }),
     pin: (id: string) => change(id, tab => ({ ...tab, pinned: !tab.pinned })),
   };
 }

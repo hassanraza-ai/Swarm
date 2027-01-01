@@ -1,3 +1,4 @@
+import { palettes } from './layout.js';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { memo, useLayoutEffect, useMemo, useRef } from 'react';
 import { Color, Object3D, Vector3, type InstancedMesh } from 'three';
@@ -36,19 +37,13 @@ function Batch({ parts, shape }: { parts: Part[]; shape: keyof Kit }) {
   </instancedMesh>;
 }
 
-const palettes = [
-  ['#669b91', '#c4d8c3', '#356c66', '#d68946'],
-  ['#7293ae', '#c6d5da', '#355470', '#df8749'],
-  ['#b68161', '#e6caa7', '#984e40', '#678679'],
-  ['#9185aa', '#d2cbdc', '#664e80', '#db9f50'],
-];
 const wood = '#c28959', cream = '#fff2d8', ink = '#243c3d';
 
 function buildRoom(slot: number, selected: boolean, light: string, seats: string): Kit {
   const kit: Kit = { blocks: [], rounds: [], leaves: [] };
   const block = (position: Point, size: Point, color: string) => kit.blocks.push({ position, size, color });
   const round = (position: Point, size: Point, color: string) => kit.rounds.push({ position, size, color });
-  const [wall, carpet, accent, contrast] = palettes[slot];
+  const [wall, carpet, accent, contrast] = palettes[slot].shades;
   const plant = (x: number, y: number, z: number) => {
     round([x,y+.26,z], [.58,.52,.58], '#cc7348');
     round([x,y+.51,z], [.62,.1,.62], '#f29965');
@@ -147,7 +142,7 @@ const Furniture = memo(function Furniture({ slot, selected, light, seats }: {
 });
 
 type Props = {
-  rooms: FloorRoom[]; selected: string; labels: (HTMLButtonElement | null)[];
+  rooms: (FloorRoom & { palette: number })[]; selected: string; labels: (HTMLButtonElement | null)[];
   choose: (id: string) => void; enter: (id: string) => void;
   ready: () => void; fail: () => void; stale: boolean;
 };
@@ -182,14 +177,14 @@ function Floor({ rooms, selected, labels, choose, enter, stale }: Props) {
     <mesh rotation={[-Math.PI/2,0,0]} position={[0,-.48,0]} receiveShadow>
       <planeGeometry args={[40,40]}/><shadowMaterial opacity={.18} transparent/>
     </mesh>
-    {rooms.map(({ project, staffed }, i) => {
+    {rooms.map(({ project, staffed, palette }, i) => {
       const light = stale ? '#829391' : project.phase === 'blocked' ? '#f27954' :
         project.budget?.held || ['owner_input','review'].includes(project.phase) ? '#ffc440' :
         staffed.length ? '#71e4b1' : '#d4e7e3';
       return <group key={project.id} position={position(i, count)}
         onClick={e => { e.stopPropagation(); choose(project.id); }}
         onDoubleClick={e => { e.stopPropagation(); enter(project.id); }}>
-        <Furniture slot={i} selected={selected === project.id} light={light}
+        <Furniture slot={palette} selected={selected === project.id} light={light}
           seats={staffed.slice(0,2).map(card => card.desk === '$reviewer' ? 'R' : 'W').join('')}/>
       </group>;
     })}
