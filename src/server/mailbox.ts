@@ -54,12 +54,23 @@ export async function threads(db: Database, project: Scope) {
     WHERE project_id=$1 AND generation=$2 ORDER BY task_id`, [project.id, project.generation])).rows;
 }
 
-export async function recoverThread(db: Database, projectId: string, id: string, confirmedAbsent: boolean) {
-  const changed = await db.query(`UPDATE github_threads SET state=$3
-    WHERE id=$1 AND project_id=$2 AND state='uncertain'
-    AND generation=(SELECT generation FROM projects WHERE id=$2)`,
-  [id, projectId, confirmedAbsent ? 'queued' : 'reconcile']);
-  requireCondition(changed.rowCount, 'The thread is no longer awaiting recovery.');
+// Shared coordinator details only. The portable store has no publication workers.
+export async function handoffStatus(db: Database, project: Scope) {
+  return (await db.query<ThreadView>(`SELECT t.id,t.task_id AS "taskId",t.repository,t.issue,t.state,
+    CASE WHEN t.state='uncertain' THEN t.attempt END AS "recoveryId",
+    CASE WHEN t.issue IS NOT NULL THEN t.review_attempt END AS "reviewAttempt",
+    l.retry_at AS "retryAt"
+    FROM github_threads t LEFT JOIN github_limits l ON l.repository_id=t.repository_id AND l.retry_at>now()
+    WHERE t.project_id=$1 AND t.generation=$2 ORDER BY t.task_id`, [project.id, project.generation])).rows;
+}
+
+export async function recoverThread(db: Database, destination: Destination, projectId: string, id: string,
+  recoveryId: string, confirmedAbsent: boolean) {
+  const changed = await db.query(`UPDATE github_threads SET state=$6,attempt=NULL
+    WHERE repository_id=$1 AND repository=$2 AND id=$3 AND project_id=$4 AND state='uncertain'
+    AND attempt=$5 AND ${rateAvailable} AND generation=(SELECT generation FROM projects WHERE id=$4)`,
+  [String(destination.repositoryId), destination.repository, id, projectId, recoveryId, confirmedAbsent ? 'queued' : 'reconcile']);
+  requireCondition(changed.rowCount, 'GitHub recovery is unavailable or has changed. Refresh the project and check the destination.');
 }
 
 interface Pending {
@@ -110,8 +121,10 @@ export async function flushPublication(pool: Pool, mailbox: Mailbox,
       if (limit) await deferGitHub(db, mailbox.repositoryId, limit);
       const next = limit ? (limit.sentWrite ? 'reconcile' : row.state)
         : (item.reconcile ? 'uncertain' : 'reconcile');
-      await db.query("UPDATE github_threads SET state=$3,attempt=NULL WHERE id=$1 AND attempt=$2",
-        [row.id, attempt, next]);
+      // Give every recovery prompt a new ID so an old phone action cannot
+      // authorize a later resend on the same issue.
+      await db.query("UPDATE github_threads SET state=$3,attempt=$4 WHERE id=$1 AND attempt=$2",
+        [row.id, attempt, next, next === 'uncertain' ? randomUUID() : null]);
       return;
     }
     const changed = await db.query(`UPDATE github_threads SET issue=$3,attempt=NULL,
