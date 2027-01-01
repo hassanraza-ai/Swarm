@@ -1,6 +1,6 @@
 import { history, historyQuery } from './history.js';
 import { measurement } from '../shared/metering.js';
-import { recordUsage, runUsage } from './usage.js';
+import { recordUsage, runUsage, UsageReport } from './usage.js';
 import { accessHold, restoreAccess } from './github-access.js';
 import { departments, changeDepartment, departmentChange } from './departments.js';
 import { meetingChange } from '../shared/meeting-change.js';
@@ -215,6 +215,13 @@ export function createApp(db: Pool | LocalStore, options: Options) {
     const credential = cookieSecret(req);
     if (credential.success) await act(db => db.query('DELETE FROM sessions WHERE token_hash=$1', [workflow.hash(credential.data)]));
     res.clearCookie(cookieName, cookie).json({ ok: true });
+  });
+  owner.get('/company/usage', async (_req, res) => {
+    res.json(local ? await local.companyUsage() : await act(async db => {
+      const report = new UsageReport();
+      await report.include(db);
+      return report.result();
+    }));
   });
   owner.get('/company/control', async (_req, res) => {
     res.json(local ? await local.previewCompany() : await act(db => previewControl(db)));

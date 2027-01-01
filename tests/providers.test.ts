@@ -140,6 +140,9 @@ test('a project remembers its provider across restarts and refuses a budget chan
     const report = await store.transaction({ project, readOnly: true }, db => runUsage(db, project, 1, 0));
     assert.deepEqual(report.groups[0].metrics, { estimateUsd: { value: 0.01234, reports: 1 } });
     assert.deepEqual(report.attempts[0].metrics, report.groups[0].metrics);
+    const company = await store.companyUsage();
+    assert.deepEqual(company.metrics, report.groups[0].metrics);
+    assert.deepEqual(company.providers[0].metrics, company.metrics);
   } finally {
     await store.stop();
     await rm(root, { force: true, recursive: true });

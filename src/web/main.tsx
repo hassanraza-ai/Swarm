@@ -10,6 +10,7 @@ import type { CardSummary } from '../shared/cards.js';
 import { GitHubHold, type Hold } from './github-hold.js';
 import { Handoffs } from './handoffs.js';
 import { AdapterDetails, ProviderNotice } from './adapter-details.js';
+import { CompanyReport } from './finance.js';
 import { DispatchControl } from './control.js';
 import { BudgetFields, RunBudget } from './budget.js';
 import { CompanyBoard, useCompanyCards } from './company.js';
@@ -607,6 +608,10 @@ function App() {
           : <p className="muted">Loading project…</p> : <>
             <header className="page-title"><div><h1>Headquarters</h1><p>Manage teams and decisions across project rooms.</p></div>
               <div className="inline wrap">{workspace.local && <Button secondary onClick={() => navigate('/projects/open')}>Open .swarm project</Button>}
+                {!!projects.length && <CompanyReport employees={employees} open={id => {
+                  updateRoom(id, { section: 'Overview' });
+                  navigate('/projects/' + id);
+                }}/>}
                 {!!projects.length && <Button onClick={() => document.getElementById('attention')?.focus()}>
                   View decisions ({attention(projects).length})
                 </Button>}</div></header>

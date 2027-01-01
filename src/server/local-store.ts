@@ -1,3 +1,4 @@
+import { UsageReport } from './usage.js';
 import { affectedRooms } from './impact.js';
 import type { RoomImpact } from '../shared/impact.js';
 import { historySchema, withCheckpoints } from './history.js';
@@ -345,6 +346,14 @@ export class LocalStore {
       rooms.push(...await this.use(pkg, db => affectedRooms(db, true), 'read'));
     }
     return rooms;
+  }
+
+  companyUsage() {
+    return this.serial(async () => {
+      const report = new UsageReport();
+      for (const pkg of this.packages.values()) await this.use(pkg, db => report.include(db), 'read');
+      return report.result();
+    });
   }
 
   previewCompany() {

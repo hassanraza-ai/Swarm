@@ -12,7 +12,7 @@ import { poll } from '../src/runner/poll.js';
 import { createApp } from '../src/server/app.js';
 import { LocalStore, localRunnerId } from '../src/server/local-store.js';
 import { runUsage } from '../src/server/usage.js';
-import { answer } from '../src/server/workflow.js';
+import { answer, requestRevision } from '../src/server/workflow.js';
 import type { RunUsage } from '../src/shared/views.js';
 
 test('a loopback runner preserves partial token coverage and explicit zero across package restart', {
@@ -72,9 +72,28 @@ test('a loopback runner preserves partial token coverage and explicit zero acros
     assert.equal(report.total, 3);
     assert.deepEqual(report.groups[0].metrics, { tokens: { value: 7, reports: 2 } });
     assert.deepEqual(report.attempts.map(row => row.metrics?.tokens?.value), [0, undefined, 7]);
+    const unbounded = await store.createProject({
+      name: 'Usage', repository: 'local', objective: 'Private second brief', constraints: '', branch: 'main',
+      lead: { runnerId: localRunnerId, adapter: 'fixture' }, runnerIds: [localRunnerId], publisherId: localRunnerId,
+    });
+    const finance = await store.companyUsage();
+    assert.deepEqual(await (await fetch(origin + '/api/v1/company/usage')).json(), finance);
+    assert.equal(finance.used, 3);
+    assert.deepEqual(finance.rooms.map(r => [r.id, r.limit]), [[project, 3], [unbounded, null]]);
+    assert.equal(finance.providers[0].provider, 'gemini');
+    assert.deepEqual(finance.metrics, { tokens: { value: 7, reports: 2 } });
+    assert.deepEqual(finance.employees, [{ employeeId: null, used: 3, repeats: 0, metrics: finance.metrics }]);
+    assert.doesNotMatch(JSON.stringify(finance), /Private second brief|fixture|unused|Check token|runnerId/);
     await store.stop();
     store = await LocalStore.open(home);
+    assert.deepEqual(await store.companyUsage(), finance);
     assert.deepEqual(await store.transaction({ project, readOnly: true }, db => runUsage(db, project, 1, 0)), report);
+    await store.transaction({ project }, db => requestRevision(db, project, 'Fresh run'));
+    const revised = await store.companyUsage();
+    assert.equal(revised.used, 0);
+    assert.equal(revised.rooms.find(row => row.id === project)?.generation, 2);
+    assert.equal(revised.metrics, undefined);
+    assert.deepEqual(revised.providers, []);
   } finally {
     controller.abort();
     await runner;

@@ -24,6 +24,42 @@ from playwright.sync_api import expect, sync_playwright
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def exercise_finance(page, url, api, width, title, meetings):
+    page.goto(url)
+    report = page.get_by_role("dialog", name="Company usage")
+    page.route("**/api/v1/company/usage", lambda route: route.fulfill(status=503, json={"error": "unavailable"}), times=1)
+    page.get_by_role("button", name="Company usage").press("Enter")
+    expect(report).to_contain_text("Usage unavailable")
+    report.get_by_role("button", name="Retry").press("Enter")
+    expect(report).to_contain_text("Cost unknown")
+    expect(report).to_contain_text("1 attempt used" if width == 375 else "3 attempts used")
+    assert api("company/usage")["used"] == (1 if width == 375 else 3)
+    group = report.get_by_label("Group by")
+    group.select_option(label="Providers")
+    expect(report).to_contain_text("Custom process" if meetings else "Offline demo")
+    expect(report).to_contain_text("No usage reported")
+    group.select_option(label="Employees")
+    expect(report).to_contain_text("Sam")
+    if width != 375:
+        expect(report).to_contain_text("Ava")
+    group.select_option(label="Rooms")
+    assert report.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+    if width != 375:
+        # A recorded zero on one attempt must not imply all three were free.
+        page.keyboard.press("Escape")
+        launch = page.get_by_role("button", name="Company usage")
+        expect(launch).to_be_focused()
+        measured = {**api("company/usage"), "metrics": {"estimateUsd": {"value": 0, "reports": 1}}}
+        page.route("**/api/v1/company/usage", lambda route: route.fulfill(json=measured), times=1)
+        launch.press("Enter")
+        expect(report).to_contain_text("Estimated USD 0")
+        expect(report).to_contain_text("No estimate for 2 of 3 attempts")
+    report.get_by_role("button", name=title, exact=True).press("Enter")
+    expect(page.get_by_role("region", name="Agent budget")).to_contain_text(
+        "1 of 1 used" if width == 375 else "2 of 2 used")
+    print(width, "company usage, retry and room navigation passed")
+
+
 def exercise_department(page, url, api, width, worker, reviewer):
     page.goto(url + "/employees")
     panel = page.locator(".departments")
@@ -298,6 +334,7 @@ def exercise(page, url, api, width, paths, runner, worker, reviewer, meetings):
         page.wait_for_url(paths[size])
         page.get_by_role("dialog", name=f"Direct demo {size}").wait_for()
         dialog.get_by_role("button", name="Close", exact=True).click()
+    exercise_finance(page, url, api, width, title, meetings)
     exercise_department(page, url, api, width, worker, reviewer)
     assert not errors, errors
     print(width, modes, project["delivery"]["sha"])
