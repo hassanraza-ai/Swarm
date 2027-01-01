@@ -318,6 +318,8 @@ New plans created from the app start with editable limits of 40 agent attempts a
 
 ## Pause all rooms
 
+From any room, open **Switch room** and select **Company commands** or type `>`. Enter `> pause all rooms`, `> resume` or `pause all except Website`. Use a project name or part of its ID to narrow the list. If names repeat, check the run number and project ID, then use the arrow keys and Enter to choose one. Each command opens a preview. Escape returns to your room without changing dispatch.
+
 Choose **Headquarters → Pause company** to preview the rooms, assignments and GitHub writes that may be affected. Expand a room to inspect its queue, computers and available agent attempts. **Cancel** leaves dispatch unchanged. **Pause all rooms** stops new assignments across the workspace, including work that arrived after the preview. You can pause immediately even if the preview fails to load. A pause survives a restart. Signed-in browsers and paired phones can use these controls. You can still read evidence, cancel a run or answer a question during a pause.
 
 To let one run finish, select it under **Keep one run active**. Check the project ID and run number, then choose **Pause other rooms**. Only that run can continue, including its GitHub writes and local delivery. New rooms and later runs of the same project stay paused. A change to the reviewed queue requires a fresh preview. To stop the remaining run, choose **Pause company → Pause all rooms**. To change the selection, first resume the company. Upgrade coordinators and clients together. Older screens can describe a selective pause as a full stop.

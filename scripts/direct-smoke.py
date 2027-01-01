@@ -216,11 +216,42 @@ def exercise(page, url, api, width, paths, runner, worker, reviewer, meetings):
         owner.close()
         exercise_meeting(page, api, path)
     else:
-        button("Pause company").press("Enter")
-        owner.get_by_label("Keep one run active").select_option(created.json()["id"] + "/1")
+        target = created.json()["id"] + "/1"
+        # Resolve the command in a project without losing the current route.
+        owner.goto(url.rstrip("/") + "/" + path)
+        expect(owner.get_by_role("button", name="Switch room")).to_be_visible()
+        owner.keyboard.press("Control+k")
+        command = owner.get_by_label("Find a project or task")
+        command.fill("pause all except missing")
+        expect(owner.get_by_text("No matching commands or eligible runs.")).to_be_visible()
+        command.press("Enter")
+        expect(command).to_be_focused()
+        command.fill("pause all except " + title)
+        option = owner.get_by_role("button", name="Pause all except " + title)
+        expect(option).to_be_visible()
+        command.press("ArrowDown")
+        expect(option).to_be_focused()
+        if not independent:
+            # Simulate a run finishing between the search result and the fresh preview.
+            finished = {**api("workspace")["control"], "selective": True, "rooms": [], "preview": "0" * 64}
+            owner.route("**/api/v1/company/control", lambda route: route.fulfill(json=finished), times=1)
+        option.press("Enter")
+        expect(owner.get_by_label("Keep one run active")).to_have_value(target)
+        assert not api("workspace")["control"]["paused"]
+        if not independent:
+            expect(owner.get_by_text("Selected run unavailable.", exact=False)).to_be_visible()
+            expect(button("Pause other rooms")).to_be_disabled()
+            expect(button("Pause all rooms")).to_have_count(0)
+            owner.keyboard.press("Escape")
+            assert owner.url.endswith(path)
+            assert not api("workspace")["control"]["paused"]
+            owner.goto(url)
+            button("Pause company").press("Enter")
+            owner.get_by_label("Keep one run active").select_option(target)
         selective = owner.get_by_role("dialog", name="Pause other rooms?")
         expect(selective).to_contain_text(title + " · Run 1")
         assert selective.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+        expect(button("Pause other rooms")).to_be_enabled()
         button("Pause other rooms").press("Enter")
         expect(owner.get_by_role("heading", name="Selective pause")).to_be_visible()
         assert api("workspace")["control"]["keep"]["id"] == created.json()["id"]
@@ -243,11 +274,15 @@ def exercise(page, url, api, width, paths, runner, worker, reviewer, meetings):
         expect(owner.get_by_role("heading", name="Company paused")).to_be_visible()
         assert "keep" not in api("workspace")["control"]
         api(held + "/cancel", {})
-        button("Resume company").press("Enter")
+        owner.keyboard.press("Control+k")
+        command.fill("> resume")
+        command.press("Enter")
         expect(owner.get_by_text("No pending work.", exact=True)).to_be_visible()
+        assert api("workspace")["control"]["paused"]
         expect(button("Resume all rooms")).to_be_enabled()
         button("Resume all rooms").press("Enter")
-        expect(button("Pause company")).to_be_visible()
+        expect(owner.get_by_role("heading", name="Company paused")).to_have_count(0)
+        assert not api("workspace")["control"]["paused"]
         owner.close()
     assert project["budget"]["used"] == (2 if independent else 1)
     modes = ["inspect", "implement"] + (["review"] if independent else []) + ["deliver"]

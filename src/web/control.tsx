@@ -1,3 +1,4 @@
+import { runKey, selectableRuns } from './search.js';
 import { useEffect, useRef, useState } from 'react';
 import { interrupted, kept, type ControlPreview, type RoomImpact } from '../shared/impact.js';
 import type { CompanyControl } from '../shared/views.js';
@@ -32,11 +33,12 @@ function Room({ room, exempt }: { room: RoomImpact; exempt: boolean }) {
 }
 
 type Action = 'pause' | 'resume';
-const key = (room: RoomImpact) => room.id + '/' + room.generation;
 
-function Preview({ state, refresh, close, action }: Controls & { close: () => void; action: Action }) {
+export function Preview({ state, refresh, close, action, run }: Controls & {
+  close: () => void; action: Action; run?: string;
+}) {
   const resume = action === 'resume';
-  const [choice, choose] = useState('');
+  const [choice, choose] = useState(run ?? '');
   const dialog = useRef<HTMLDialogElement>(null);
   const [plan, setPlan] = useState<ControlPreview>();
   const [request, setRequest] = useState(0);
@@ -53,9 +55,8 @@ function Preview({ state, refresh, close, action }: Controls & { close: () => vo
   }, [request]);
   const changed = state.version !== version || state.paused !== paused ||
     (plan && (plan.version !== version || plan.paused !== paused));
-  const options = plan?.selective
-    ? plan.rooms.filter(r => r.jobs.length || r.threads.some(t => t.generation === r.generation)) : [];
-  const selected = options.find(r => key(r) === choice);
+  const options = selectableRuns(plan);
+  const selected = options.find(r => runKey(r) === choice);
   const draining = resume && !!plan && interrupted(plan) > 0;
   const review = resume || !!choice;
   const blocked = review && (!plan || !!failure || draining || (!!choice && !selected));
@@ -89,10 +90,11 @@ function Preview({ state, refresh, close, action }: Controls & { close: () => vo
       <select value={choice} disabled={updating || (!choice && !options.length)} onChange={e => choose(e.target.value)}>
         <option value="">None · Pause every room</option>
         {choice && !selected && <option disabled value={choice}>Run unavailable</option>}
-        {options.map(r => <option key={key(r)} value={key(r)}>{r.name} · Run {r.generation} · {r.id.slice(0, 8)}</option>)}
+        {options.map(r => <option key={runKey(r)} value={runKey(r)}>{r.name} · Run {r.generation} · {r.id.slice(0, 8)}</option>)}
       </select>
     </label>}
     <p>{resume ? 'Queued jobs and GitHub writes can start immediately. Interrupted agents need another attempt.'
+      : choice && !selected ? (plan ? 'Selected run unavailable. Check the project and choose again.' : 'Checking the selected run…')
       : selected ? <>Only <strong>{selected.name} · Run {selected.generation}</strong> may continue, including its GitHub writes.
         Other rooms, new rooms and later runs will pause.</>
       : 'All rooms will pause, including new work.'}</p>

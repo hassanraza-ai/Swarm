@@ -110,3 +110,26 @@ test('task search includes only visible rooms and combines role, person, status 
   equal(matches.tasks.length, 40);
   equal(matches.tasks[0].card.impact, 119);
 });
+
+test('company commands restrict exceptions to reviewed current runs and distinguish duplicate names', async () => {
+  const { commandText, dispatchCommands } = await import('../src/web/search.js');
+  const state = { version: 3, paused: false, active: 0, queued: 0, publishing: 0 };
+  const room = (id: string, generation = 1) => ({ id, generation, name: 'Zoë Docs', jobs: [],
+    threads: [{ id: 'thread', task: 'write', generation: 1, state: 'queued' as const }] });
+  const plan = { ...state, preview: 'snapshot', selective: true, rooms: [room('alpha'), room('beta'), room('late', 2)] };
+  equal(commandText('pause issue sync'), undefined);
+  equal(commandText('  >  '), '');
+  equal(commandText(' PAUSE   all EXCEPT  ZOE\u0308 '), 'pause all except zoë');
+  const text = commandText('> pause all except docs')!;
+  deepStrictEqual(dispatchCommands(text, state, plan).map(item => item.run), ['alpha/1', 'beta/1']);
+  equal(dispatchCommands(text + ' bet', state, plan)[0].run, 'beta/1');
+  deepStrictEqual(dispatchCommands(text + ' gone', state, plan), []);
+  deepStrictEqual(dispatchCommands(text, state, { ...plan, selective: undefined }), []);
+  deepStrictEqual(dispatchCommands(text, state, { ...plan, version: 2 }), []);
+  deepStrictEqual(dispatchCommands(text, state), []);
+  const held = { ...state, paused: true };
+  deepStrictEqual(dispatchCommands('', held, plan).map(item => item.action), ['resume']);
+  deepStrictEqual(dispatchCommands('', { ...held, keep: room('alpha') }, plan).map(item => item.action), ['pause', 'resume']);
+  deepStrictEqual(dispatchCommands('pause company', state).map(item => item.action), ['pause']);
+  deepStrictEqual(dispatchCommands('pause all except', state, { ...plan, rooms: [] }), []);
+});

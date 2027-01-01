@@ -565,7 +565,7 @@ function App() {
           signOut, handle)}>↗</button>}</div>
     </aside>
     <div className="work-area">
-      <div className="topbar"><RoomPicker projects={projects} navigate={navigate} open={openCard} stale={!!syncError}/><span className="topbar-line"/>
+      <div className="topbar"><RoomPicker control={workspace.control} refresh={refresh} projects={projects} navigate={navigate} open={openCard} stale={!!syncError}/><span className="topbar-line"/>
         <span className="topbar-title">{path === '/board' ? 'Company board' : path === '/employees' ? 'Employees' : path === '/runners' ? 'Runners' : newProject ? 'New project' : openProject ? 'Open project' : projects.find(project => project.id === selected)?.name ?? 'Headquarters'}</span>
         <button className="top-new" onClick={() => navigate('/projects/new')}>+ New project</button>
       </div>
