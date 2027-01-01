@@ -1,3 +1,4 @@
+import { PhoneReminder, usePhoneReminder } from './phone-reminder.js';
 import { usePhoneTask, IncomingTask } from './phone-task.js';
 import { Replay } from './replay.js';
 import { Headquarters } from './headquarters.js';
@@ -495,7 +496,7 @@ function App() {
   const incoming = usePhoneTask();
   const [auth, setAuth] = useState<'loading' | 'in' | 'out'>('loading');
   const [employees, setEmployees] = useState<Employee[]>([]);
-  const { tabs, sync: syncTabs, clear: clearTabs, forget, pin, updateRoom } = useRoomTabs();
+  const { tabs, sync: syncTabs, clear: clearTabs, forget, pin, arrangeRoom, updateRoom } = useRoomTabs();
   const [path, setPath] = useState(location.pathname);
   const [highlight, chooseRoom] = useState('');
   const [employeeFilter, filterEmployee] = useState('');
@@ -544,7 +545,9 @@ function App() {
     ]), ([projects, runners, workspace, employees]) => {
       syncTabs(workspace.githubLogin ? 'github/' + workspace.githubLogin : workspace.local ? 'local' : 'owner', projects);
       setEmployees(employees); setProjects(projects); setRunners(runners); setWorkspace(workspace); setAuth('in');
+      acceptReminder();
     }, error => { if (error instanceof ApiError && error.status === 401) signOut(); });
+  const acceptReminder = usePhoneReminder(auth === 'out', refresh, () => navigate('/'));
   const activeTab = tabs.find(tab => tab.id === selected);
   const room = auth === 'in' && !newProject && !openProject ? activeTab?.id : undefined;
   const projectPoll = usePoll(room, 2500, signal => api<ProjectView>('/projects/' + room, undefined, signal),
@@ -649,7 +652,7 @@ function App() {
                 {!!projects.length && <Button onClick={() => document.getElementById('attention')?.focus()}>
                   View decisions ({attention(projects).length})
                 </Button>}</div></header>
-            {projects.length ? <Headquarters projects={projects} runners={runners} order={tabs.map(tab => tab.id)}
+            {projects.length ? <Headquarters projects={projects} runners={runners} layout={tabs} arrange={arrangeRoom}
               phases={labels} selected={highlight} choose={chooseRoom} paused={!!workspace.control?.paused} keep={workspace.control?.keep}
               stale={workspaceStale} open={openCard} resume={id => navigate('/projects/' + id)}
               enter={id => {
@@ -662,8 +665,10 @@ function App() {
                 updateRoom(id, { section, filter: '', traceKey: undefined });
                 navigate('/projects/' + id + (key ? '#task/' + key : ''));
               }}/>
+              {native && <PhoneReminder stale={workspaceStale}/>}
               {workspace.control && !workspace.control.paused && <DispatchControl state={workspace.control} refresh={refresh}/>}
             </Headquarters> : <>
+              {native && <PhoneReminder stale={workspaceStale}/>}
               {workspace.control && !workspace.control.paused && <DispatchControl state={workspace.control} refresh={refresh}/>}
               <section className="panel empty"><div className="empty-icon"><Mark/></div><h2>Start your first project</h2>
                 <p>{workspace.local ? 'Create a .swarm project to start recording its history.' : 'Connect a runner, then bring in a GitHub repository for your agents to plan and deliver.'}</p>

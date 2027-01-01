@@ -21,6 +21,14 @@ If the workspace becomes unreachable on startup, check the address and certifica
 
 The app link contains only the project ID, revision ID and task key. An app link cannot configure a server, pair a device, authorize a task or submit a decision. The app uses the workspace already paired on that device. Treat identifiers as private. [Other applications can register the same custom URL scheme](https://developer.apple.com/documentation/Xcode/defining-a-custom-url-scheme-for-your-app). Share the HTTPS browser address and check which app opens. The current clients do not send push notifications.
 
+## Set an inbox reminder
+
+In the paired Android or iOS app, go to **HQ → Review decisions later**. Choose **Remind me in 15 minutes** and allow notifications if prompted. Choose **Cancel reminder** to remove it. You can keep one reminder on this phone. It uses a [local notification](https://capacitorjs.com/docs/apis/local-notifications). The phone may delay it. The app does not ask for exact alarm access.
+
+The notification says “Check your decisions inbox.” It contains no project details, link, account or credentials. Tap it to refresh HQ and focus the inbox. Only a successful workspace read can open the inbox from a reminder. On a broken connection the current screen stays in place while the app retries. If the phone needs pairing it stays on the pairing screen. A tap never submits a decision.
+
+This is a personal reminder. It can still appear after someone else clears the queue. Signing out or detecting revocation asks the phone to clear the reminder. A phone that is offline or closed cannot detect remote revocation until it connects again. If you do not want reminders on the lock screen, change the notification settings on your phone.
+
 ## Build development packages
 
 Open the [mobile workflow](https://github.com/hassanraza-ai/Swarm/actions/workflows/mobile.yml) for test artifacts. Each run identifies its source commit. Extract the Android debug APK or the iOS Simulator zip for the platform you want to test.
@@ -55,4 +63,4 @@ Select the App scheme and an iPhone simulator. For a physical phone, select an a
 
 The [secure storage plugin](https://github.com/aparajita/capacitor-secure-storage) holds the coordinator address and phone credential. Swarm requests device-only, unlocked access on iOS and disables Android app backup. Browser fallback storage is disabled for the phone flow. The API accepts only native shell origins with a dedicated bearer credential. The coordinator stores hashes of codes and phone tokens.
 
-On each physical platform record the OS, build SHA, network, permission prompts and time to first usable view. Test a task link on cold and warm launch, a link to a different workspace, a retired revision, an invalid certificate, offline startup, lock and resume, room switching, blocked work, rejected stale approval, sign-out and remote revocation. Confirm exactly one corresponding decision on a separate PC. Keep secrets, repository text and user data out of evidence.
+On each physical platform record the OS, build SHA, network, permission prompts and time to first usable view. Test a task link on cold and warm launch, a link to a different workspace, a retired revision, notification permission denial, scheduling and cancellation, a lock-screen tap after a decision was resolved elsewhere, an invalid certificate, offline startup, lock and resume, room switching, blocked work, rejected stale approval, sign-out and remote revocation. Confirm exactly one corresponding decision on a separate PC. Keep secrets, repository text and user data out of evidence.

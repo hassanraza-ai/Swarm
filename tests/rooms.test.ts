@@ -137,3 +137,33 @@ test('company commands restrict exceptions to reviewed current runs and distingu
   deepStrictEqual(dispatchCommands('pause company', state).map(item => item.action), ['pause']);
   deepStrictEqual(dispatchCommands('pause all except', state, { ...plan, rooms: [] }), []);
 });
+
+test('arranging a room swaps identities across zones without moving drafts, permissions or assignments', async () => {
+  const { arrange, paletteIndex } = await import('../src/web/layout.js');
+  const { decodeSession, encodeSession, syncTabs } = await import('../src/web/tabs.js');
+  const projects = ['a', 'b', 'c', 'd', 'e'].map(id => ({ id }));
+  const rows = syncTabs([], projects);
+  rows[0] = { ...rows[0], pinned: true, finish: 'Clay', room: { ...rows[0].room, draft: 'private' } };
+  rows[4] = { ...rows[4], room: { ...rows[4].room, desk: 'qa', draft: 'new decision' } };
+  const moved = arrange(rows, 'e', 'a', 'Iris');
+  deepStrictEqual(moved.map(room => room.id), ['e','b','c','d','a']);
+  equal(moved[0].room, rows[4].room);
+  equal(moved[4], rows[0]);
+  equal(moved[4].pinned, true);
+  equal(moved[4].finish, 'Clay');
+  equal(paletteIndex(moved[0].finish, 0), 3);
+  equal(paletteIndex(undefined, 5), 1);
+  equal(arrange(moved, 'missing', 'e', 'Lake'), moved);
+  equal(arrange(moved, 'e', 'missing', 'Lake'), moved);
+  equal(syncTabs(moved, projects), moved);
+  const raw = encodeSession({ owner: 'alice', tabs: moved });
+  equal(raw.includes('private') || raw.includes('new decision'), false);
+  equal(decodeSession(raw, 'bob').tabs.length, 0);
+  const restored = decodeSession(raw, 'alice').tabs;
+  equal(restored[0].finish, 'Iris');
+  equal(restored[0].room.desk, 'qa');
+  equal(decodeSession(raw.replace('Iris', 'url(other)'), 'alice').tabs[0].finish, undefined);
+  equal(arrange(restored, 'e', 'e')[0].finish, undefined);
+  const fewer = syncTabs(restored, projects.slice(0, 4));
+  equal(syncTabs(fewer, projects)[4].finish, undefined);
+});

@@ -1,3 +1,4 @@
+import { reminders } from './reminder.js';
 import { Capacitor } from '@capacitor/core';
 
 export const native = Capacitor.isNativePlatform();
@@ -35,6 +36,8 @@ async function restore() {
 }
 
 export async function forgetPhone() {
+  // A notification failure must never keep a revoked credential alive.
+  if (native) void reminders.clear().catch(() => {});
   current = null;
   loading = undefined;
   const { SecureStorage } = await vault();

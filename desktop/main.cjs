@@ -1,6 +1,6 @@
 const { app, BrowserWindow, dialog, Menu, shell } = require('electron');
 const { join, resolve } = require('node:path');
-const { openProject, projectArgument, startBackend } = require('./backend.cjs');
+const { openProject, projectArgument, startBackend, quitGuard } = require('./backend.cjs');
 
 app.setName('Swarm');
 let pendingProject = projectArgument(process.argv.slice(1), process.cwd());
@@ -8,6 +8,7 @@ let window;
 let backend;
 let starting;
 let quitting = false;
+let disconnected = false;
 let opening = Promise.resolve();
 const smoke = process.env.SWARM_DESKTOP_SMOKE === '1';
 
@@ -20,6 +21,30 @@ function showError(error) {
   }
 }
 
+const requestQuit = quitGuard({
+  ready: async () => {
+    await starting?.catch(() => {});
+    return disconnected ? undefined : backend;
+  },
+  confirm: async impact => {
+    if (smoke || disconnected) return true;
+    const options = {
+      type: 'warning', title: 'Quit Swarm?', message: 'Stop the local workspace and runner?',
+      detail: impact + '\n\nRunning agents can lose unsaved work. Queued jobs will wait until you reopen Swarm. Interrupted attempts may need a retry and still count toward the run budget.',
+      buttons: ['Keep Swarm open', 'Quit Swarm'], defaultId: 0, cancelId: 0, noLink: true,
+    };
+    const result = window && !window.isDestroyed() ? await dialog.showMessageBox(window, options)
+      : await dialog.showMessageBox(options);
+    return result.response === 1 || disconnected;
+  },
+  stop: async instance => {
+    quitting = true;
+    await instance?.stop();
+  },
+  exit: () => app.quit(),
+  fail: error => { quitting = false; showError(error); },
+});
+
 function makeWindow() {
   if (window && !window.isDestroyed()) return window;
   const created = new BrowserWindow({
@@ -29,6 +54,8 @@ function makeWindow() {
   });
   window = created;
   created.once('ready-to-show', () => { if (!smoke) created.show(); });
+  // Keep the last window available if the user cancels quitting.
+  if (process.platform !== 'darwin') created.on('close', requestQuit);
   created.on('closed', () => { if (window === created) window = undefined; });
   created.webContents.on('will-navigate', (event, address) => {
     if (new URL(address).origin !== backend.origin) event.preventDefault();
@@ -87,7 +114,9 @@ function installMenu() {
         const address = window?.webContents.getURL();
         void shell.openExternal(address && new URL(address).origin === backend.origin ? address : backend.origin).catch(showError);
       } },
-      { type: 'separator' }, { role: process.platform === 'darwin' ? 'close' : 'quit' },
+      { type: 'separator' },
+      ...(process.platform === 'darwin' ? [{ label: 'Close Window and Keep Running', accelerator: 'Cmd+W',
+        click: () => window?.close() }] : [{ role: 'quit' }]),
     ],
   };
   Menu.setApplicationMenu(Menu.buildFromTemplate([
@@ -103,6 +132,7 @@ async function start() {
   if (quitting) return;
   backend.exited?.then(() => {
     if (!quitting) {
+      disconnected = true;
       showError(new Error('The local Swarm server stopped. Restart the desktop app to reconnect.'));
       app.quit();
     }
@@ -147,12 +177,7 @@ if (!app.requestSingleInstanceLock({ project: pendingProject })) {
   });
   app.on('activate', () => { void showProject(null); });
   app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
-  app.on('before-quit', event => {
-    if (quitting || !starting) return;
-    event.preventDefault();
-    quitting = true;
-    void starting.catch(() => {}).then(() => backend?.stop()).finally(() => app.quit());
-  });
+  app.on('before-quit', event => { if (starting) requestQuit(event); });
   app.whenReady().then(() => {
     starting = start();
     void starting.catch(error => { showError(error); app.quit(); });

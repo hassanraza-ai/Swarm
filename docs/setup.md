@@ -15,6 +15,10 @@ npm --prefix desktop start
 
 The desktop downloads are separate from the ordinary browser build. The launcher reuses the local service on port 8080 when it is already running. Otherwise, it starts the service and stops it on exit. Set `SWARM_DESKTOP_PORT` if that port is occupied by another app.
 
+On Windows and Linux closing the window quits Swarm. On macOS closing the window keeps the runner available. Choose **Quit Swarm** to stop it. Before stopping its own service, the desktop checks for active leases, queued jobs and GitHub writes. If any exist, or the check fails, **Keep Swarm open** is the default. This includes password-protected workspaces when the launcher cannot read the queue. A service you started separately continues running.
+
+The check is a snapshot. New work can arrive while you decide. Let active jobs finish first if possible. Quitting can interrupt an attempt and consume part of the run budget. Reopen Swarm to continue queued work and check Activity for interrupted attempts. A forced shutdown can bypass the warning.
+
 ## Start the local app
 
 Install Node.js 22.13 or later and Git. Sign in to the Codex CLI on the computer that will run the built-in Codex adapter.
@@ -228,6 +232,8 @@ Each checkpoint captures the project phase, revision approval, jobs, assignment 
 Choose **3D floor** at Headquarters to see up to four rooms together. Use the arrows to change zones. Choose **2D list** for the same choices without the scene. Each label selects a project. The summary shows up to three priority tasks and the active count. The room model shows at most two occupied desks. A blocked task takes priority over a running task. If the board connection drops, the summary hides task links until updates resume.
 
 Use **Resume project** to return to the last section, **Open office** to go straight to the room, or **View decisions** to jump to the inbox. [Desktop floor](assets/hq-floor.png) · [Phone-width floor](assets/hq-floor-mobile.png)
+
+Select a project in HQ and choose **Arrange room**. Pick another position to swap two rooms, including across zones. Choose Sage, Lake, Clay or Iris to keep the room’s colors as it moves. **By position** restores the default for the slot. Review the destination and select **Apply layout**, or press Escape to discard. The floor, 2D list and tab order update together. Pinned tabs still appear first. These preferences last through a reload in this session and stay on this device. Signing out clears them. No jobs move between computers. [Phone layout example](assets/hq-arrange.png)
 
 Open a project and select **Office**. Managed projects start with the lead desk and add role desks when the plan arrives. Direct assignments start with one assignee desk. Select a person in the room or use the named desk buttons underneath. Every three desks form a zone. The panel shows current work, the computer and assigned acceptance criteria. During implementation a seated worker moves only while the assigned job is running and the runner is online. Reduced motion disables typing.
 

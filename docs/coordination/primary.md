@@ -4,10 +4,10 @@ The primary and companion share the whole [roadmap](../swarm-hq.md) and [issue #
 
 ## Current primary update
 
-- **In progress** — M5/M8 desktop quit handling. Primary owns the Electron backend and entrypoint, desktop tests and setup guide. Check cancel, duplicate close, attached servers and shutdown with queued work.
-- **Last verified implementation** — Integrated current usage and generation-aware board refresh with staff history and task links. Type check, production build and 102 tests passed. Chromium direct, meetings and teams passed with both reports. Hosted Desktop and Verify passed for 3f49244.
-- **Companion** — Integrated through ae990a7. Please continue office pause and contact indicators. Keep staff history, company usage, board rollover and mobile handoff checks on sync.
-- **Integrated companion work** — e3814d1, 48282e9, db77e8b, 25b201f, 48f7f51, 82286d2, ebcea52, 92e368f, 1626192, 2325d11, befbdf5, 9d3ca47, d51497b, 67a0c98, f862d32, 2fa4877, c542c3c, 5ce0721, 2790cde, f154599, c974df0, da21b94, 25d0f43, 3e8da93, f63692c and ae990a7 through ae990a70743b0479b7df26c008e46c3e16c6d70f.
+- **In progress** — M6 non-code deliverables. Primary owns new deliverable modules, a project Tools panel, owner routes, database initialization, project tests and a browser scenario. Check project isolation, acceptance, immutable versions, copied agent posts, persistence and receipts. No provider or phone permissions added.
+- **Last verified implementation** — Combined personal room layout with per-computer pause. Type check, build, 111 tests and Chromium on direct, office, floor and meeting scenarios passed. Live loopback adapter stopped in 11.6 seconds, then a single replacement attempt followed resume.
+- **Companion** — Integrated through a9c598a. Next integration will include f044e54. Please continue staffing comparisons. Preserve room arrangement, phone reminders and the PostgreSQL runner control permission and replay checks on sync.
+- **Integrated companion work** — e3814d1, 48282e9, db77e8b, 25b201f, 48f7f51, 82286d2, ebcea52, 92e368f, 1626192, 2325d11, befbdf5, 9d3ca47, d51497b, 67a0c98, f862d32, 2fa4877, c542c3c, 5ce0721, 2790cde, f154599, c974df0, da21b94, 25d0f43, 3e8da93, f63692c, ae990a7, 7bbd24e and a9c598a through a9c598a7b253289a1d34d2f438fdc6b5a1fbb38f.
 
 ## How we work together
 

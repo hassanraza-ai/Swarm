@@ -5,8 +5,16 @@ trap 'echo "::error::Android test failed during $stage at line $LINENO"' ERR
 apk=android/app/build/outputs/apk/debug/app-debug.apk
 unzip -tq "$apk"
 unzip -p "$apk" assets/capacitor.plugins.json | grep SecureStorage >/dev/null
+unzip -p "$apk" assets/capacitor.plugins.json | grep LocalNotificationsPlugin >/dev/null
+tools="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+permissions=$("$tools/aapt" dump permissions "$apk")
+grep -F android.permission.POST_NOTIFICATIONS <<<"$permissions" >/dev/null
+if grep -Fq android.permission.SCHEDULE_EXACT_ALARM <<<"$permissions"; then
+  echo "::error::Unexpected exact alarm permission"
+  exit 1
+fi
 unzip -p "$apk" assets/public/index.html | grep Content-Security-Policy >/dev/null
-"$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner" verify "$apk"
+"$tools/apksigner" verify "$apk"
 
 if [[ "${1:-}" == verify ]]; then exit 0; fi
 
