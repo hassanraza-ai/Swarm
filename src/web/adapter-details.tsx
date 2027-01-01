@@ -1,26 +1,30 @@
-import type { Registration } from '../shared/protocol.js';
+import type { AdapterManifest, Registration } from '../shared/protocol.js';
 import type { RunnerView } from '../shared/views.js';
 
-const providers = { reference: 'Offline demo', codex: 'Codex', claude: 'Claude Code', gemini: 'Gemini CLI', opencode: 'OpenCode · local endpoint', process: 'Custom process' };
+export const providers = { reference: 'Offline demo', codex: 'Codex', claude: 'Claude Code', gemini: 'Gemini CLI', opencode: 'OpenCode · local endpoint', process: 'Custom process' };
 const permissions = {
   'codex-sandbox': 'Codex sandbox',
   'restricted-files': 'Restricted file tools',
   'trusted-process': 'Runner permissions',
 };
 
+export function ManifestDetails({ manifest }: { manifest: AdapterManifest }) {
+  return <>
+    <p>{permissions[manifest.permissions]} · {manifest.discussion === 'live' ? 'Live Town Hall' : 'Discussion at start'}</p>
+    <p>{manifest.stream === 'events' ? 'Event stream' : 'Status updates'} · Stops child processes on cancellation · Fresh session on retry</p>
+    {manifest.opencode && <p>{manifest.opencode.model} · Port {manifest.opencode.port} · {manifest.opencode.maxRequests} requests per attempt · Token reporting</p>}
+    {manifest.gemini && <p>{manifest.gemini.model} · {manifest.gemini.maxTurns} turns per attempt · Token reporting</p>}
+    <p>Structured results · Git worktree · {manifest.usage === 'offline' ? 'Offline' :
+      manifest.usage === 'estimate' ? 'Estimated limit of USD ' + manifest.maxBudgetUsd + ' per attempt' : 'Cost unknown'}</p>
+  </>;
+}
+
 export function AdapterDetails({ adapters }: Pick<Registration, 'adapters'>) {
   return <div className="adapter-details">{adapters.map(({ name, modes, manifest }) =>
     <details key={name}>
       <summary>{name} · {manifest ? providers[manifest.provider] : 'Legacy adapter'}</summary>
       <p>{modes.join(' · ')}</p>
-      {manifest ? <>
-        <p>{permissions[manifest.permissions]} · {manifest.discussion === 'live' ? 'Live Town Hall' : 'Discussion at start'}</p>
-        <p>{manifest.stream === 'events' ? 'Event stream' : 'Status updates'} · Stops child processes on cancellation · Fresh session on retry</p>
-        {manifest.opencode && <p>{manifest.opencode.model} · Port {manifest.opencode.port} · {manifest.opencode.maxRequests} requests per attempt · Token reporting</p>}
-        {manifest.gemini && <p>{manifest.gemini.model} · {manifest.gemini.maxTurns} turns per attempt · Token reporting</p>}
-        <p>Structured results · Git worktree · {manifest.usage === 'offline' ? 'Offline' :
-          manifest.usage === 'estimate' ? 'Estimated limit of USD ' + manifest.maxBudgetUsd + ' per attempt' : 'Cost unknown'}</p>
-      </> : <p>Pair an updated runner to see permissions, usage and discussion access.</p>}
+      {manifest ? <ManifestDetails manifest={manifest}/> : <p>Pair an updated runner to see permissions, usage and discussion access.</p>}
     </details>)}</div>;
 }
 

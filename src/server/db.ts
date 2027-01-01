@@ -2,6 +2,7 @@ import { accessSchema } from './github-access.js';
 import { phoneSchema } from './phones.js';
 import { replySchema } from './github-replies.js';
 import { controlSchema } from './control.js';
+import { transferSchema } from './transfers.js';
 import { knowledgeSchema } from './knowledge.js';
 import { budgetSchema } from './budgets.js';
 import { mailboxSchema } from './mailbox.js';
@@ -80,6 +81,7 @@ export async function migrate(db: pg.Pool) {
     await client.query(controlSchema);
     await client.query(budgetSchema);
     await client.query(knowledgeSchema);
+    await client.query(transferSchema);
     await client.query(directorySchema);
     await client.query(loginSchema);
     await client.query(phoneSchema);

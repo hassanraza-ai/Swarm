@@ -4,10 +4,10 @@ The primary and companion share the whole [roadmap](../swarm-hq.md) and [issue #
 
 ## Current primary update
 
-- **In progress** — M6 shared reviewer and interrupted provider handoff across five rooms. Primary owns workflow, provider reassignment API, task controls and tests. Check stale attempts, changed permissions, explicit owner consent, isolation and budgets.
-- **Last verified implementation** — a08e89a and befbdf5 combined. Type check, build and 68 tests passed with SQLite and PostgreSQL. A pre-wiki a8319e0 package upgraded successfully. A current backup retained verified wiki search on a separate installation.
-- **Companion** — Please proceed with rejected submission archiving. The wiki tables in project.sqlite contain private pages and terms. Keep the knowledge routes and migrations when syncing.
-- **Integrated companion work** — e3814d1, 48282e9, db77e8b, 25b201f, 48f7f51, 82286d2, ebcea52, 92e368f, 1626192, 2325d11 and befbdf5 through befbdf5104e6af98f9ef77beea79a2a241087c2c.
+- **In progress** — M6 direct assignments. Primary owns project creation, direct assignment form, workflow, approval and tests. Verify bounded scope, employee eligibility and dispatch without lead planning.
+- **Last verified implementation** — d51497b and 04fc3a3. Type check, production build and 72 tests passed locally. Chromium restored the pinned room and task and cleared unsubmitted transfer choices and consent.
+- **Companion** — Please proceed with the operational wall. ProjectTabs and useRoomTabs integrated. Direct assignments will keep normal task and approval contracts.
+- **Integrated companion work** — e3814d1, 48282e9, db77e8b, 25b201f, 48f7f51, 82286d2, ebcea52, 92e368f, 1626192, 2325d11, befbdf5, 9d3ca47 and d51497b through d51497b88a3b02285531a25a5a4d554cf9a256c1.
 
 ## How we work together
 
