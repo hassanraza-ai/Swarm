@@ -17,6 +17,7 @@ import { pairingSchema } from './pairing.js';
 import { loginSchema } from './github-login.js';
 import { directory, directorySchema, occupied, staffingSchema } from './employees.js';
 import { randomUUID } from 'node:crypto';
+import { maintainProjects } from './maintenance.js';
 import { LocalActivity } from './activity.js';
 import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { isAbsolute, join, resolve } from 'node:path';
@@ -575,18 +576,16 @@ export class LocalStore {
     });
   }
 
-  async prepareRoutines(now = Date.now()) {
+  async prepareRoutines(now = Date.now(), signal = this.shutdown.signal) {
     const due = await this.transaction('catalog', db => dueProjects(db, now));
-    for (const project of due) {
+    await maintainProjects(due, signal, async project => {
       if (this.packages.has(project)) {
         await this.transaction({ project }, db => advanceRoutine(db, project, true, now));
       }
-    }
+    });
   }
 
-  sweep() {
-    return this.serial(async () => {
-      for (const pkg of this.packages.values()) await this.use(pkg, workflow.reap);
-    });
+  sweep(signal = this.shutdown.signal) {
+    return this.serial(() => maintainProjects(this.packages.values(), signal, pkg => this.use(pkg, workflow.reap)));
   }
 }

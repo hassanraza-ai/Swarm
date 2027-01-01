@@ -1,4 +1,4 @@
-import { advanceRoutine, dueProjects } from './routines.js';
+import { prepareSharedRoutines, reportMaintenance } from './maintenance.js';
 import { ingestReply, scanReplies } from './github-replies.js';
 import { githubIssues, issueSettings } from './github-issues.js';
 import { flushPublication } from './mailbox.js';
@@ -90,8 +90,15 @@ const scanner = webhook && mailbox ? setInterval(async () => {
   catch { console.error('GitHub comment recovery paused. Check issue access and connectivity.'); }
   finally { scanning = false; }
 }, 30_000) : undefined;
-const sweep = setInterval(() => {
-  (local ? local.sweep() : transaction(pool, reap)).catch(error => console.error('Lease sweep failed', error));
+let sweeping = false;
+const sweep = setInterval(async () => {
+  if (sweeping || shutdown.signal.aborted) return;
+  sweeping = true;
+  try {
+    if (local) await local.sweep(shutdown.signal);
+    else await transaction(pool, reap);
+  } catch (error) { reportMaintenance('Lease sweep failed.', error); }
+  finally { sweeping = false; }
 }, 10_000);
 sweep.unref();
 let preparing = false;
@@ -100,15 +107,9 @@ const routines = setInterval(async () => {
   preparing = true;
   const now = Date.now();
   try {
-    if (local) await local.prepareRoutines(now);
-    else {
-      const due = await transaction(pool, db => dueProjects(db, now));
-      for (const project of due) {
-        if (shutdown.signal.aborted) break;
-        await transaction(pool, db => advanceRoutine(db, project, false, now));
-      }
-    }
-  } catch { console.error('Could not prepare recurring proposals. Check the workspace.'); }
+    if (local) await local.prepareRoutines(now, shutdown.signal);
+    else await prepareSharedRoutines(pool, now, shutdown.signal);
+  } catch (error) { reportMaintenance('Could not prepare recurring proposals.', error); }
   finally { preparing = false; }
 }, 30_000);
 routines.unref();
