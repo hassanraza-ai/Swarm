@@ -1,6 +1,8 @@
 # Swarm adapter protocol v1
 
-An adapter is a trusted executable installed on a runner. The runner starts it in an isolated Git worktree. Swarm provides one UTF-8 JSON job on stdin and closes the stream. Write UTF-8 JSON Lines to stdout and send diagnostic output to stderr. Exit zero after writing exactly one result. A nonzero exit blocks the job and shows a bounded diagnostic in the dashboard.
+An adapter is a trusted executable installed on a runner. The runner starts it in an isolated Git worktree. Swarm provides one UTF-8 JSON job on stdin and closes the stream. Write UTF-8 JSON Lines to stdout and send diagnostic output to stderr. Exit zero after writing exactly one result. A nonzero exit blocks the job. The dashboard reports the operation and exit code. The runner omits child stdout, stderr and rejected JSON excerpts from failure messages because those messages also appear in activity and project exports. For troubleshooting, reproduce the failure locally with a test job and inspect the adapter’s own diagnostics.
+
+Progress, messages and successful results are shared project records. Only emit material intended for the project. The runner rejects a literal echo of the current live discussion credential in adapter events or posts through that relay. This check does not detect other secrets, fragments or transformed values. Keep secrets out of command arguments, plans, logs and generated files.
 
 The canonical schemas are in [protocol.ts](../src/shared/protocol.ts). A job contains:
 

@@ -66,14 +66,20 @@ export function execute(executable: string, args: string[], options: ProcessOpti
   });
 }
 
-export function commandError(label: string, result: { stderr: string; stdout: string; code: number }) {
-  const detail = (result.stderr.trim() || result.stdout.trim()).slice(-2400).replace(
-    /(?:gh[pousr]_[\w]+|github_pat_[\w]+|sk-[\w-]+|https?:\/\/[^\s/@]+:[^\s/@]+@)/g, '[redacted]');
-  return new Error(label + ' failed (exit ' + result.code + ')' + (detail ? '\n' + detail : ''));
+// Failure text travels to the coordinator, package exports and history.
+// Arbitrary command output can contain source, prompts or credentials in
+// formats a token pattern cannot predict. Keep only the operation and code.
+export function commandError(label: string, result: { code: number }) {
+  return new Error(label + ' failed (exit ' + result.code + ')');
 }
 
 export async function checked(executable: string, args: string[], label: string, options: ProcessOptions = {}) {
-  const result = await execute(executable, args, options);
+  const result = await execute(executable, args, options).catch((error: NodeJS.ErrnoException) => {
+    options.signal?.throwIfAborted();
+    const hint = error.code === 'ENOENT' ? ' Check the installation and working directory.'
+      : error.code === 'EACCES' ? ' Check executable permissions.' : '';
+    throw new Error(label + ' could not start.' + hint);
+  });
   if (result.code !== 0) throw commandError(label, result);
   return result.stdout.trim();
 }

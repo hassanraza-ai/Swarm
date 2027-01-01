@@ -225,8 +225,12 @@ test('a .swarm package carries source and planning history to a fresh installati
         ['read_messages', 'post_message']);
       assert.equal((await reviewer('/messages', {}, 'invalid')).status, 401);
       assert.equal((await reviewer('/messages', { after: other.id })).status, 422);
+      const secret = relays[1].connection.token;
+      const echoed = await reviewer('/post', { text: 'Bearer ' + secret });
+      assert.equal(echoed.status, 422);
+      assert.ok(!(await echoed.text()).includes(secret));
       const { posts: initial } = await (await reviewer('/messages', {})).json() as { posts: TownHallPost[] };
-      assert.ok(!initial.some(entry => entry.id === other.id));
+      assert.ok(!initial.some(entry => entry.id === other.id || entry.text.includes(secret)));
       const questionWait = reviewer('/messages', { after: initial.at(-1)?.id, waitSeconds: 4 });
       const { id: questionId } = (await mcp('tools/call', {
         name: 'post_message', arguments: { text: 'Which signal should mark a passing check?' },

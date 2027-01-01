@@ -24,14 +24,21 @@ export async function runAdapter(adapter: Adapter, job: AdapterJob, signal: Abor
   const args = builtin ? [fileURLToPath(new URL('./' + adapter.builtin + '.js', import.meta.url))] : adapter.args;
   let pending = '';
   let count = 0;
-  let failure: unknown;
+  let failure: string | undefined;
   let result: unknown;
   let finished = false;
   const read = (line: string) => {
     if (!line.trim() || failure) return;
+    if (finished) {
+      failure = 'Adapter returned data after its final result';
+      return;
+    }
     try {
       const event = adapterEvent.parse(JSON.parse(line));
-      if (finished) throw new Error('Adapter returned data after its final result');
+      if (job.townHall && JSON.stringify(event).includes(job.townHall.token)) {
+        failure = 'Adapter output included the live discussion credential';
+        return;
+      }
       if (event.type === 'result') {
         finished = true;
         result = event.result;
@@ -39,16 +46,18 @@ export async function runAdapter(adapter: Adapter, job: AdapterJob, signal: Abor
         if (event.type === 'message') postMessage?.({ text: event.text, replyTo: event.replyTo });
         else progress(event.message);
       }
-    } catch (error) {
-      failure = error;
+    } catch {
+      // JSON and validation exceptions may quote the rejected record.
+      failure = 'Invalid adapter event. Check the JSON Lines protocol.';
     }
   };
   await checked(executable, args, adapter.name + ' adapter', {
     cwd: job.workspace, env: isolatedEnvironment(), signal, input: JSON.stringify(job) + '\n',
     onStdout(chunk) {
+      if (failure) return;
       pending += chunk;
       if (pending.length > 2_000_000) {
-        failure = new Error('Adapter emitted an oversized record');
+        failure = 'Adapter emitted an oversized record';
         pending = '';
       }
       let next = pending.indexOf('\n');
@@ -60,7 +69,9 @@ export async function runAdapter(adapter: Adapter, job: AdapterJob, signal: Abor
     },
   });
   read(pending);
-  if (failure) throw new Error('Invalid adapter output · ' + String(failure).slice(0, 500));
+  if (failure) throw new Error(failure);
   if (!finished) throw new Error('Adapter exited without a final result');
-  return resultSchemas[job.mode].parse(result);
+  const validated = resultSchemas[job.mode].safeParse(result);
+  if (!validated.success) throw new Error('Invalid adapter result for ' + job.mode + '. Check the result schema.');
+  return validated.data;
 }
