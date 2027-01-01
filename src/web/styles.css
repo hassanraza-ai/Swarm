@@ -191,6 +191,14 @@ ul { padding-left: 1.2rem; }
   position: absolute; width: 1px; height: 1px; padding: 0;
   margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
 }
+.meetings { margin-top: 15px; }
+.meetings > summary .status { margin-left: 6px; text-transform: capitalize; }
+.meetings > .inline, .meeting-round { margin: 12px 0; }
+.meeting-round { padding: 12px 16px; background: #edf3ec; border-radius: 8px; font-size: .9rem; }
+.meeting-round p { margin: 6px 0 0; }
+.meetings form > *, .meetings label, .meetings select { min-width: 0; }
+.meetings .form { max-width: 760px; }
+
 .hall-layout {
   display: grid; grid-template-columns: minmax(0, 1fr) minmax(230px, .43fr);
   gap: 17px; align-items: start; margin-top: 17px;

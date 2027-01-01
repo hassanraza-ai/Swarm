@@ -4,12 +4,14 @@ Starts a disposable loopback server and local reference runner. All projects,
 employee permissions and Git commits stay under a temporary SWARM_HOME.
 Set CHROMIUM to use an existing Chromium executable. Pass --teams to test
 reusing a roster across managed projects instead of direct assignments.
+Pass --meetings to exercise the Town Hall relay during direct assignments.
 """
 
 import argparse
 import json
 import os
 from pathlib import Path
+import shutil
 import socket
 import subprocess
 import tempfile
@@ -21,7 +23,38 @@ from playwright.sync_api import expect, sync_playwright
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def exercise(page, url, api, width, paths, runner, worker, reviewer):
+def exercise_meeting(page, api, path):
+    page.get_by_role("button", name="Town Hall", exact=True).click()
+    panel = page.locator("details.meetings")
+    panel.locator("summary").first.click()
+    panel.get_by_label("Agenda").fill("Choose verification")
+    panel.get_by_label("Expected artifact").fill("Verification note")
+    panel.get_by_label("Sam · Assignee").check()
+    panel.get_by_role("button", name="Open first round").click()
+    expect(panel).to_contain_text("Use a title check", timeout=12000)
+    panel.get_by_text("Ask another question", exact=True).click()
+    panel.get_by_label("Next question").fill("Which line?")
+    panel.get_by_role("button", name="Open next round").click()
+    expect(panel).to_contain_text("Compare the first line", timeout=12000)
+    expect(panel.get_by_text("Ask another question", exact=True)).to_have_count(0)
+    panel.get_by_text("Record a decision", exact=True).click()
+    panel.get_by_label("Decision", exact=True).fill("Use title")
+    panel.get_by_label("Dissent").fill("No objections received")
+    panel.get_by_label("Artifact or evidence").fill("Verification note from both rounds")
+    panel.get_by_label("Follow-up owner").select_option("assignee")
+    panel.get_by_label("Follow-up task").select_option("direct")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+    panel.get_by_role("button", name="Save and close meeting").click()
+    expect(panel).to_contain_text("decided")
+    record = api(path)["meetings"][0]
+    assert record["outcome"]["task"] == "direct"
+    assert [len(r["replies"]) for r in record["rounds"]] == [1, 1]
+    panel.get_by_role("link").click()
+    expect(page.locator("dialog[open]")).to_contain_text("Sam")
+    page.locator("dialog[open]").get_by_role("button", name="Close", exact=True).click()
+
+
+def exercise(page, url, api, width, paths, runner, worker, reviewer, meetings):
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.set_default_timeout(15_000)
@@ -84,6 +117,8 @@ def exercise(page, url, api, width, paths, runner, worker, reviewer):
     with page.expect_response(lambda r: r.url.endswith("/approve")) as approved:
         dialog.get_by_role("button", name="Approve revision 1 and start").click()
     assert approved.value.ok, approved.value.text()
+    if meetings:
+        exercise_meeting(page, api, path)
     for _ in range(180):
         view = api(path)
         if view["project"]["phase"] in ("delivered", "blocked"):
@@ -191,7 +226,7 @@ def exercise_team(page, url, api, width, runner, worker, reviewer):
     print(width, "delivered with 3 independent reviews", result["project"]["delivery"]["sha"])
 
 
-def run(home, teams):
+def run(home, teams, meetings):
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
         port = listener.getsockname()[1]
@@ -207,6 +242,12 @@ def run(home, teams):
     env = {k: v for k, v in os.environ.items() if not k.startswith("SWARM_")}
     env.update(SWARM_STORAGE="local", SWARM_LOCAL_ADAPTER="reference", SWARM_HOME=home,
                PORT=str(port), HOST="127.0.0.1")
+    if meetings:
+        config = Path(home, "providers.json")
+        config.write_text(json.dumps([dict(name="meeting-actor", command=shutil.which("node"),
+            args=[str(ROOT / "scripts" / "meeting-actor.mjs")], modes=["implement", "review"])]))
+        env.pop("SWARM_LOCAL_ADAPTER")
+        env["SWARM_LOCAL_ADAPTERS_FILE"] = str(config)
     server = subprocess.Popen(["node", "dist/server/index.js"], env=env, cwd=ROOT)
     try:
         for _ in range(150):
@@ -232,7 +273,7 @@ def run(home, teams):
                     if teams:
                         exercise_team(page, url, api, width, runner, worker, reviewer)
                     else:
-                        exercise(page, url, api, width, paths, runner, worker, reviewer)
+                        exercise(page, url, api, width, paths, runner, worker, reviewer, meetings)
                     page.close()
             finally:
                 browser.close()
@@ -247,7 +288,9 @@ def run(home, teams):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--teams", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--teams", action="store_true")
+    mode.add_argument("--meetings", action="store_true")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as home:
-        run(home, args.teams)
+        run(home, args.teams, args.meetings)

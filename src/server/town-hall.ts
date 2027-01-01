@@ -25,6 +25,7 @@ interface Assignment {
   input: JobInput;
 }
 interface StoredPost {
+  meeting_id?: string;
   id: string; generation: number; kind: Actor['kind']; author: string; role: string;
   body: string; reply_to: string | null; job_id: string | null; created_at: Date;
 }
@@ -43,14 +44,18 @@ export function assignmentActor(job: Assignment): Actor {
 
 function viewPost(row: StoredPost): TownHallPost {
   return {
+    ...(row.meeting_id ? { meetingId: row.meeting_id } : {}),
     id: row.id, generation: row.generation, kind: row.kind, author: row.author, role: row.role,
     text: row.body, replyTo: row.reply_to, jobId: row.job_id, createdAt: row.created_at.toISOString(),
   };
 }
 
+const discussion = `SELECT p.*,m.meeting_id FROM town_hall_posts p
+  LEFT JOIN meeting_posts m ON m.post_id=p.id WHERE p.project_id=$1`;
+
 export async function posts(db: Database, projectId: string, limit?: 24 | 150): Promise<TownHallPost[]> {
   const { rows } = await db.query<StoredPost>(
-    'SELECT * FROM town_hall_posts WHERE project_id=$1 ORDER BY created_at DESC,id DESC' + (limit ? ' LIMIT ' + limit : ''),
+    discussion + ' ORDER BY created_at DESC,id DESC' + (limit ? ' LIMIT ' + limit : ''),
     [projectId]);
   return rows.reverse().map(viewPost);
 }
@@ -61,7 +66,7 @@ export async function postsAfter(db: Database, projectId: string, after?: string
     'SELECT created_at FROM town_hall_posts WHERE project_id=$1 AND id=$2', [projectId, after]);
   requireCondition(cursor.rows[0], 'Town Hall cursor is outside this project', 422);
   const { rows } = await db.query<StoredPost>(`
-    SELECT * FROM town_hall_posts WHERE project_id=$1
+    ${discussion}
       AND (created_at>$2 OR (created_at=$2 AND id>$3))
     ORDER BY created_at,id LIMIT 24
   `, [projectId, cursor.rows[0].created_at.toISOString(), after]);

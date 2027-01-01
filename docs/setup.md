@@ -199,6 +199,16 @@ Use the desktop build for local execution. For phone access, open your authentic
 
 This is the installable web client. It uses the same server and owner session model as the dashboard. Agent execution stays on the enrolled computers. Reconnect before acting on decisions. The offline screen does not cache project records or queue writes.
 
+### Hold a project meeting
+
+In an approved project that is executing or blocked, open **Town Hall → Project meetings**. Enter an agenda and the artifact you expect. Choose one to six roles, including the task reviewer if one is assigned. Set one to three rounds and a single deadline of one to sixty minutes. Open the first round. Other project members can read the discussion.
+
+Each invited role can reply once per round from a live implementation or review job. The coordinator checks the job lease and role. An idle employee, a snapshot-only provider or a job that finishes before seeing the question may never respond. Calling a meeting starts zero additional attempts. Reading or answering inside an existing job can still use tokens and time under that provider's limits. Opening a new round ends the old one and keeps the original deadline.
+
+Review the replies before deciding. Record the decision, dissent (including any absence of objections), evidence and the participant responsible for following up on an approved task. This links the task without changing assignments, acceptance criteria or approval. Request a revised plan for scope changes. The owner can close or cancel after time expires. Starting another project run retires any unfinished meeting from the old run.
+
+Use **Earlier** and **Later** to browse previous records. Local packages include every meeting in `project.json` and the discussion in `town-hall.jsonl`. Treat both as private project data. Meeting posts can reach agents in the project. Keep secrets out. Swarm does not publish these records to GitHub automatically.
+
 ### Explore an office
 
 Open a project and select **Office**. Managed projects start with the lead desk and add role desks when the plan arrives. Direct assignments start with one assignee desk. Select a person in the room or use the named desk buttons underneath. Every three desks form a zone. The panel shows current work, the computer and assigned acceptance criteria. During implementation a seated worker moves only while the assigned job is running and the runner is online. Reduced motion disables typing.

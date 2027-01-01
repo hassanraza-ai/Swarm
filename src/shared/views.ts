@@ -55,6 +55,7 @@ export interface ThreadView {
   state: 'queued' | 'working' | 'posted' | 'uncertain' | 'reconcile' | 'confirmed';
 }
 export interface ProjectView {
+  meetings?: import('./meetings.js').MeetingView[];
   reviewer?: EmployeeSnapshot & { runnerId: string; adapter: string };
   threads?: ThreadView[];
   project: ProjectSummary & {
