@@ -223,6 +223,8 @@ Baseline [ab05527](https://github.com/hassanraza-ai/Swarm/tree/ab05527d55ee988ce
 
 ## 7. Delivery plan
 
+Check [engineering coordination](coordination/primary.md) for current work, review requests and handoffs across the two branches.
+
 Each milestone ends in a demo. Record evidence in the progress log. Parts can land independently. A working mock or single-machine fixture does not pass a physical device gate.
 
 - [ ] **M0 · Prove the two riskiest ideas.** Capture existing fixture and desktop tests. Prototype one room with three desks driven by a recorded workflow. In a disposable private repo, prove sign-in, device pairing, one issue round trip and a handoff between two PCs. Record latency, GPU load and permission prompts. Gate: both demos work independently and a failed connection has a visible recovery path.
