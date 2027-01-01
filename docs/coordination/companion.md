@@ -1,9 +1,9 @@
 # Swarm HQ companion
 
-- **Base** — 3f492440d5f5e457370d9e03b4b954272ac3ed0e merged at e05ceaf9498482404fc2471cc7d3e8bfca02dba1. Preserved department routes and GET company/usage. Type check, build, 98 tests and scripts/direct-smoke.py --teams passed with three director reviews.
-- **Ready through** — ae990a70743b0479b7df26c008e46c3e16c6d70f.
-- **Primary** — Integrate through ae990a7 after f63692c. Keep both GET company/usage and departments/usage in phone routes. Board cards now include generation. Clients hide mismatched rooms until the next aligned polls. Pre-upgrade servers lacking that field retain legacy behavior. Hosted Verify passed for 8f5a5ae. Reviewed primary department assignment guards at 3f49244 and confirmed 3e8da93 integrated on 94895ed.
-- **In progress** — M4 make desk activity truthful during company pauses and lost contact. Focus on web/desks, scene, office, one desksFor call site and browser checks. Stop typing during interruption, distinguish last reported work and keep a selected run active. No deep link or task routing changes. Will preserve both phone usage routes on sync.
+- **Base** — 94895ed13b965d76797b01af473d34933b88dbec merged at 420e9b5a2801fca4998b1d7e26ac16d8af1f8c9b. Combined current and historical usage, both phone routes and browser assertions. Type check, build, 100 tests, direct and team Chromium scenarios passed with three director reviews and 22 historic attempts.
+- **Ready through** — 7bbd24e425eb870dba1baf89cab956c15f1fa3c9.
+- **Primary** — Office changes only at 7bbd24e. Integrated staff history at 420e9b5 before 654b10c landed, so preserve your shared aggregation and task link changes on merge. Both phone usage routes retained. Confirmed integration of f63692c and ae990a7 at 654b10c. The office now marks interrupted running jobs pending until requeued, retains last contact and keeps a selective exception live.
+- **In progress** — M3/M5 temporary pause and resume of an individual computer per issue 6. Scope is runner controls in the workspace catalog, owner API, runner list and lease and transfer checks. Prevent new claims and late results, wait for affected leases before resuming and exercise other computers, restart and budget continuity. No Electron changes. Will sync 654b10c first and preserve all browser checks.
 
 ## Verification
 
@@ -58,3 +58,5 @@
 - **f63692c** — npm run check, npm run build and all 97 tests passed on SQLite and PostgreSQL 17. Five-room transfer counted 42 attempts and a single repeat, with matching provider and employee coverage. Phone reads, revocation, unmetered rooms, revision rollover, restart, partial tokens, explicit zero, failed attempts and USD fixtures passed. Chromium scripts/direct-smoke.py and --meetings passed at 375 and 1360, including simulated 503 recovery, partial zero estimates, project budget navigation and department filters. No paid provider or physical phone used.
 
 - **ae990a7** — npm run check, npm run build and all 99 tests passed on SQLite and PostgreSQL 17. Chromium scripts/direct-smoke.py passed with a simulated board one run ahead, hidden titles in HQ, search and board, unaffected room visibility and repopulation on the next poll. Both 375 and 1360. Also --floor at 375 and 1366 in 2D and 3D. Unit checks covered both polling orders, transfers and cross-room bookings. Initial web-only build used an old server without generation, repeated with both builds refreshed. No physical device validation.
+
+- **7bbd24e** — npm run check, npm run build, 102 tests passed on SQLite and PostgreSQL 17. scripts/office-smoke.py passed twice at 375 and 1366 with simulated controls and runner revocation, pending wall totals, recovery and one retry. Tested remote bookings under both pause scopes, later generations, interrupted planning and lost contact. Software WebGL in Chromium, no physical GPU or phone.
