@@ -1,3 +1,4 @@
+import type { Progress } from '../shared/metering.js';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
@@ -24,7 +25,8 @@ export function parseGemini(job: AdapterJob, stdout: string) {
     const text = response.trim();
     const payload = text.match(/^```(?:json)?\s*\n([\s\S]+?)\n```$/i)?.[1] ?? text;
     const result = resultSchemas[job.mode].parse(JSON.parse(payload));
-    const tokens = stats && Object.values(stats.models).reduce((n, model) => n + model.tokens.total, 0);
+    const models = Object.values(stats?.models ?? {});
+    const tokens = models.length ? models.reduce((n, model) => n + model.tokens.total, 0) : undefined;
     return { result, tokens };
   } catch {
     throw new Error('Gemini CLI returned an invalid ' + job.mode + ' result');
@@ -52,7 +54,7 @@ export function geminiEnvironment(home: string, apiKey: string) {
 }
 
 export async function runGemini(adapter: Gemini, job: AdapterJob, signal: AbortSignal,
-  progress: (message: string) => void) {
+  progress: Progress) {
   const key = process.env.SWARM_GEMINI_API_KEY;
   if (!key?.trim()) throw new Error('Set SWARM_GEMINI_API_KEY on the Gemini runner.');
   const entry = process.env.SWARM_GEMINI_CLI_JS;
@@ -96,7 +98,7 @@ export async function runGemini(adapter: Gemini, job: AdapterJob, signal: AbortS
     if (response.code === 53) throw new Error('Gemini CLI reached the configured turn limit.');
     if (response.code !== 0) throw new Error('Gemini CLI failed. Check the installed version, API access and permissions.');
     const { result, tokens } = parseGemini(job, response.stdout);
-    if (tokens !== undefined) progress('Gemini CLI reported ' + tokens + ' tokens');
+    if (tokens !== undefined) progress('Gemini CLI reported ' + tokens + ' tokens', { provider: 'gemini', tokens });
     return result;
   } finally {
     await rm(root, { recursive: true, force: true, maxRetries: 3 });

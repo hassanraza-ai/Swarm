@@ -1,3 +1,4 @@
+import type { Progress } from '../shared/metering.js';
 import { z } from 'zod';
 import { resultSchemas, type AdapterJob } from '../shared/protocol.js';
 import { checked, execute, isolatedEnvironment } from './process.js';
@@ -28,7 +29,7 @@ export function parseClaude(job: AdapterJob, stdout: string) {
 }
 
 export async function runClaude(job: AdapterJob, maxBudgetUsd: number, signal: AbortSignal,
-  progress: (message: string) => void) {
+  progress: Progress) {
   const options = { cwd: job.workspace, env: isolatedEnvironment(), signal };
   const extra = [
     'You have file tools only. Do not try to run shell commands. Never claim a test passed without direct evidence.',
@@ -48,6 +49,7 @@ export async function runClaude(job: AdapterJob, maxBudgetUsd: number, signal: A
   });
   if (response.code !== 0) throw new Error('Claude Code failed. Check local sign-in, restricted mode and budget.');
   const { result, estimate } = parseClaude(job, response.stdout);
-  if (estimate !== undefined) progress('Claude Code estimated USD ' + estimate.toFixed(4));
+  if (estimate !== undefined) progress('Claude Code estimated USD ' + estimate.toFixed(4),
+    { provider: 'claude', estimateUsd: estimate });
   return result;
 }

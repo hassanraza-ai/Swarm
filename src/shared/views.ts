@@ -76,16 +76,19 @@ export interface ProjectView {
 export type TaskCommit = Commit;
 
 type AttemptSource = { runnerId: string; adapter: string; mode: AgentMode };
+export type Metric = { value: number; reports: number };
+export type ReportedUsage = { tokens?: Metric; requests?: Metric; estimateUsd?: Metric };
+
 export interface RunUsage {
   generation: number;
   total: number;
   groups: (AttemptSource & {
-    provider?: AdapterManifest['provider']; used: number; repeats: number;
+    metrics?: ReportedUsage; provider?: AdapterManifest['provider']; used: number; repeats: number;
   })[];
   page: number;
   pages: number;
   attempts: (AttemptSource & {
     jobId: string; attempt: number; employee: string | null; taskId: string | null;
-    startedAt: string; deadline: string;
+    startedAt: string; deadline: string; metrics?: ReportedUsage;
   })[];
 }

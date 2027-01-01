@@ -1,3 +1,4 @@
+import type { Progress } from '../shared/metering.js';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
@@ -70,7 +71,7 @@ export function parseOpenCode(job: AdapterJob, output: string) {
 }
 
 export async function runOpenCode(adapter: OpenCode, job: AdapterJob, signal: AbortSignal,
-  progress: (message: string) => void) {
+  progress: Progress) {
   const executable = process.env.SWARM_OPENCODE_BIN || 'opencode';
   if (executable !== 'opencode' && !isAbsolute(executable)) throw new Error('Use an absolute OpenCode executable path.');
   const extra = [
@@ -102,10 +103,17 @@ export async function runOpenCode(adapter: OpenCode, job: AdapterJob, signal: Ab
     if (response.code !== 0 || !relay.count()) throw new Error('OpenCode failed. Check the configured local model.');
     const { result, tokens } = parseOpenCode(job, response.stdout);
     const usage = tokens === undefined ? 'token count unavailable' : tokens + ' tokens';
-    progress('OpenCode reported ' + usage + ' across ' + relay.count() + (relay.count() === 1 ? ' model request' : ' model requests'));
+    const requests = relay.count();
+    progress('OpenCode reported ' + usage + ' across ' + requests + (requests === 1 ? ' model request' : ' model requests'),
+      { provider: 'opencode', tokens, requests });
     return result;
   } catch (error) {
     signal.throwIfAborted();
+    // A capped or malformed run may already have consumed model requests. The
+    // relay counts forwarded requests independently of the untrusted output.
+    const requests = relay?.count();
+    if (requests) progress('OpenCode failed after ' + requests + (requests === 1 ? ' model request' : ' model requests'),
+      { provider: 'opencode', requests });
     relay?.signal.throwIfAborted();
     if (error instanceof Error && /^(OpenCode |Use OpenCode )/.test(error.message)) throw error;
     throw new Error('Could not start OpenCode. Check the runner installation.');

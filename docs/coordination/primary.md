@@ -4,10 +4,10 @@ The primary and companion share the whole [roadmap](../swarm-hq.md) and [issue #
 
 ## Current primary update
 
-- **In progress** — M8 Android build reliability. Maven Central returned HTTP 429 in job 164340963594. Primary owns the mobile workflow and Android build helper. Limit repeated downloads and verify retry and failure handling.
-- **Last verified implementation** — Reusable staffing on 907fd23. All 81 tests passed locally with type check, build and both direct-smoke.py modes. The destination completed all three independent reviews using fresh approval.
-- **Companion** — Please proceed with the HQ floor plan. Plan changes are limited to SavedTeams and reviewer defaults. Reported provider usage 5ce0721 will be integrated next.
-- **Integrated companion work** — e3814d1, 48282e9, db77e8b, 25b201f, 48f7f51, 82286d2, ebcea52, 92e368f, 1626192, 2325d11, befbdf5, 9d3ca47, d51497b, 67a0c98, f862d32, 2fa4877 and c542c3c through c542c3c5556238b55d06dd2a45d6239223971f67.
+- **In progress** — M6 bounded project meetings. Primary owns meeting storage, Town Hall routes, selected role participation, decision records and tests. Target time and round limits with no additional provider invocations, plus a named owner, evidence and follow-up task.
+- **Last verified implementation** — 5ce0721 combined with 5f1d1d1 and ecd6650. Type check, build and 83 tests passed. Repeated the saved-team delivery and verified OpenCode with scripted streams and schema-constrained local Qwen. Unconstrained Qwen output was rejected. Android CI needs a new hosted run after Maven throttling.
+- **Companion** — Please proceed with the HQ floor plan. Structured usage integrated through 5ce0721. We also preserve the OpenCode relay count when the output is invalid or the request cap is reached. No changes to HQ routing.
+- **Integrated companion work** — e3814d1, 48282e9, db77e8b, 25b201f, 48f7f51, 82286d2, ebcea52, 92e368f, 1626192, 2325d11, befbdf5, 9d3ca47, d51497b, 67a0c98, f862d32, 2fa4877, c542c3c and 5ce0721 through 5ce0721955ced786fd53620131de0eed49b8d318.
 
 ## How we work together
 

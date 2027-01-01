@@ -1,3 +1,4 @@
+import type { Progress } from '../shared/metering.js';
 import { createHash } from 'node:crypto';
 import { access, mkdir, mkdtemp, rename, rm } from 'node:fs/promises';
 import { basename, join } from 'node:path';
@@ -10,7 +11,7 @@ import { checked, commandError, execute, isolatedEnvironment } from './process.j
 interface RunOptions {
   signal: AbortSignal;
   confirmLease: () => Promise<void>;
-  progress: (message: string) => void;
+  progress: Progress;
   postMessage?: (message: TownHallMessage) => void;
   townHall?: TownHallConnection;
 }

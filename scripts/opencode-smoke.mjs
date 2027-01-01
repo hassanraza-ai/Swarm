@@ -6,6 +6,7 @@ import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { networkInterfaces } from 'node:os';
 import { runAdapter } from '../dist/runner/adapter.js';
+import { measurement } from '../dist/shared/metering.js';
 import { manifest } from '../dist/runner/config.js';
 import { adapterJob } from '../dist/shared/protocol.js';
 
@@ -16,7 +17,7 @@ await writeFile(workspace + '/run.log', 'Export test failed. Expected two rows, 
 await writeFile(workspace + '/opencode.json', '{invalid project settings}');
 await writeFile(workspace + '/AGENTS.md', 'fixture-project-override');
 process.env.SWARM_OPENCODE_BIN = '/opt/oc/opencode';
-const events = [];
+const events = [], reports = [];
 function run(port, mode, maxRequests, signal = AbortSignal.timeout(90000)) {
   const adapter = { name: 'researcher', builtin: 'opencode', model: 'test', maxRequests, port };
   const job = adapterJob.parse({
@@ -28,14 +29,23 @@ function run(port, mode, maxRequests, signal = AbortSignal.timeout(90000)) {
     input: mode === 'investigate' ? { focus: { focus: 'verification',
       brief: 'Which test failed and what did it measure? Respond with a JSON object containing summary (string) and findings (array of strings).' } } : {},
   });
-  return runAdapter(adapter, job, signal, msg => events.push(msg));
+  return runAdapter(adapter, job, signal, (msg, usage) => {
+    events.push(msg);
+    if (usage) reports.push(measurement.parse(usage));
+  });
 }
 
 if (process.argv.includes('--inference')) {
   // A separate, explicit test against an actual model server sharing this isolated network namespace.
-  const answer = await run(8080, 'investigate', 4);
+  const answer = await run(8080, 'investigate', 4).catch(error => {
+    console.log('Measurements from the failed attempt', reports);
+    throw error;
+  });
   assert.match(JSON.stringify(answer), /export|rows/i);
-  console.log(answer, events);
+  assert.equal(reports.length, 1);
+  assert.equal(reports[0].provider, 'opencode');
+  assert.ok(reports[0].requests <= 4);
+  console.log(answer, reports);
 } else {
   const evidence = { summary: 'Read log', findings: ['Export row count'] };
   const changes = { summary: 'Created file', checks: [] };
@@ -60,7 +70,7 @@ if (process.argv.includes('--inference')) {
       { filePath: workspace + '/created.txt', content: 'new file' };
     const delta = tool ? { role: 'assistant', tool_calls: [{ id: 'call_' + step, type: 'function', index: 0,
       function: { name: tool, arguments: JSON.stringify(args) } }] } :
-      { role: 'assistant', content: JSON.stringify(step === 2 ? evidence : changes) };
+      { role: 'assistant', content: step === 7 ? 'incomplete' : JSON.stringify(step === 2 ? evidence : changes) };
     if (step === 2) assert.ok(raw.includes('Export test failed.'));
     res.writeHead(200, { 'content-type': 'text/event-stream' });
     const send = (delta, reason, usage) => res.write('data: ' + JSON.stringify({
@@ -82,8 +92,15 @@ if (process.argv.includes('--inference')) {
     assert.equal(calls.length, 5);
     await assert.rejects(run(port, 'investigate', 4, cancellation.signal), /Cancelled during inference/);
     assert.equal(calls.length, 6);
+    assert.equal(reports.length, 3); // Two successes, one capped run and no report for cancellation.
+    await assert.rejects(run(port, 'investigate', 4), /incomplete or invalid/);
+    assert.equal(calls.length, 7);
     calls.forEach((names, index) => assert.deepEqual(names, index === 2 || index === 3 ?
       ['edit', 'glob', 'grep', 'read', 'write'] : ['glob', 'grep', 'read']));
+    assert.deepEqual(reports, [
+      ...Array(2).fill({ provider: 'opencode', requests: 2, tokens: 440 }),
+      ...Array(2).fill({ provider: 'opencode', requests: 1 }),
+    ]);
     assert.equal(events.filter(text => text.includes('440 tokens')).length, 2);
     assert.equal((await readdir('/tmp')).filter(name => name.startsWith('swarm-opencode-')).length, 0);
     console.log('OpenCode read, write, token, permissions, request cap, cancellation and cleanup checks passed');

@@ -58,6 +58,9 @@ test('time limits fence late completions and spent slots survive restart and ret
     assert.equal(await store.claim(token), null);
     assert.equal(attention(await store.summaries())[0].title, 'Review attempt limit');
     await store.stop();
+    // Reopen a disposable pre-measurement package with a spent slot.
+    const legacy = new DatabaseSync(join(blocked.project.packagePath!, 'project.sqlite'));
+    try { legacy.exec('DROP TABLE attempt_measurements'); } finally { legacy.close(); }
     store = await LocalStore.open(root);
     token = await store.setLocalRunner({ ...registration, timed: true });
     assert.deepEqual((await store.detail(project)).project.budget, { ...setup.limits, used: 1, held: 1 });
