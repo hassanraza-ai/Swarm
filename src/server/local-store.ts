@@ -1,3 +1,4 @@
+import { advanceRoutine, dueProjects, routineSchema } from './routines.js';
 import { deliverableSchema } from './deliverables.js';
 import { changeRunner, outstanding, previewRunner, runnerControlSchema, type RunnerChange } from './runner-control.js';
 import { allocations, UsageReport } from './usage.js';
@@ -184,6 +185,7 @@ export class LocalStore {
         CREATE TABLE IF NOT EXISTS packages(id TEXT PRIMARY KEY, path TEXT NOT NULL UNIQUE);
       `);
       db.exec(runnerControlSchema);
+      db.exec(routineSchema);
       db.exec(controlSchema);
       db.exec(directorySchema + templateSchema + departmentSchema);
       db.exec(loginSchema);
@@ -571,6 +573,15 @@ export class LocalStore {
       }
       return null;
     });
+  }
+
+  async prepareRoutines(now = Date.now()) {
+    const due = await this.transaction('catalog', db => dueProjects(db, now));
+    for (const project of due) {
+      if (this.packages.has(project)) {
+        await this.transaction({ project }, db => advanceRoutine(db, project, true, now));
+      }
+    }
   }
 
   sweep() {

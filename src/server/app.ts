@@ -1,7 +1,8 @@
-import { sharedActivity } from './activity.js';
+import { changeRoutine, readRoutine, routineChange } from './routines.js';
 import { changeDeliverable, deliverableChange, deliverableQuery, readDeliverables } from './deliverables.js';
 import { changeRunner, previewRunner } from './runner-control.js';
 import { history, historyQuery } from './history.js';
+import { sharedActivity } from './activity.js';
 import { measurement } from '../shared/metering.js';
 import { staffUsage } from '../shared/staff-usage.js';
 import { recordUsage, runUsage, allocations, UsageReport } from './usage.js';
@@ -373,6 +374,14 @@ export function createApp(db: Pool | LocalStore, options: Options) {
       generation: z.coerce.number().int().positive(), page: z.coerce.number().int().min(0).default(0),
     }).strict().parse(req.query);
     res.json(await act(db => runUsage(db, project, generation, page), { project, readOnly: true }));
+  });
+  owner.get('/projects/:id/routine', async (req, res) => {
+    const project = id.parse(req.params.id);
+    res.json(await act(db => readRoutine(db, project, !!local), { project, readOnly: 'with-catalog' }));
+  });
+  owner.post('/projects/:id/routine', async (req, res) => {
+    const project = id.parse(req.params.id), change = routineChange.parse(req.body);
+    res.json(await act(db => changeRoutine(db, project, !!local, change), { project }));
   });
   owner.get('/projects/:id/deliverables', async (req, res) => {
     const project = id.parse(req.params.id), { offset } = deliverableQuery.parse(req.query);

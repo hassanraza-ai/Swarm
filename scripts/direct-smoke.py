@@ -437,6 +437,9 @@ def exercise(page, url, api, width, paths, runner, worker, reviewer, meetings):
     if meetings and width == 375:
         from phone_link import exercise_link
         exercise_link(page.context.browser, url, api, view)
+    if meetings:
+        from output_check import exercise_routine
+        exercise_routine(page, url, api, width, view)
     assert not errors, errors
     print(width, modes, project["delivery"]["sha"])
 

@@ -1,3 +1,4 @@
+import { Routines } from './routines.js';
 import { Deliverables } from './deliverables.js';
 import { ComputerQueue } from './computer-queue.js';
 import { PhoneReminder, usePhoneReminder } from './phone-reminder.js';
@@ -367,6 +368,7 @@ function ProjectPage({ view, runners, workspace, refresh, room, updateRoom, empl
       select={(desk, zoomed = !!room.zoomed) => updateRoom({ desk, zoomed })} tasks={() => setSection('Tasks')} discuss={() => setSection('Town Hall')}/>}
     {section === 'Wiki' && !native && <Knowledge project={project}/>}
     {section === 'Team' && <Team project={project} plan={displayPlan} runners={runners}/>}
+    {section === 'Tools' && !native && project.setup.direct && <Routines key={project.id + '/' + project.generation} project={project} offline={stale}/>}
     {section === 'Tools' && !native && <Deliverables view={view} offline={stale}/>}
     {section === 'Tools' && <Tools project={project} runners={runners}/>}
     {section === 'Overview' && <div className="columns"><div className="stack">

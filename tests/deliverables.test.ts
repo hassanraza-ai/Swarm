@@ -121,6 +121,10 @@ test('shared deliverables require owner access, exact project sources and a sing
     const paired = { ...phone, Authorization: 'Bearer ' + credential };
     await send('phone/' + path, undefined, 403, paired);
     await send('phone/' + path, draft, 403, paired);
+    const timer = 'projects/' + project + '/routine';
+    await send(timer, undefined, 401, { Cookie: '' });
+    await send('phone/' + timer, undefined, 403, paired);
+    await send('phone/' + timer, { action: 'stop' }, 403, paired);
     await send(path + '?offset=-1', undefined, 422);
     const source = randomUUID();
     await db.query(`INSERT INTO town_hall_posts(id,project_id,generation,kind,author,role,body)

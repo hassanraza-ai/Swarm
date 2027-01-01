@@ -395,3 +395,16 @@ Expand a version to inspect its content. Enter what you checked under **Acceptan
 Use **Download content** for a text or JSON file. After acceptance, **Download receipt** includes the full content, project and version IDs, author, applicable source, acceptance evidence, timestamps and SHA-256 of the UTF-8 content. This digest lets you compare the downloaded bytes. The receipt is unsigned. Protect both files as project data.
 
 Saved versions are retained, including in full project backups. Keep secrets out. The phone app and runner endpoints cannot open this archive. Activity records IDs and version numbers only. Any original Town Hall message remains visible under its existing access rules.
+
+## Schedule a direct assignment
+
+After a direct assignment delivers, open **Tools → Recurring work** in the owner browser or desktop app. For local deliveries, first apply the verified branch. For GitHub deliveries, check the state of the previous pull request before approving the next run. Swarm does not wait for a merge.
+
+1. Enter the first date and time in UTC, within one year. Check the conversion shown for your time zone.
+2. Choose daily or weekly and 1–30 future proposals. Check the current employee, task, verification command and limits. The cadence stays fixed in UTC across daylight saving changes.
+3. Choose **Schedule proposals**. When due, Swarm inspects the current repository branch and prepares a fresh plan. Review its base, assignee, limits and checks. Select a reviewer again if required. No implementation or review starts without a new approval.
+4. Choose **Stop future proposals** to turn off the schedule. This leaves any run already prepared or started in place. Use the usual cancel or pause controls for that run.
+
+The coordinator checks every 30 seconds while running. It waits for the current delivery, local application and any company, employee or assigned computer pause to clear. A late start prepares a single proposal for missed dates and then uses the next future slot. One delivered run is required before another proposal. Repeated checks and restarts cannot issue the same proposal twice. A manual revision, cancellation, budget change or ineligible assignment ends the schedule. Review the reason in Tools and create a new schedule when ready.
+
+The schedule lives in this workspace. Activity stays with the project. Moving a project package to another installation does not enable future proposals there. Scheduling currently supports direct work on a daily or weekly cadence. Event triggers and unattended approvals are unavailable.
