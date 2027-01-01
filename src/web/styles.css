@@ -408,3 +408,39 @@ article.graph-node::after { left: calc(100% + 20px); }
 .project-tab button:focus-visible { outline-offset: -4px; }
 .project-tabs .pin-tab:hover { background: #e5ebe2; color: var(--accent); }
 @media (max-width: 575px) { .project-tabs .pin-tab { min-width: 44px; } }
+
+.room-stage header { flex-wrap: wrap; }
+.room-stage .wall-open { display: flex; align-items: center; gap: 7px; }
+.wall-open span { color: #77340b; background: #ffe4bd; border-radius: 6px; padding: 2px 6px; font-size: .8rem; }
+.wall-screen { position: absolute; left: 0; top: 0; width: 500px; height: 190px; pointer-events: none;
+  transform: scale(0); transform-origin: 0 0; color: #f6fbec; background: #173e34; padding: 12px 22px;
+  font-size: 24px; font-variant-numeric: tabular-nums; }
+.wall-screen > div { display: flex; justify-content: space-between; }
+.wall-screen > div:first-child { border-bottom: 2px solid #598172; padding-bottom: 8px; letter-spacing: 2px; }
+.wall-screen > strong { display: block; font-size: 36px; margin-top: 28px; }
+.wall-stats { padding-top: 10px; text-align: center; }
+.wall-stats span { flex: 1; font-weight: 600; font-size: 27px; }
+.wall-stats b { display: block; line-height: 1; font-size: 62px; }
+.wall-stats span:first-child b { color: #ffc28a; }
+.wall-stats span:last-child b { color: #83e6be; }
+.wall-panel { width: min(700px,94vw); }
+.wall-panel header { border-bottom: 1px solid var(--line); z-index: 1; }
+.wall-panel .section-head { margin: 0; }
+.wall-panel label { min-width: 0; }
+.wall-panel select { max-width: min(55vw,320px); }
+.wall-groups { display: flex; flex-wrap: wrap; gap: 6px; margin-block: 12px; }
+.wall-groups button { color: var(--accent); background: #e6eee5; border: 0; border-radius: 8px; padding: 8px 12px;
+  min-height: 44px; font-size: .87rem; }
+.wall-groups button[aria-pressed=true] { background: var(--accent); color: white; }
+.wall-panel article { padding: 16px 0 4px; }
+.wall-panel article + article { border-top: 1px solid var(--line); }
+.wall-panel article h3 { margin: 8px 0 0; font-size: 1.05rem; }
+.wall-panel article p { margin: 6px 0; }
+.wall-panel article .text-link { min-height: 44px; text-align: left; overflow-wrap: anywhere; }
+.wall-panel small { color: var(--muted); }
+@media (max-height: 680px), (max-width: 460px) { .wall-panel header { position: static; } }
+@media (max-width: 460px) {
+  .room-stage header .button { padding-inline: 8px; min-height: 44px; }
+  .wall-panel { padding-inline: 14px; }
+  .wall-groups button { flex: auto; }
+}

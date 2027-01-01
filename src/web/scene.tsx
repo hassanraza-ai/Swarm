@@ -1,6 +1,7 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { useLayoutEffect, useRef } from 'react';
 import { Vector3, type Group } from 'three';
+import type { Wall } from './wall.js';
 import type { Desk } from './desks.js';
 
 type XYZ = [number, number, number];
@@ -80,8 +81,9 @@ function Station({ desk, selected, index, focus, zoom }: {
   </group>;
 }
 
-function Camera({ index, angle, zoomed, labels }: {
-  index: number; angle: number; zoomed: boolean; labels: (HTMLSpanElement | null)[];
+type Projection = { labels: (HTMLSpanElement | null)[]; screen: React.RefObject<HTMLDivElement | null> };
+function Camera({ index, angle, zoomed, labels, screen }: Projection & {
+  index: number; angle: number; zoomed: boolean;
 }) {
   const { size, camera, invalidate } = useThree();
   const destination = new Vector3(zoomed ? (index - 1) * 2.9 : 0, zoomed ? 1.18 : 1.45, zoomed ? .28 : 0);
@@ -112,14 +114,28 @@ function Camera({ index, angle, zoomed, labels }: {
         Math.round((1 - pos.y) * size.height / 2) + 'px)';
       if (label.style.transform !== transform) label.style.transform = transform;
     });
+    // Orthographic projection is affine. Project three corners so the live
+    // HTML stays on the screen through rotation without a texture upload.
+    if (screen.current) {
+      const project = (x: number, y: number) => {
+        const pos = point.current.set(x, y, -2.78).project(camera);
+        return [(pos.x + 1) * size.width / 2, (1 - pos.y) * size.height / 2];
+      };
+      const [x, y] = project(-2.5, 3.23);
+      const [right, top] = project(2.5, 3.23);
+      const [left, bottom] = project(-2.5, 1.33);
+      const matrix = [(right-x)/500, (top-y)/500, (left-x)/190, (bottom-y)/190, x, y];
+      const transform = 'matrix(' + matrix.join(',') + ')';
+      if (screen.current.style.transform !== transform) screen.current.style.transform = transform;
+    }
     if (animate) invalidate();
   });
   return null;
 }
 
-function Room({ desks, selected, select, tasks, zoomed, angle, labels }: Props & { labels: (HTMLSpanElement | null)[] }) {
+function Room({ desks, selected, select, showWall, zoomed, angle, labels, screen }: Props & Projection) {
   return <>
-    <Camera index={desks.findIndex(desk => desk.id === selected)} angle={angle} zoomed={zoomed} labels={labels}/>
+    <Camera index={desks.findIndex(desk => desk.id === selected)} angle={angle} zoomed={zoomed} labels={labels} screen={screen}/>
     <hemisphereLight args={['#fffcf4','#fff0db',1.65]}/>
     <directionalLight position={[4,9,6]} intensity={2} castShadow
       shadow-mapSize={[1024,1024]} shadow-camera-left={-8} shadow-camera-right={8}
@@ -131,15 +147,9 @@ function Room({ desks, selected, select, tasks, zoomed, angle, labels }: Props &
     <Block at={[-4.9,2.1,0]} size={[.08,1.95,4]} color="#e7f8fb"/>
     {[-2,-1,0,1,2].map(z => <Block key={z} at={[-4.82,2.1,z]} size={[.12,2,.07]} color="#fef7e5"/>)}
     <Block at={[-4.79,1.12,0]} size={[.32,.1,4.25]} color="#fef7e5"/>
-    <group onClick={event => { event.stopPropagation(); tasks(); }}>
-      <Block at={[0,2.18,-2.88]} size={[3.9,1.91,.14]} color="#315047"/>
-      <Block at={[0,2.18,-2.79]} size={[3.66,1.69,.07]} color="#f8f6dd"/>
-      {desks.map((desk,i) => <group key={desk.id}>
-        <Block at={[(i-1)*1.13,2.79,-2.74]} size={[.86,.12,.06]} color="#477767"/>
-        {desk.cards.slice(0,3).map(({task,state},j) =>
-          <Block key={task.id} at={[(i-1)*1.13,2.44-j*.39,-2.73]} size={[.84,.31,.05]}
-            color={state==='done'?'#6caf85':state==='failed'?'#e76c52':'#eab563'}/>)}
-      </group>)}
+    <group onClick={event => { event.stopPropagation(); showWall(); }}>
+      <Block at={[0,2.28,-2.88]} size={[5.2,2.1,.14]} color="#18392f"/>
+      <Block at={[0,2.28,-2.81]} size={[5,1.9,.06]} color="#214839"/>
     </group>
     <Block at={[3.34,.55,-2.48]} size={[2.1,1.1,.73]} color="#986849"/>
     <Block at={[3.34,1.13,-2.48]} size={[2.22,.11,.82]} color="#d8a772"/>
@@ -149,14 +159,24 @@ function Room({ desks, selected, select, tasks, zoomed, angle, labels }: Props &
   </>;
 }
 
-type Props = { desks: Desk[]; angle: number; zoomed: boolean; selected: string; select: (id: string, zoomed?: boolean) => void; tasks: () => void };
+type Props = { desks: Desk[]; angle: number; zoomed: boolean; selected: string; select: (id: string, zoomed?: boolean) => void; wall: Wall; showWall: () => void };
 export default function Scene(props: Props) {
+  const screen = useRef<HTMLDivElement>(null);
+  const { counts, items, stale } = props.wall;
   const labels = useRef<(HTMLSpanElement | null)[]>([]);
   return <div className="scene" aria-hidden="true">
     <Canvas orthographic shadows frameloop="demand" dpr={[1,1.6]} camera={{ position: [6,9,15] }}
       fallback={<p>Use the desk buttons below.</p>}>
-      <Room {...props} labels={labels.current}/>
+      <Room {...props} labels={labels.current} screen={screen}/>
     </Canvas>
+    {!props.zoomed && <div className="wall-screen" ref={screen}>
+      <div><b>TEAM WALL</b><span>{stale ? 'LAST KNOWN' : items.length + (items.length === 1 ? ' TASK' : ' TASKS')}</span></div>
+      {items.length ? <div className="wall-stats">
+        <span><b>{counts.Blocked}</b>Blocked</span>
+        <span><b>{counts.Active}</b>Active</span>
+        <span><b>{counts.Done}</b>Done</span>
+      </div> : <strong>Awaiting plan</strong>}
+    </div>}
     {!props.zoomed && props.desks.map((desk, i) => <span key={desk.id} className="nameplate"
       data-active={desk.id === props.selected} ref={node => { labels.current[i] = node; }}>
       {desk.title.split(' · ')[0]}</span>)}
