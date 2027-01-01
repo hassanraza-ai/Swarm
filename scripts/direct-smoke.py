@@ -2,9 +2,11 @@
 
 Starts a disposable loopback server and local reference runner. All projects,
 employee permissions and Git commits stay under a temporary SWARM_HOME.
-Set CHROMIUM to use an existing Chromium executable.
+Set CHROMIUM to use an existing Chromium executable. Pass --teams to test
+reusing a roster across managed projects instead of direct assignments.
 """
 
+import argparse
 import json
 import os
 from pathlib import Path
@@ -114,7 +116,82 @@ def exercise(page, url, api, width, paths, runner, worker, reviewer):
     print(width, modes, project["delivery"]["sha"])
 
 
-def run(home):
+def exercise_team(page, url, api, width, runner, worker, reviewer):
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.set_default_timeout(15_000)
+    source = width == 375
+    setup = dict(name="Source" if source else "Destination", repository="local", branch="main",
+                 objective="Private source note" if source else "Prepare a demo", constraints="",
+                 lead=dict(runnerId=runner, adapter="reference"), runnerIds=[runner], publisherId=runner,
+                 limits=dict(attempts=20, minutes=5))
+    path = "projects/" + api("projects", setup)["id"]
+
+    def wait_phase(*phases):
+        for _ in range(300):
+            view = api(path)
+            if view["project"]["phase"] in phases:
+                return view
+            time.sleep(.25)
+        raise TimeoutError(f"Expected {phases}, last phase {view['project']['phase']}")
+
+    project = wait_phase("owner_input")["project"]
+    api(path + "/answer", dict(questionJob=project["questionJob"], answer="Yes"))
+    wait_phase("review")
+    page.goto(url + "/" + path)
+    page.get_by_role("button", name="View plan").click()
+    page.get_by_text("Saved teams", exact=True).click()
+    writer = page.get_by_label("Employee for Writer 1")
+    if source:
+        writer.select_option(worker)
+        page.get_by_label("Team name").fill("Delivery crew")
+        page.get_by_label("Suggested reviewer").select_option(reviewer)
+        page.get_by_role("button", name="Save current team").click()
+        expect(page.get_by_text("Saved Delivery crew for this workspace.")).to_be_visible()
+        templates = api("team-templates")
+        assert len(templates) == 1 and "Private source" not in str(templates)
+        assert set(templates[0]) == {"id", "name", "members", "reviewerId"}
+        assert templates[0]["members"] == [worker] and templates[0]["reviewerId"] == reviewer
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+        api(path + "/cancel", {})
+        assert not errors, errors
+        print(width, "saved team, cancelled source")
+        return
+
+    # Open approval once, reload, then explicitly map and approve again.
+    for iteration in range(2):
+        page.get_by_label("Workspace teams").select_option(label="Delivery crew")
+        page.get_by_label("Assign Writer 1").select_option(worker)
+        page.get_by_label("Assign Writer 2").select_option("-")
+        page.get_by_role("button", name="Check and fill assignments").click()
+        expect(page.get_by_text("Draft assignments updated.", exact=False)).to_be_visible()
+        expect(writer).to_have_value(worker)
+        current = api(path)
+        assert current["project"]["phase"] == "review" and not current["assignments"]
+        assert "Private source" not in str(current)
+        page.get_by_role("button", name="Review and start").click()
+        dialog = page.locator("dialog[open]")
+        expect(dialog.get_by_label("Reviewer")).to_have_value(reviewer)
+        start = dialog.get_by_role("button", name="Approve revision 1 and start")
+        assert start.is_disabled()
+        dialog.get_by_label("Review computer").select_option(index=1)
+        if iteration == 0:
+            page.reload()
+            expect(writer).to_have_value("")
+            page.get_by_text("Saved teams", exact=True).click()
+        else:
+            with page.expect_response(lambda r: r.url.endswith("/approve")) as response:
+                start.click()
+            assert response.value.ok, response.value.text()
+    result = wait_phase("delivered", "blocked")
+    assert result["project"]["phase"] == "delivered", result["jobs"]
+    assert len([j for j in result["jobs"] if j["mode"] == "review" and j["status"] == "done"]) == 3
+    assert result["reviewer"]["id"] == reviewer and result["assignments"][0]["id"] == worker
+    assert not errors, errors
+    print(width, "delivered with 3 independent reviews", result["project"]["delivery"]["sha"])
+
+
+def run(home, teams):
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
         port = listener.getsockname()[1]
@@ -122,7 +199,7 @@ def run(home):
 
     def api(path, data=None):
         request = urllib.request.Request(url + "/api/v1/" + path,
-            data=json.dumps(data).encode() if data else None,
+            data=json.dumps(data).encode() if data is not None else None,
             headers={"Content-Type": "application/json", "Origin": url})
         with urllib.request.urlopen(request, timeout=10) as response:
             return json.load(response)
@@ -152,7 +229,10 @@ def run(home):
             try:
                 for width in (375, 1360):
                     page = browser.new_page(viewport={"width": width, "height": 812}, reduced_motion="reduce")
-                    exercise(page, url, api, width, paths, runner, worker, reviewer)
+                    if teams:
+                        exercise_team(page, url, api, width, runner, worker, reviewer)
+                    else:
+                        exercise(page, url, api, width, paths, runner, worker, reviewer)
                     page.close()
             finally:
                 browser.close()
@@ -166,5 +246,8 @@ def run(home):
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--teams", action="store_true")
+    args = parser.parse_args()
     with tempfile.TemporaryDirectory() as home:
-        run(home)
+        run(home, args.teams)

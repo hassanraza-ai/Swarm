@@ -13,7 +13,7 @@ export type RoomState = {
   angle?: number;
   filter?: string;
   traceKey?: string;
-  staffing?: { revisionId: string; people: Staffing };
+  staffing?: { revisionId: string; people: Staffing; reviewerId?: string | null };
   draft: string;
   reply: string | null;
 };

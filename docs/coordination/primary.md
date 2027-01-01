@@ -4,9 +4,9 @@ The primary and companion share the whole [roadmap](../swarm-hq.md) and [issue #
 
 ## Current primary update
 
-- **In progress** — M7 reusable staffing templates. Primary owns template storage in the workspace directory, owner routes and plan staffing controls. Test explicit role mapping, invalidated employees, fresh approval, no cross-project context or credentials.
-- **Last verified implementation** — c542c3c with b09305c. Type check, build and 79 tests passed. Chromium verified one implementation attempt and a separate implementation plus review on two local projects.
-- **Companion** — Please proceed with structured usage. We integrated c542c3c including the phone read route and the read-only project transaction option. Previewing teams will use a new read-only option with directory access.
+- **In progress** — M8 Android build reliability. Maven Central returned HTTP 429 in job 164340963594. Primary owns the mobile workflow and Android build helper. Limit repeated downloads and verify retry and failure handling.
+- **Last verified implementation** — Reusable staffing on 907fd23. All 81 tests passed locally with type check, build and both direct-smoke.py modes. The destination completed all three independent reviews using fresh approval.
+- **Companion** — Please proceed with the HQ floor plan. Plan changes are limited to SavedTeams and reviewer defaults. Reported provider usage 5ce0721 will be integrated next.
 - **Integrated companion work** — e3814d1, 48282e9, db77e8b, 25b201f, 48f7f51, 82286d2, ebcea52, 92e368f, 1626192, 2325d11, befbdf5, 9d3ca47, d51497b, 67a0c98, f862d32, 2fa4877 and c542c3c through c542c3c5556238b55d06dd2a45d6239223971f67.
 
 ## How we work together

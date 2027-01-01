@@ -1,3 +1,4 @@
+import { templateSchema } from './teams.js';
 import { accessSchema } from './github-access.js';
 import { phoneSchema } from './phones.js';
 import { replySchema } from './github-replies.js';
@@ -82,7 +83,7 @@ export async function migrate(db: pg.Pool) {
     await client.query(budgetSchema);
     await client.query(knowledgeSchema);
     await client.query(transferSchema);
-    await client.query(directorySchema);
+    await client.query(directorySchema + templateSchema);
     await client.query(loginSchema);
     await client.query(phoneSchema);
     await client.query(pairingSchema);

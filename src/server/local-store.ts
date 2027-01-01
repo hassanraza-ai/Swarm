@@ -1,3 +1,4 @@
+import { templateSchema } from './teams.js';
 import { companyBoard } from './board.js';
 import { controlSchema, control, countWork, dispatchState, type ControlChange } from './control.js';
 import { transferSchema } from './transfers.js';
@@ -88,7 +89,7 @@ function adapt(db: DatabaseSync): Database {
   };
 }
 
-type Scope = { project: string; readOnly?: boolean } | { job: string; readOnly?: boolean } | 'catalog';
+type Scope = { project: string; readOnly?: boolean | 'with-catalog' } | { job: string; readOnly?: boolean } | 'catalog';
 interface Package { id: string; path: string; lastEvent?: number }
 
 async function atomicWrite(path: string, text: string) {
@@ -169,7 +170,7 @@ export class LocalStore {
         CREATE TABLE IF NOT EXISTS packages(id TEXT PRIMARY KEY, path TEXT NOT NULL UNIQUE);
       `);
       db.exec(controlSchema);
-      db.exec(directorySchema);
+      db.exec(directorySchema + templateSchema);
       db.exec(loginSchema);
       db.exec(pairingSchema);
       const saved = db.prepare('SELECT path FROM packages').all().map(row => String(row.path));
@@ -315,7 +316,7 @@ export class LocalStore {
       if ('project' in scope) {
         const pkg = this.packages.get(scope.project);
         requireCondition(pkg, 'Project not found', 404);
-        return this.use(pkg, work, scope.readOnly ? 'read' : 'write');
+        return this.use(pkg, work, scope.readOnly === 'with-catalog' ? 'read-with-catalog' : scope.readOnly ? 'read' : 'write');
       }
       for (const pkg of this.packages.values()) {
         const db = connect(join(pkg.path, 'project.sqlite'), true);

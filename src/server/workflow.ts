@@ -1,3 +1,5 @@
+import type { TeamMapping, TeamPreview } from '../shared/teams.js';
+import { loadTeam } from './teams.js';
 import { readPolicy, restriction, authorizeAssignment } from './employee-access.js';
 import { lastTransfer } from './transfers.js';
 import type { TransferSource, TransferOptions, TransferRequest } from '../shared/protocol.js';
@@ -407,6 +409,34 @@ export async function resumeAfterPublication(db: Database, projectId: string, ge
   const reviewer = await reviewerFor(db, revision.id);
   requireCondition(worker && reviewer, 'Review receipt no longer matches the approved submission.');
   await enqueueReview(db, p, revision.plan, worker, completionSchemas.implement.parse(worker.result), reviewer);
+}
+
+export async function previewTeam(db: Database, projectId: string, input: TeamMapping): Promise<TeamPreview> {
+  const p = await project(db, projectId);
+  const [revision] = await revisions(db, p);
+  requireCondition(p.phase === 'review' && revision?.id === input.revisionId && revision.generation === p.generation,
+    'This revision is no longer awaiting approval');
+  requireCondition(!p.setup.direct, 'Revise the direct assignment to change its employee.', 422);
+  const team = await loadTeam(db, input.templateId);
+  const members = new Set(input.people.map(item => item.employeeId));
+  requireCondition(members.size === team.members.length && team.members.every(id => members.has(id)),
+    'Assign every member of this team to at least one role.', 422);
+  requireCondition(new Set(input.people.map(item => item.roleId)).size === input.people.length,
+    'Choose one employee per role.', 422);
+  const roster = await eligible(db, p.setup);
+  validatePlan(revision.plan, roster);
+  for (const { employeeId, roleId } of input.people) {
+    const role = revision.plan.roles.find(item => item.id === roleId);
+    requireCondition(role, 'Choose a role in this plan.', 422);
+    await authorizeAssignment(db, employeeId, p.setup, 'implement', role.agent.runnerId);
+  }
+  if (team.reviewerId) {
+    const policy = await readPolicy(db, team.reviewerId);
+    requireCondition(roster.some(r => !restriction(policy, p.setup, 'review', r.id) &&
+      r.adapters.some(adapter => adapter.modes.includes('review'))),
+      'This reviewer has no eligible review computer in the project.', 422);
+  }
+  return { revisionId: revision.id, people: input.people, reviewerId: team.reviewerId };
 }
 
 export async function approve(db: Database, projectId: string, revisionId: string, staffing: Staffing = [], dest?: Destination, review?: Reviewer) {
