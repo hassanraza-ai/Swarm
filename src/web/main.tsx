@@ -456,7 +456,10 @@ function App() {
   const openProject = path === '/projects/open';
   function openCard(card: CardSummary) {
     updateRoom(card.projectId, { section: 'Tasks', filter: '', traceKey: undefined, desk: card.desk });
-    navigate('/projects/' + card.projectId + '#task/' + card.key);
+    // TaskPanel remains mounted in the current room. pushState alone would
+    // change the URL without notifying its hashchange listener.
+    if (selected === card.projectId) location.hash = 'task/' + card.key;
+    else navigate('/projects/' + card.projectId + '#task/' + card.key);
   }
   function navigate(path: string) {
     if (location.pathname + location.hash !== path) history.pushState({}, '', path);
@@ -532,7 +535,7 @@ function App() {
           signOut, handle)}>↗</button>}</div>
     </aside>
     <div className="work-area">
-      <div className="topbar"><RoomPicker projects={projects} navigate={navigate}/><span className="topbar-line"/>
+      <div className="topbar"><RoomPicker projects={projects} navigate={navigate} open={openCard} stale={!!syncError}/><span className="topbar-line"/>
         <span className="topbar-title">{path === '/board' ? 'Company board' : path === '/employees' ? 'Employees' : path === '/runners' ? 'Runners' : newProject ? 'New project' : openProject ? 'Open project' : projects.find(project => project.id === selected)?.name ?? 'Headquarters'}</span>
         <button className="top-new" onClick={() => navigate('/projects/new')}>+ New project</button>
       </div>

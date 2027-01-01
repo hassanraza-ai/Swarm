@@ -87,3 +87,26 @@ test('tab restoration is owner scoped and excludes credentials, decisions, staff
   equal(tabs[0].room.draft, '');
   equal(tabs[0].pinned, false);
 });
+
+test('task search includes only visible rooms and combines role, person, status and title', async () => {
+  const { searchRooms } = await import('../src/web/search.js');
+  const rooms = [{ id: 'one', name: 'Research' }, { id: 'two', name: 'Web' }];
+  const card = {
+    projectId: 'one', role: 'Data Engineer', employeeName: 'Zoë', employeeId: 'person', desk: 'build',
+    key: 'plan/csv', title: 'Fix export', roleId: 'build', waiting: [], impact: 0, state: 'failed' as const,
+    revision: 1, runnerId: 'pc', attempt: 1,
+  };
+  const cards = [card, { ...card, projectId: 'two', title: 'Export' },
+    { ...card, projectId: 'gone', title: 'Secret export', impact: 12 }];
+  equal(searchRooms(rooms, cards, '').total, 0);
+  equal(searchRooms(rooms, cards, '  data ZOE\u0308 FAILED research ').total, 1);
+  equal(searchRooms(rooms, cards, 'secret').total, 0);
+  deepStrictEqual(searchRooms(rooms, cards, 'export').tasks.map(hit => hit.project), ['Web', 'Research']);
+  equal(searchRooms(rooms.slice(1), cards, 'csv').total, 1);
+  equal(searchRooms([], cards, 'export').total, 0);
+  const many = Array.from({ length: 120 }, (_, impact) => ({ ...card, key: 'plan/t' + impact, impact }));
+  const matches = searchRooms(rooms, many, 'fix');
+  equal(matches.total, 120);
+  equal(matches.tasks.length, 40);
+  equal(matches.tasks[0].card.impact, 119);
+});
