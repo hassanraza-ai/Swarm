@@ -1,3 +1,4 @@
+import { historySchema, withCheckpoints } from './history.js';
 import { templateSchema } from './teams.js';
 import { companyBoard } from './board.js';
 import { controlSchema, control, countWork, dispatchState, type ControlChange } from './control.js';
@@ -210,7 +211,7 @@ export class LocalStore {
       db.exec(readOnly ? 'BEGIN' : 'BEGIN IMMEDIATE');
       let result: T;
       try {
-        result = await work(adapt(db));
+        result = await withCheckpoints(adapt(db), work);
         db.exec('COMMIT');
       } catch (error) {
         db.exec('ROLLBACK');
@@ -245,9 +246,9 @@ export class LocalStore {
         requireCondition(row.length === 1 && row[0].id === meta.id, 'Package database does not match its manifest', 422);
         if (!existing) {
           db.exec('BEGIN IMMEDIATE');
-          db.exec(townHallSchema + staffingSchema + mailboxSchema + budgetSchema + knowledgeSchema + transferSchema);
+          db.exec(historySchema + townHallSchema + staffingSchema + mailboxSchema + budgetSchema + knowledgeSchema + transferSchema);
           await backfillDiscussion(adapt(db));
-          await workflow.requeueLocalAttempts(adapt(db), pkg.id, localRunnerId);
+          await withCheckpoints(adapt(db), client => workflow.requeueLocalAttempts(client, pkg.id, localRunnerId));
           db.exec('COMMIT');
         }
         await projectFiles(db, pkg, true);
@@ -297,9 +298,9 @@ export class LocalStore {
         const db = this.connectProject(staging);
         try {
           db.exec(projectSchema);
-          db.exec(townHallSchema + staffingSchema + mailboxSchema + budgetSchema + knowledgeSchema + transferSchema);
+          db.exec(historySchema + townHallSchema + staffingSchema + mailboxSchema + budgetSchema + knowledgeSchema + transferSchema);
           db.exec('BEGIN IMMEDIATE');
-          await workflow.createProject(adapt(db), setup, id);
+          await withCheckpoints(adapt(db), client => workflow.createProject(client, setup, id));
           db.exec('COMMIT');
           await projectFiles(db, { id, path: staging }, true);
         } finally { db.close(); }

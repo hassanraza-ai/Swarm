@@ -95,6 +95,20 @@ def exercise(page, url, api, width, paths, runner, worker, reviewer):
     modes = ["inspect", "implement"] + (["review"] if independent else []) + ["deliver"]
     assert [job["mode"] for job in view["jobs"]] == modes
     assert view["assignments"][0]["id"] == worker
+    page.get_by_role("button", name="Activity", exact=True).press("Enter")
+    replay = page.get_by_role("button", name="Replay history")
+    replay.press("Enter")
+    snapshot = dialog.get_by_role("region", name="Recorded state")
+    expect(snapshot).to_contain_text(project["delivery"]["sha"])
+    expect(snapshot).to_contain_text("Sam")
+    assert dialog.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+    slider = dialog.get_by_role("slider")
+    slider.press("Home")
+    expect(snapshot).not_to_contain_text(project["delivery"]["sha"])
+    slider.press("End")
+    expect(snapshot).to_contain_text(project["delivery"]["sha"])
+    page.keyboard.press("Escape")
+    expect(replay).to_be_focused()
     page.get_by_role("button", name="Office", exact=True).click()
     page.get_by_role("button", name="Team wall").first.click()
     dialog.get_by_role("button", name="Done 1").click()

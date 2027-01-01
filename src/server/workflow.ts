@@ -1,3 +1,4 @@
+import { appendEvent } from './history.js';
 import type { TeamMapping, TeamPreview } from '../shared/teams.js';
 import { loadTeam } from './teams.js';
 import { readPolicy, restriction, authorizeAssignment } from './employee-access.js';
@@ -111,7 +112,7 @@ export async function details(db: Reader, id: string, fullHistory = false): Prom
   };
 }
 export async function activity(db: Database, p: Project, message: string) {
-  await db.query('INSERT INTO events(project_id,generation,message) VALUES ($1,$2,$3)', [p.id, p.generation, message]);
+  await appendEvent(db, p.id, p.generation, message);
   await db.query('UPDATE projects SET updated_at=now() WHERE id=$1', [p.id]);
 }
 

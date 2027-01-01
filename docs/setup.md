@@ -199,6 +199,16 @@ Use the desktop build for local execution. For phone access, open your authentic
 
 This is the installable web client. It uses the same server and owner session model as the dashboard. Agent execution stays on the enrolled computers. Reconnect before acting on decisions. The offline screen does not cache project records or queue writes.
 
+### Navigate Headquarters
+
+Select a room in the floor plan or **2D list**. Each zone shows up to four projects in tab order. Select **View decisions** to jump to the inbox. The room summary shows up to three tasks, with blockers first. Open a task by title, use **Resume project** to return to the current section or **Open office** to visit the desks. The floor previews up to two active assignments per room. A lost connection hides live activity until the board refreshes. The floor and office share your graphics preference.
+
+### Replay an earlier run
+
+Open **Activity** and select **Replay history**. Use the slider, arrow keys or **Earlier** and **Later** to inspect recorded events. **Older page** loads the previous group of up to 24 events, including history beyond the 200 most recent entries. **Latest** returns to the newest committed event. Escape closes replay. No job is retried and no approval changes.
+
+Each checkpoint captures the project phase, revision approval, jobs, assignment details, attempts and available commit IDs when an activity transaction commits. Messages recorded together share that final state. Older messages without a checkpoint remain readable. Replay cannot reconstruct an unrecorded state or restore a working tree. Checkpoints stay in the project database. The portable `history.jsonl` export remains a log of messages.
+
 ### Explore an office
 
 Open a project and select **Office**. Managed projects start with the lead desk and add role desks when the plan arrives. Direct assignments start with one assignee desk. Select a person in the room or use the named desk buttons underneath. Every three desks form a zone. The panel shows current work, the computer and assigned acceptance criteria. During implementation a seated worker moves only while the assigned job is running and the runner is online. Reduced motion disables typing.

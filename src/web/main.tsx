@@ -1,3 +1,4 @@
+import { Replay } from './replay.js';
 import { Headquarters } from './headquarters.js';
 import { SavedTeams } from './teams.js';
 import { DirectFields, directInput } from './direct.js';
@@ -431,7 +432,8 @@ function ProjectPage({ view, runners, workspace, refresh, room, updateRoom, empl
         {project.decisions.map((decision, index) => <details key={index}>
           <summary>{decision.question}</summary><p className="preserve">{decision.answer}</p></details>)}
       </section>}
-      <section className="panel"><h2>Activity timeline</h2>
+      <section className="panel">
+        <div className="section-head wrap"><h2>Activity timeline</h2><Replay project={project.id} labels={labels}/></div>
         {view.events.map(event => <div key={event.id} className="event"><span>{event.message}</span>
           <time dateTime={event.createdAt}>Run {event.generation} · {time(event.createdAt)}</time></div>)}
       </section>

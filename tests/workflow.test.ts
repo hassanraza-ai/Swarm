@@ -1,3 +1,4 @@
+import type { HistoryPage } from '../src/shared/history.js';
 import { GitHubRateLimit } from '../src/server/github-rate.js';
 import type { CardSummary } from '../src/shared/cards.js';
 import { ingestReply, scanReplies } from '../src/server/github-replies.js';
@@ -140,6 +141,12 @@ test('two runners plan, recover a lease, verify Git work, and retry pull request
       runnerIds: [isolated.id], lead: { runnerId: isolated.id, adapter: 'reference' }, publisherId: isolated.id });
     const path = '/projects/' + id;
     const view = () => ok<ProjectView>(path);
+    const replay = () => ok<HistoryPage>(path + '/history');
+    const opening = await replay();
+    assert.ok(opening.events.length);
+    assert.doesNotMatch(JSON.stringify(opening), /Separate context/);
+    assert.equal((await request(path + '/history?before=bad')).status, 422);
+    assert.equal((await request('/projects/' + randomUUID() + '/history')).status, 404);
     const claim = (runner: typeof alpha) => ok<Claim | null>('/runner/claim', {}, runner.token);
     async function next(runner: typeof alpha, mode: RunnerJob['mode']) {
       const value = await claim(runner);
@@ -225,7 +232,11 @@ test('two runners plan, recover a lease, verify Git work, and retry pull request
     assert.equal(directWork?.job.input.employee?.id, employeeId);
     assert.equal(directWork?.job.mode, 'implement');
     await ok(directPath + '/cancel', {});
+    assert.equal((await phone(path + '/history', 'GET', ios, credential)).status, 200);
+    assert.equal((await phone(path + '/history', 'POST', android, credential, {})).status, 403);
     assert.equal((await phone('/team-templates', 'GET', android, credential)).status, 403);
+    assert.equal((await phone(path + '/history', 'GET', ios, credential)).status, 200);
+    assert.equal((await phone(path + '/history', 'POST', android, credential, {})).status, 403);
     assert.equal((await phone('/team-templates', 'POST', ios, credential, {})).status, 403);
     const settings = await (await phone('/workspace', 'GET', ios, credential)).json();
     assert.equal(settings.managePhones, false);
@@ -246,6 +257,7 @@ test('two runners plan, recover a lease, verify Git work, and retry pull request
     assert.deepEqual(Object.keys(paired).sort(), ['expiresAt', 'id', 'name']);
     await ok('/phones/' + paired.id + '/revoke', {});
     assert.equal((await phone(path, 'GET', ios, credential)).status, 401);
+    assert.equal((await phone(path + '/history', 'GET', ios, credential)).status, 401);
     assert.equal((await phone(path + '/answer', 'POST', ios, credential, answer)).status, 401);
     const oldCode = await ok('/phones/code', {});
     await db.query("UPDATE phone_codes SET expires_at=now() - interval '1 second'");
@@ -634,6 +646,13 @@ test('two runners plan, recover a lease, verify Git work, and retry pull request
         assert.equal(escalated.jobs.filter(item => item.mode === 'deliver').length, 1);
       }
     }
+    const last = await replay();
+    const blockedFrame = last.checkpoints[last.events[0].frame!];
+    assert.equal(blockedFrame.phase, 'blocked');
+    assert.equal(blockedFrame.revision?.approved, true);
+    assert.ok(blockedFrame.jobs.some(j => j.mode === 'implement' && j.attempt === 3 && j.sha));
+    const original = await ok<HistoryPage>(path + '/history?before=' + (BigInt(opening.events[0].id) + 1n));
+    assert.deepEqual(original, opening);
     await ok('/runners/' + beta.id + '/revoke', {});
     assert.equal((await request('/runner/claim', {}, beta.token)).status, 401);
   } finally {

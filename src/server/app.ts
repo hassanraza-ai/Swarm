@@ -1,3 +1,4 @@
+import { history, historyQuery } from './history.js';
 import { measurement } from '../shared/metering.js';
 import { recordUsage, runUsage } from './usage.js';
 import { accessHold, restoreAccess } from './github-access.js';
@@ -323,6 +324,11 @@ export function createApp(db: Pool | LocalStore, options: Options) {
       if (view.threads?.length) view.threads = await handoffStatus(db, view.project);
       return view;
     }));
+  });
+  owner.get('/projects/:id/history', async (req, res) => {
+    const project = id.parse(req.params.id);
+    const { before } = historyQuery.parse(req.query);
+    res.json(await act(db => history(db, project, before), { project, readOnly: true }));
   });
   owner.get('/projects/:id/usage', async (req, res) => {
     const project = id.parse(req.params.id);
