@@ -33,7 +33,7 @@ Choose **New project** to start with an empty local repository, import the commi
 
 Copy a package while its app is stopped to bring it to another installation. Choose **Open .swarm project** and enter the package folder's absolute path. Use `START_HERE.md` for agent handoffs and `history.jsonl` for the complete activity log. See the [local-first development plan](local-first.md) for the format and lifecycle.
 
-To use [Claude Code](adapter.md#claude-code), configure an explicit per-attempt USD estimate in the adapter file. For [Gemini CLI](adapter.md#gemini-cli), set the model and turn limit there and provide the API key through the runner environment. Review the computer's advertised tools and limits under **Runners**. All eligible computers may receive source and discussion during planning. Pair updated remote runners again before using new capabilities.
+To use [Claude Code](adapter.md#claude-code), configure an explicit per-attempt USD estimate in the adapter file. For [Gemini CLI](adapter.md#gemini-cli), set the model and turn limit there and provide the API key through the runner environment. For [OpenCode](adapter.md#opencode-with-a-local-model), configure a local model server, port and per-attempt request limit. Review the computer's advertised tools and limits under **Runners**. All eligible computers may receive source and discussion during planning. Pair updated remote runners again before using new capabilities.
 
 For a local demonstration, start with `SWARM_LOCAL_ADAPTER=reference npm start` in a POSIX shell, or set `SWARM_LOCAL_ADAPTER` to `reference` in your shell before starting. The reference adapter uses deterministic fixture tasks and works without an agent-provider account.
 

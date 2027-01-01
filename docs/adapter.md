@@ -81,12 +81,13 @@ The **Runners** page and pairing preview show each adapter's name, modes, permis
 | Codex | Read-only sandbox except workspace writes during implementation | Live MCP | Unknown |
 | Claude Code | Restricted file tools, with writes only for implementation | Snapshot | CLI estimate on successful attempts |
 | Gemini CLI | File policy, writes for implementation only | Snapshot | CLI token total when available |
+| OpenCode | Restricted file tools, writes for implementation only | Snapshot | CLI token total when available |
 | Reference | Trusted local process | Snapshot | Offline |
 | Custom | Trusted local process | Live relay available | Unknown |
 
 Each entry may include a version 1 `manifest`. All adapters use a process, stdin, structured results and a Git worktree. Custom processes stream events. Built-ins send status updates. Cancellation terminates the process tree. A retry starts a fresh process. No adapter promises session resume.
 
-The coordinator records eligible providers at project creation or when you submit a revised setup. The runner checks the expected manifest before starting an adapter. A changed provider, permission profile, Claude limit, Gemini model or turn limit stops the assignment. Restore the configuration and retry, or revise the project with the intended settings. Automatic takeover requires the same alias, support for the assignment mode and an equal manifest on another eligible computer. Two legacy registrations lacking manifests can still match. A manifest cannot prove that two custom programs, accounts or models are identical. Use distinct aliases where their behavior differs.
+The coordinator records eligible providers at project creation or when you submit a revised setup. The runner checks the expected manifest before starting an adapter. A changed provider, permission profile, Claude limit, Gemini model or turn limit, or OpenCode model, port or request limit stops the assignment. Restore the configuration and retry, or revise the project with the intended settings. Automatic takeover requires the same alias, support for the assignment mode and an equal manifest on another eligible computer. Two legacy registrations lacking manifests can still match. A manifest cannot prove that two custom programs, accounts or models are identical. Use distinct aliases where their behavior differs.
 
 ## Claude Code
 
@@ -151,6 +152,52 @@ docker run --network none --rm \
 ```
 
 The [smoke test](../scripts/gemini-smoke.mjs) supplies a dummy key and local streaming responses. It checks actual read and write operations, advertised tools, token counts, the turn limit and temporary profile cleanup. It uses a fixture model name. It cannot establish live model availability, billing or output quality.
+
+## OpenCode with a local model
+
+Install the OpenCode **1.19.6** executable on the runner. Set `SWARM_OPENCODE_BIN` to its absolute path if it is outside `PATH`. The runner checks this version because it depends on the CLI's permission and event formats. Start a trusted model server on the same computer with OpenAI-compatible streaming chat completions, tool calls and the model alias you register. Add an entry like this to the local adapter array or the remote runner’s `adapters` before pairing.
+
+```json
+{"name":"research","builtin":"opencode","model":"qwen:small","port":8080,"maxRequests":4}
+```
+
+- The runner connects to `http://127.0.0.1:8080/v1/chat/completions` in this example. Use an integer port from 1 to 65535. Use a short model alias starting with a letter or digit, with letters, digits, periods, underscores, colons or hyphens, up to 96 characters. Avoid reserved names `constructor` and `prototype`.
+- Each attempt gets a temporary profile and an authenticated loopback relay. The relay limits completion requests to 1–100 per attempt as configured, including tool follow-ups. It only accepts the configured model, rejects bodies over 16 MiB, ignores proxy settings and follows no redirects. It sends the JSON request without the CLI's bearer token. The local server must accept requests without authentication. Restrict access to that computer.
+- The server receives project data including instructions, recent discussion, file content and review patches. Check the server, its logs, upstream services and billing before selecting this computer. The relay cannot verify the loaded weights or stop a local server forwarding data. Use OS isolation and network restrictions when needed. A token report depends on CLI usage data and the request limit does not bound cost. Stopping a job closes the connection. The model server may keep computing.
+- Swarm requests read, glob and grep tools for every stage and file edits for implementation. Shell access, project configuration, automatic sharing and external directories are disabled in the CLI policy. Use trusted software and repositories. These controls alone cannot isolate a process. Review patches over 100,000 characters require smaller tasks. Check that your model returns a valid JSON result for each intended role before relying on it.
+
+### Offline OpenCode checks
+
+From the repository root on Linux x64, with Docker and npm dependencies installed, run the [CLI check](../scripts/opencode-smoke.mjs). It tests a file read and write, tool permissions, token totals, blocking an extra request, cancellation and cleanup against scripted streaming responses.
+
+```sh
+npm run build
+cli_dir=$(mktemp -d)
+npm install --prefix "$cli_dir" --ignore-scripts --no-audit --no-fund opencode-linux-x64@1.19.6
+check_opencode() {
+  docker run --network "$1" --rm \
+    -v "$cli_dir/node_modules/opencode-linux-x64/bin:/opt/oc:ro" \
+    -v "$PWD/dist:/swarm/dist:ro" \
+    -v "$PWD/node_modules/zod:/swarm/node_modules/zod:ro" \
+    -v "$PWD/scripts/opencode-smoke.mjs:/swarm/scripts/opencode-smoke.mjs:ro" \
+    -w /tmp node:24-bookworm-slim node /swarm/scripts/opencode-smoke.mjs ${2:+"$2"}
+}
+check_opencode none
+```
+
+For actual inference, place [Qwen2.5 Coder 0.5B Instruct Q4_K_M](https://huggingface.co/Qwen/Qwen2.5-Coder-0.5B-Instruct-GGUF) in `$cli_dir/model.gguf`. Run the following in the same shell. Wait for the server to report ready before invoking the check. Only the two containers share loopback. The objective supplies the failed assertion, so this checks structured inference on provided evidence. Independent investigation and coding need separate trials.
+
+```sh
+echo "1d9614638d18024d0fbb36575a15f1302a3adf044df10345688ec4f6e1c4ff32  $cli_dir/model.gguf" | sha256sum -c - &&
+docker run --rm -d --network none --name swarm-inference-test \
+  -v "$cli_dir/model.gguf:/weights/test.gguf:ro" \
+  ghcr.io/ggml-org/llama.cpp@sha256:70418097fb0c345b461a32359a2ac0273e7bf455180037ee4ebc0952dbe220c2 \
+  -m /weights/test.gguf --host 127.0.0.1 --port 8080 --ctx-size 12288 \
+  --parallel 1 --threads 3 --alias test --no-warmup
+docker logs swarm-inference-test
+check_opencode container:swarm-inference-test --inference
+docker stop swarm-inference-test
+```
 
 ## External discussion context
 

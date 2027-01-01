@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { agentModes, capability, geminiOptions, runnerRegistration, type AdapterManifest } from '../shared/protocol.js';
+import { agentModes, capability, geminiOptions, openCodeOptions, runnerRegistration, type AdapterManifest } from '../shared/protocol.js';
 
 const builtIn = z.strictObject({ name: capability.shape.name, builtin: z.enum(['codex', 'reference']) });
 const claude = z.strictObject({
@@ -7,6 +7,7 @@ const claude = z.strictObject({
   maxBudgetUsd: z.number().min(0.01).max(10000),
 });
 const gemini = geminiOptions.extend({ name: capability.shape.name, builtin: z.literal('gemini') }).strict();
+const opencode = openCodeOptions.extend({ name: capability.shape.name, builtin: z.literal('opencode') }).strict();
 const external = capability.omit({ manifest: true }).extend({
   command: z.string().min(1), args: z.array(z.string()).default([]),
 }).strict();
@@ -20,7 +21,7 @@ export const configSchema = z.object({
   slots: runnerRegistration.shape.slots.default(1),
   publisher: z.boolean().default(false),
   workRoot: z.string().min(1).default('work'),
-  adapters: z.array(z.union([builtIn, claude, gemini, external])).min(1).max(24),
+  adapters: z.array(z.union([builtIn, claude, gemini, opencode, external])).min(1).max(24),
 });
 export type Config = z.infer<typeof configSchema>;
 export type Adapter = Config['adapters'][number];
@@ -30,11 +31,12 @@ export function manifest(adapter: Adapter): AdapterManifest {
   return {
     version: 1, provider, start: 'process', prompt: 'stdin', cancellation: 'process-tree',
     stream: provider === 'process' ? 'events' : 'status', resume: false, structured: true,
-    permissions: provider === 'claude' || provider === 'gemini' ? 'restricted-files' : provider === 'codex' ? 'codex-sandbox' : 'trusted-process',
+    permissions: ['claude', 'gemini', 'opencode'].includes(provider) ? 'restricted-files' : provider === 'codex' ? 'codex-sandbox' : 'trusted-process',
     discussion: provider === 'codex' || provider === 'process' ? 'live' : 'snapshot',
     artifacts: 'worktree',
-    usage: provider === 'gemini' ? 'tokens' : provider === 'claude' ? 'estimate' : provider === 'reference' ? 'offline' : 'unknown',
-    ...('model' in adapter ? { gemini: { model: adapter.model, maxTurns: adapter.maxTurns } } : {}),
+    usage: ['gemini', 'opencode'].includes(provider) ? 'tokens' : provider === 'claude' ? 'estimate' : provider === 'reference' ? 'offline' : 'unknown',
+    ...('maxTurns' in adapter ? { gemini: geminiOptions.parse(adapter) } : {}),
+    ...('maxRequests' in adapter ? { opencode: openCodeOptions.parse(adapter) } : {}),
     ...('maxBudgetUsd' in adapter ? { maxBudgetUsd: adapter.maxBudgetUsd } : {}),
   };
 }

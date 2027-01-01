@@ -20,20 +20,30 @@ export const geminiOptions = z.object({
   model: z.string().regex(/^gemini-[a-z0-9][a-z0-9.-]{0,63}$/),
   maxTurns: z.number().int().min(1).max(100),
 });
+export const openCodeOptions = z.object({
+  model: z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,95}$/).refine(name => !['constructor', 'prototype'].includes(name)),
+  port: z.number().int().min(1).max(65535),
+  maxRequests: z.number().int().min(1).max(100),
+});
 export const adapterManifest = z.object({
   version: z.literal(1),
-  provider: z.enum(['codex', 'reference', 'claude', 'gemini', 'process']),
+  provider: z.enum(['codex', 'reference', 'claude', 'gemini', 'opencode', 'process']),
   start: z.literal('process'), prompt: z.literal('stdin'), cancellation: z.literal('process-tree'),
   stream: z.enum(['status', 'events']), resume: z.literal(false), structured: z.literal(true),
   permissions: z.enum(['restricted-files', 'codex-sandbox', 'trusted-process']),
   discussion: z.enum(['live', 'snapshot']), artifacts: z.literal('worktree'),
   usage: z.enum(['unknown', 'estimate', 'offline', 'tokens']),
   gemini: geminiOptions.optional(),
+  opencode: openCodeOptions.optional(),
   maxBudgetUsd: z.number().min(0.01).max(10000).optional(),
 }).refine(value => {
-  if (value.provider === 'gemini') return value.gemini && value.usage === 'tokens' &&
-    value.permissions === 'restricted-files' && value.discussion === 'snapshot' && value.maxBudgetUsd === undefined;
-  if (value.gemini || value.usage === 'tokens') return false;
+  if (value.provider === 'gemini' || value.provider === 'opencode') {
+    return Boolean(value.gemini) === (value.provider === 'gemini') &&
+      Boolean(value.opencode) === (value.provider === 'opencode') &&
+      value.usage === 'tokens' && value.permissions === 'restricted-files' &&
+      value.discussion === 'snapshot' && value.maxBudgetUsd === undefined;
+  }
+  if (value.gemini || value.opencode || value.usage === 'tokens') return false;
   return value.provider === 'claude'
     ? value.maxBudgetUsd !== undefined && value.usage === 'estimate' && value.permissions === 'restricted-files' && value.discussion === 'snapshot'
     : value.maxBudgetUsd === undefined && value.usage !== 'estimate';

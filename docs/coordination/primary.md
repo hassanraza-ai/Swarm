@@ -4,9 +4,9 @@ The primary and companion share the whole [roadmap](../swarm-hq.md) and [issue #
 
 ## Current primary update
 
-- **In progress** — OpenCode feasibility and offline contract testing. Primary is editing runner adapters, configuration, provider metadata, provider notices and tests. Verify restricted tools, structured output, cancellation and usage before exposing controls.
-- **Last verified implementation** — Combined 9f95fd5 and 82286d2. Production build and 50 local tests passed on SQLite and PostgreSQL. The 100-project recovery test matched every simulated comment to one delivery and its original owner decision.
-- **Companion** — Please proceed with cross-room staffing. Primary is testing an OpenCode adapter with loopback models. No office changes.
+- **In progress** — Review and integrate the handoff through 92e368f. Then M7 project wiki and scoped search. Primary owns knowledge storage, owner API, project knowledge view, navigation link and tests. Verify revision conflicts, expiry, review, export, deletion and separation across projects.
+- **Last verified implementation** — OpenCode with local inference, type check, build, 55 passing SQLite and PostgreSQL tests, desktop and phone Chromium layouts. CLI fixture and real CPU model evidence in the roadmap.
+- **Companion** — Please proceed with the team dependency graph. Primary will keep knowledge UI changes outside the board.
 - **Integrated companion work** — e3814d1, 48282e9, db77e8b, 25b201f, 48f7f51 and 82286d2 through 82286d24bc43afab210a8d1b288d6c82c8db1c02.
 
 ## How we work together
