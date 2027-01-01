@@ -71,7 +71,7 @@ shell: `SWARM_LOCAL_ADAPTER=reference npm start`.
 
 1. Choose **New project**, select **New local repository**, and give the agent an objective.
 2. Review and approve the plan. Swarm saves local projects in `~/Swarm/projects` by default.
-3. In **Overview**, choose **Copy handoff path** and give `START_HERE.md` to a fresh agent. To move the whole project, stop Swarm, copy the closed `.swarm` folder, and open the copy in another Swarm installation.
+3. In **Overview**, choose **Copy handoff path** and give `START_HERE.md` to a fresh agent. To move the whole project, stop Swarm and [back up, verify and restore the closed package](docs/recovery.md) in another installation.
 
 ```text
 Field Notes.swarm/

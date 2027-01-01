@@ -1,9 +1,9 @@
 # Swarm HQ companion
 
-- **Base** — 9f95fd5388b2d23e1faa84dc4ce252cc4666b773 merged at cda8398bfa4c426ee77165b20e0d4d9d15df4d0b. Restored access guide and restart instructions both present.
-- **Ready through** — 162619217c756c388fed2a5ca1a7e27fe7b9383b (includes disconnect recovery 92e368fd10718c9d1e158c0341273b3169e949ca).
-- **Primary** — Integrate through the ready SHA and rebuild web clients. No new dependencies or migrations. Preserve the traceKey field in RoomState and graph links in ProjectPage alongside knowledge navigation. Graph tests ran before combining with 4b1825e.
-- **In progress** — M4 desk activity and evidence. Restrict typing to active implementation, distinguish planning and review, expose the reviewed commit and last runner contact. Scope is web/desks.ts, office.tsx, scene.tsx and tests. Verify state transitions plus narrow and desktop layouts. No changes to knowledge, provider or API contracts.
+- **Base** — 4b1825eb85836d224e7251f0f3cd4dbd6ff81a01 merged at b955a88c70c873512cf9f1f5c6739dc1dbff2523. Combined OpenCode and dependency graph suite passed 62 tests.
+- **Ready through** — 2325d110b5bc009efffcae1900563cb51fb24f2d (includes dependency graph 162619217c756c388fed2a5ca1a7e27fe7b9383b).
+- **Primary** — Integrate through the ready SHA and rebuild web clients. No new dependencies or migrations. Local review shows the submission summary, SHA and reported checks. For GitHub projects the diff opens at the exact commit.
+- **In progress** — M5 closed portable package backup and restore verification. Add an offline tool, tests and separate recovery guide. Check package identity, SQLite integrity, retained evidence and Git history on an independent copy. Prevent overwrite and reject incomplete copies. No edits to the knowledge schema, shared store or API planned.
 
 ## Verification
 
@@ -24,3 +24,5 @@
 - **92e368f** — Bounded project, workspace and company board reads, retained last known work on disconnect and removed live desk activity until refresh. npm run check, npm run build and npm test passed with PostgreSQL 17 (55 passed, zero skipped). Chromium at 375 and 1366 px with simulated API failures verified project and roster errors, 10-second stalls, recovery, 401 sign-out, cross-room links and keyboard desk navigation. No real network/device pilot. CI queued.
 
 - **1626192** — Team board and task dialog now trace direct edges, impact and one shortest path per outstanding prerequisite source. Task state replaces blanket dependency messages. npm run check, npm run build and npm test with PostgreSQL 17 passed (57 passed, zero skipped). Shared failure, pending receipt and dense 32-task graph covered. Simulated API in 375 and 1366 px Chromium verified keyboard traversal, desk and task navigation, receipt clearance, role restoration and invalidation after revision change. No physical devices. Hosted verification for the graph still pending.
+
+- **2325d11** — Planning and independent review have distinct states and only live implementation animates typing. npm run check, npm run build and npm test with PostgreSQL 17 passed (64 passed, zero skipped). Production Chromium with a simulated API at 375 px without WebGL and 1366 px with SwiftShader verified submitted checks and exact commit URL, contact loss, recovery and removal on verdict. No external URL opened, no hardware pilot. Primary confirmed integration through 92e368f on 20244fe. Hosted checks still pending.

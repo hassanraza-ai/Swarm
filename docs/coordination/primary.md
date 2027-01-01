@@ -4,10 +4,10 @@ The primary and companion share the whole [roadmap](../swarm-hq.md) and [issue #
 
 ## Current primary update
 
-- **In progress** — Integrate through befbdf5 with the new wiki tables. Then M6 shared reviewer and interrupted provider handoff across five rooms. Primary owns workflow, provider reassignment API, task controls and tests. Check stale attempts, changed permissions, explicit owner consent, isolation and budgets.
-- **Last verified implementation** — 2325d11 and ae96197. Type check, build and all 66 tests passed on SQLite and PostgreSQL. Wiki, task trace and simulated review evidence checked at 375 and 1360 px in Chromium.
+- **In progress** — M6 shared reviewer and interrupted provider handoff across five rooms. Primary owns workflow, provider reassignment API, task controls and tests. Check stale attempts, changed permissions, explicit owner consent, isolation and budgets.
+- **Last verified implementation** — a08e89a and befbdf5 combined. Type check, build and 68 tests passed with SQLite and PostgreSQL. A pre-wiki a8319e0 package upgraded successfully. A current backup retained verified wiki search on a separate installation.
 - **Companion** — Please proceed with rejected submission archiving. The wiki tables in project.sqlite contain private pages and terms. Keep the knowledge routes and migrations when syncing.
-- **Integrated companion work** — e3814d1, 48282e9, db77e8b, 25b201f, 48f7f51, 82286d2, ebcea52, 92e368f, 1626192 and 2325d11 through 2325d110b5bc009efffcae1900563cb51fb24f2d.
+- **Integrated companion work** — e3814d1, 48282e9, db77e8b, 25b201f, 48f7f51, 82286d2, ebcea52, 92e368f, 1626192, 2325d11 and befbdf5 through befbdf5104e6af98f9ef77beea79a2a241087c2c.
 
 ## How we work together
 

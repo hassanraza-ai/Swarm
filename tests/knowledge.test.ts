@@ -10,6 +10,7 @@ import pg from 'pg';
 import { createApp } from '../src/server/app.js';
 import { migrate, transaction } from '../src/server/db.js';
 import { changePage, searchPages, wikiChange, wikiSearch } from '../src/server/knowledge.js';
+import { copyPackage, verifyBackup } from '../src/server/recovery.js';
 import { LocalStore, localRunnerId } from '../src/server/local-store.js';
 import { agentModes } from '../src/shared/protocol.js';
 
@@ -47,6 +48,22 @@ test('portable wiki reopens with its index and excludes unverified or stale page
       assert.ok(!(await readFile(join(view.project.packagePath!, file), 'utf8')).includes(fields.body));
     }
     await store.stop();
+    const backup = join(root, 'wiki backup');
+    const saved = await copyPackage('backup', view.project.packagePath!, backup);
+    assert.equal((await verifyBackup(backup)).digest, saved.digest);
+    const restored = await copyPackage('restore', backup, join(root, 'restored'));
+    const separate = await LocalStore.open(join(root, 'other installation'));
+    try {
+      assert.equal(await separate.openProject(restored.path), project);
+      const { pages } = await separate.transaction({ project }, db =>
+        searchPages(db, project, wikiSearch.parse({ query: 'kiwi' })));
+      assert.equal(pages.length, 1);
+      assert.equal(pages[0].id, id);
+      assert.equal(pages[0].status, 'verified');
+      assert.equal((await separate.summaries()).length, 1);
+      await separate.transaction({ project }, db =>
+        changePage(db, project, 'Owner', { action: 'delete', generation: 1, id, revision: 2 }));
+    } finally { await separate.stop(); }
     store = await LocalStore.open(root);
     const token = await store.setLocalRunner(registration);
     assert.ok(!JSON.stringify(await store.claim(token)).includes(fields.body));
