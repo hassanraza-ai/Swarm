@@ -10,7 +10,7 @@ const stages: Record<AgentMode, string> = {
   revise: 'Plan revision', implement: 'Implementation', review: 'Review',
 };
 
-function Metrics({ values, used }: { values?: ReportedUsage; used?: number }) {
+export function Metrics({ values, used }: { values?: ReportedUsage; used?: number }) {
   if (!values) return <small>No usage reported</small>;
   const { tokens, requests, estimateUsd } = values;
   const coverage = (reports: number) => used ? ' · ' + reports + ' of ' + used + ' reported' : '';

@@ -1,3 +1,4 @@
+import type { StaffUsage } from '../src/shared/staff-usage.js';
 import type { ControlPreview } from '../src/shared/impact.js';
 import type { HistoryPage } from '../src/shared/history.js';
 import { GitHubRateLimit } from '../src/server/github-rate.js';
@@ -282,6 +283,8 @@ test('two runners plan, recover a lease, verify Git work, and retry pull request
     const settings = await (await phone('/workspace', 'GET', ios, credential)).json();
     assert.equal(settings.managePhones, false);
     assert.equal(settings.departmentApprovals, true);
+    assert.equal((await phone('/departments/usage', 'GET', android, credential)).status, 200);
+    assert.equal((await phone('/departments/usage', 'POST', ios, credential, {})).status, 403);
     const pause = { paused: true, version: settings.control.version };
     assert.equal((await phone('/company/control', 'POST', android, credential, pause)).status, 200);
     assert.equal((await phone('/company/control', 'POST', ios, credential, pause)).status, 409);
@@ -760,6 +763,12 @@ test('two runners plan, recover a lease, verify Git work, and retry pull request
         assert.equal(escalated.jobs.filter(item => item.mode === 'deliver').length, 1);
       }
     }
+    const report = await ok<StaffUsage>('/departments/usage');
+    assert.equal(report.projects.find(p => p.id === id)?.used, 27);
+    assert.equal(report.departments.find(d => d.id === crew.id)?.used, 8);
+    assert.equal(report.employees.find(e => e.id === mira.id)?.used, 4);
+    assert.equal(report.used, report.departments.reduce((sum, row) => sum + row.used, 0));
+    assert.doesNotMatch(JSON.stringify(report), /Review evidence|private-check-output|fixture\/swarm|Write the first/);
     const last = await replay();
     const blockedFrame = last.checkpoints[last.events[0].frame!];
     assert.equal(blockedFrame.phase, 'blocked');

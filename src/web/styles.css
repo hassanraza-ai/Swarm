@@ -583,3 +583,7 @@ article.graph-node::after { left: calc(100% + 20px); }
 .impact-job { display: flex; justify-content: space-between; gap: 12px; padding: 12px; margin: 4px 0;
   background: #f3f5f0; border-radius: 8px; font-weight: 600; }
 .impact-job > div:last-child { flex: none; text-align: right; }
+
+.staff-usage { min-width: 0; overflow-wrap: anywhere; }
+.staff-usage select { width: 100%; }
+.staff-totals { display: grid; gap: 4px; margin-top: 6px; }
