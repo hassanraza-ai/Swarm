@@ -2,6 +2,7 @@ import { history, historyQuery } from './history.js';
 import { measurement } from '../shared/metering.js';
 import { recordUsage, runUsage } from './usage.js';
 import { accessHold, restoreAccess } from './github-access.js';
+import { departments, changeDepartment, departmentChange } from './departments.js';
 import { meetingChange } from '../shared/meeting-change.js';
 import { wikiChange, wikiSearch, changePage, searchPages } from './knowledge.js';
 import { control } from './control.js';
@@ -236,6 +237,11 @@ export function createApp(db: Pool | LocalStore, options: Options) {
   owner.get('/projects', async (_req, res) => res.json(local ? await local.summaries() : await act(workflow.projects)));
   owner.get('/board', async (_req, res) => res.json(local ? await local.board() :
     await act(async db => companyBoard(db, await directory(db)))));
+  owner.get('/departments', async (_req, res) => res.json(await act(departments)));
+  owner.post('/departments', async (req, res) => {
+    const change = departmentChange.parse(req.body);
+    res.json(await act(db => changeDepartment(db, change)));
+  });
   owner.get('/team-templates', async (_req, res) => res.json(await act(teams)));
   owner.post('/team-templates', async (req, res) => {
     const draft = teamDraft.parse(req.body);
