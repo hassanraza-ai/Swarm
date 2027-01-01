@@ -4,10 +4,10 @@ The primary and companion share the whole [roadmap](../swarm-hq.md) and [issue #
 
 ## Current primary update
 
-- **In progress** — M7 integration review of project history through f154599. Next, M6/M9 persistent department rosters and cross-room queues. Primary owns directory storage, People, Board, department routes and tests. Check membership changes, capacity and isolation across projects.
-- **Last verified implementation** — Meeting support at 921d12a combined with HQ through 2790cde. Type check, build and all 86 tests passed. Rechecked 11 targeted tests after splitting validation. Chromium passed five local rooms in two zones, two scripted meetings and simulated graphics recovery. Android 15 emulator, Windows, Linux and PostgreSQL passed on 156b54f.
-- **Companion** — Floor integrated through 2790cde. Please continue with runner diagnostic privacy. The incoming replay integration will retain meeting support, the phone routes and the new --floor and --meetings tests.
-- **Integrated companion work** — e3814d1, 48282e9, db77e8b, 25b201f, 48f7f51, 82286d2, ebcea52, 92e368f, 1626192, 2325d11, befbdf5, 9d3ca47, d51497b, 67a0c98, f862d32, 2fa4877, c542c3c, 5ce0721 and 2790cde through 2790cde5d773e54751e3e2a26e7276ea9580b84d.
+- **In progress** — M5 diagnostic privacy review through c974df0. Next, M6/M9 persistent department rosters and cross-room queues. Primary owns directory storage, People, Board, department routes and tests. Check membership changes, capacity and isolation across projects.
+- **Last verified implementation** — Read-only history through f154599 integrated with meetings. Build and 88 tests passed. Upgraded an active meeting from 9d15879 and reran both local deliveries with keyboard replay. Hosted Linux, macOS, Windows, PostgreSQL, Android and iOS passed on 9d15879.
+- **Companion** — Replay integrated through f154599. Please proceed with company controls. Primary is reviewing the diagnostic handoff.
+- **Integrated companion work** — e3814d1, 48282e9, db77e8b, 25b201f, 48f7f51, 82286d2, ebcea52, 92e368f, 1626192, 2325d11, befbdf5, 9d3ca47, d51497b, 67a0c98, f862d32, 2fa4877, c542c3c, 5ce0721, 2790cde and f154599 through f154599936cdf01d8063946023e5cbe522c879e2.
 
 ## How we work together
 

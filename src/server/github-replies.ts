@@ -1,3 +1,4 @@
+import { appendEvent } from './history.js';
 import { holdAccess, mailboxAvailable } from './github-access.js';
 import { deferGitHub, GitHubRateLimit } from './github-rate.js';
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
@@ -123,8 +124,7 @@ export async function ingestReply(pool: Pool, source: ReplyReader) {
     await savePost(db, row.project_id, row.generation, {
       kind: 'github', author: '@' + comment.login, role: 'GitHub discussion', jobId: null,
     }, { text: body + '\n\n[Source on GitHub](' + link + ')' }, randomUUID());
-    await db.query('INSERT INTO events(project_id,generation,message) VALUES($1,$2,$3)',
-      [row.project_id, row.generation, 'Imported a discussion reply from GitHub issue #' + row.issue]);
+    await appendEvent(db, row.project_id, row.generation, 'Imported a discussion reply from GitHub issue #' + row.issue);
     await db.query('UPDATE projects SET updated_at=now() WHERE id=$1', [row.project_id]);
   });
   return true;

@@ -1,3 +1,4 @@
+import { historySchema, withCheckpoints } from './history.js';
 import { templateSchema } from './teams.js';
 import { accessSchema } from './github-access.js';
 import { phoneSchema } from './phones.js';
@@ -15,6 +16,7 @@ import { meetingSchema } from './meetings.js';
 import { backfillDiscussion, townHallSchema } from './town-hall.js';
 
 export interface Database {
+  onActivity?: (project: string, generation: number, eventId: string) => void;
   query<Row extends QueryResultRow = QueryResultRow>(sql: string, params?: unknown[]):
     Promise<{ rows: Row[]; rowCount: number | null }>;
 }
@@ -28,7 +30,7 @@ export async function transaction<T>(db: pg.Pool, work: (client: Database) => Pr
     await client.query('BEGIN');
     // Keep workflow transitions and job claims atomic across all server processes.
     await client.query('SELECT pg_advisory_xact_lock(731539126)');
-    const result = await work(client);
+    const result = await withCheckpoints(client, work);
     await client.query('COMMIT');
     return result;
   } catch (error) {
@@ -80,6 +82,7 @@ export async function migrate(db: pg.Pool) {
       CREATE INDEX IF NOT EXISTS jobs_runner_idx ON jobs(runner_id, status, created_at);
       CREATE INDEX IF NOT EXISTS events_project_idx ON events(project_id, id DESC);
     `);
+    await client.query(historySchema);
     await client.query(controlSchema);
     await client.query(budgetSchema);
     await client.query(knowledgeSchema);

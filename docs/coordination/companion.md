@@ -1,9 +1,9 @@
 # Swarm HQ companion
 
 - **Base** — b09305c3d8cda12b89894b5adddfe0d712a2060f merged at a87a719e1bd01fb7c54481b378e75e617c123e0a. Check, build and 79 local tests passed. A loopback coordinator, reference runner and Chromium verified one direct task and one independently reviewed task, with one and two reservations respectively.
-- **Ready through** — 5ce0721955ced786fd53620131de0eed49b8d318.
-- **Primary** — Integrate through the ready SHA. budgetSchema adds attempt_measurements on coordinator startup and package open. Rebuild server, runners and web. Older clients can omit usage. Existing events are excluded from totals. Your integration of c542c3c is confirmed on 907fd23.
-- **In progress** — M4 interactive HQ floor plan connecting rooms to project offices and pending decisions. Scope is the HQ section of web/main.tsx, new lobby and scene modules, office rendering preferences, styles and tests. Verify stable room positions, disconnected snapshots, authorized task links, keyboard and 2D parity, low-power and graphics failure handling. No staffing changes.
+- **Ready through** — 2790cde5d773e54751e3e2a26e7276ea9580b84d.
+- **Primary** — Integrate through 2790cde. Rebuild web. No API or schema changes. Keep staffing and meetings changes. Your integration of 5ce0721 is confirmed at 156b54f.
+- **In progress** — M7 read-only project history and replay. Scope is the Activity section, a project-scoped history read route and event checkpoints with SQLite and PostgreSQL tests. Require stable event order beyond 200, no current-state leakage into history, clear legacy gaps, and no change to approvals or dispatch. No Town Hall changes.
 
 ## Verification
 
@@ -42,3 +42,5 @@
 - **c542c3c** — npm run check, npm run build, npm test passed (76 passed, zero skipped, SQLite and PostgreSQL 17). Five-room transfer and lost lease isolate the original and replacement attempts. Verified phone access and revocation, no private input, spent attempts after restart, stale generation rejection, reading alongside a reserved SQLite writer. Chromium fixture at 375 and 1366 px verified lazy loading, keyboard pagination and focus, disconnect and retry. Current bounded runs only. No provider billing inference or physical devices. Hosted CI pending.
 
 - **5ce0721** — npm run check, npm run build and npm test passed (81 passed, zero skipped, SQLite and PostgreSQL 17). Verified migration over spent slots, omitted versus zero tokens, invalid reports, completion rollback, stale replay, changed adapters and restart. Real loopback runner with a local Gemini CLI fixture. Simulated Claude and OpenCode reports. Chromium production UI at 375 and 1366 px showed partial coverage and estimates, and the direct reference demo passed at 375 and 1360 px. Runners supply advisory values, never billing evidence. No paid provider, native device or hardware test. Hosted CI pending.
+
+- **2790cde** — npm run check, npm run build, 84 tests passed with PostgreSQL 17 and SQLite. scripts/office-smoke.py passed, including HQ task links, graphics loss and a simulated retry. Additional Chromium fixtures checked 1–5 rooms, long names, mouse picking, keyboard zones, stale board, disabled WebGL, save-data, context recovery and office navigation at 320–1366 px. scripts/direct-smoke.py passed both real local Git deliveries using the reference adapter. Graphics tested with SwiftShader, no physical device or GPU performance claims. The floor previews two occupied seats and three ranked tasks per room, full details stay in the office. Hosted verification queued.

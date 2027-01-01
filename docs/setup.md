@@ -209,6 +209,12 @@ Review the replies before deciding. Record the decision, dissent (including any 
 
 Use **Earlier** and **Later** to browse previous records. Local packages include every meeting in `project.json` and the discussion in `town-hall.jsonl`. Treat both as private project data. Meeting posts can reach agents in the project. Keep secrets out. Swarm does not publish these records to GitHub automatically.
 
+### Replay an earlier run
+
+Open **Activity** and select **Replay history**. Use the slider, arrow keys or **Earlier** and **Later** to inspect recorded events. **Older page** loads the previous group of up to 24 events, including history beyond the 200 most recent entries. **Latest** returns to the newest committed event. Escape closes replay. No job is retried and no approval changes.
+
+Each checkpoint captures the project phase, revision approval, jobs, assignment details, attempts and available commit IDs when an activity transaction commits. Messages recorded together share that final state. Older messages without a checkpoint remain readable. Replay cannot reconstruct an unrecorded state or restore a working tree. Checkpoints stay in the project database. The portable `history.jsonl` export remains a log of messages.
+
 ### Explore an office
 
 Choose **3D floor** at Headquarters to see up to four rooms together. Use the arrows to change zones. Choose **2D list** for the same choices without the scene. Each label selects a project. The summary shows up to three priority tasks and the active count. The room model shows at most two occupied desks. A blocked task takes priority over a running task. If the board connection drops, the summary hides task links until updates resume.
