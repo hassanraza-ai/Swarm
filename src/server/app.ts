@@ -1,3 +1,4 @@
+import { changeDeliverable, deliverableChange, deliverableQuery, readDeliverables } from './deliverables.js';
 import { changeRunner } from './runner-control.js';
 import { history, historyQuery } from './history.js';
 import { measurement } from '../shared/metering.js';
@@ -364,6 +365,15 @@ export function createApp(db: Pool | LocalStore, options: Options) {
       generation: z.coerce.number().int().positive(), page: z.coerce.number().int().min(0).default(0),
     }).strict().parse(req.query);
     res.json(await act(db => runUsage(db, project, generation, page), { project, readOnly: true }));
+  });
+  owner.get('/projects/:id/deliverables', async (req, res) => {
+    const project = id.parse(req.params.id), { offset } = deliverableQuery.parse(req.query);
+    res.json(await act(db => readDeliverables(db, project, offset), { project, readOnly: true }));
+  });
+  owner.post('/projects/:id/deliverables', async (req, res) => {
+    const project = id.parse(req.params.id), change = deliverableChange.parse(req.body);
+    const actor = res.locals.githubLogin ? '@' + res.locals.githubLogin : 'Workspace owner';
+    res.json(await act(db => changeDeliverable(db, project, actor, change), { project }));
   });
   owner.post('/projects/:id/wiki/search', async (req, res) => {
     const project = id.parse(req.params.id), search = wikiSearch.parse(req.body);

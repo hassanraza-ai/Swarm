@@ -414,6 +414,13 @@ article.graph-node::after { left: calc(100% + 20px); }
 }
 
 .wiki .panel { min-width: 0; overflow-wrap: anywhere; }
+.outputs, .outputs details, .outputs form > label, .outputs select, .outputs .stack { min-width: 0; overflow-wrap: anywhere; }
+.outputs form { grid-template-columns: minmax(0,1fr); }
+.outputs > p, .outputs details p { margin: 0; }
+.outputs details { padding-block: 12px; border-top: 1px solid var(--line); }
+.outputs summary { cursor: pointer; font-weight: 650; }
+.outputs details .stack { margin-top: 14px; gap: 10px; }
+.outputs .preserve { max-height: 22rem; overflow: auto; border-left: 3px solid #a8c8ba; padding-left: 10px; }
 .wiki .form > label, .wiki .form input, .wiki .form select { min-width: 0; max-width: 100%; }
 .wiki .form { grid-template-columns: minmax(0, 1fr); }
 

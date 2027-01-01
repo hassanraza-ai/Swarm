@@ -1,3 +1,4 @@
+import { Deliverables } from './deliverables.js';
 import { PhoneReminder, usePhoneReminder } from './phone-reminder.js';
 import { usePhoneTask, IncomingTask } from './phone-task.js';
 import { Replay } from './replay.js';
@@ -374,6 +375,7 @@ function ProjectPage({ view, runners, workspace, refresh, room, updateRoom, empl
       select={(desk, zoomed = !!room.zoomed) => updateRoom({ desk, zoomed })} tasks={() => setSection('Tasks')} discuss={() => setSection('Town Hall')}/>}
     {section === 'Wiki' && !native && <Knowledge project={project}/>}
     {section === 'Team' && <Team project={project} plan={displayPlan} runners={runners}/>}
+    {section === 'Tools' && !native && <Deliverables view={view} offline={stale}/>}
     {section === 'Tools' && <Tools project={project} runners={runners}/>}
     {section === 'Overview' && <div className="columns"><div className="stack">
       <section className="panel"><h2>Project brief</h2><p className="preserve">{project.setup.objective}</p>
