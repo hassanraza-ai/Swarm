@@ -1,7 +1,7 @@
 import { useDepartments } from './departments.js';
 import { departmentWork } from '../shared/departments.js';
 import { usePoll } from './poll.js';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { CardSummary } from '../shared/cards.js';
 import type { Employee } from '../shared/protocol.js';
 import type { ProjectSummary, RunnerView } from '../shared/views.js';
@@ -16,11 +16,30 @@ export function reportsTo(people: Employee[], managerId: string) {
   return team;
 }
 
-export function useCompanyCards(enabled = true) {
+// Board and workspace reads have independent polling intervals. Ignore a
+// card from a newer or older run until the two snapshots agree. Keep other
+// rooms usable and exclude projects that are no longer in the workspace.
+export function currentCards(projects: Pick<ProjectSummary, 'id' | 'generation'>[], cards?: CardSummary[]) {
+  const rooms = new Map(projects.map(project => [project.id, project]));
+  const syncing = new Set<string>();
+  const current = cards?.filter(card => {
+    const project = rooms.get(card.projectId);
+    if (!project) return false;
+    if (project.generation !== undefined && card.generation !== undefined && project.generation !== card.generation) {
+      syncing.add(project.id);
+      return false;
+    }
+    return true;
+  });
+  return { cards: current, syncing };
+}
+
+export function useCompanyCards(projects: ProjectSummary[], enabled = true) {
   const [cards, setCards] = useState<CardSummary[]>();
   const { stale, loaded } = usePoll(enabled ? '/board' : undefined, 3000,
     signal => api<CardSummary[]>('/board', undefined, signal), setCards);
-  return { cards: loaded ? cards : undefined, error: stale ? 'Board updates paused. Retrying…' : '' };
+  const snapshot = useMemo(() => currentCards(projects, loaded ? cards : undefined), [projects, loaded, cards]);
+  return { ...snapshot, error: stale ? 'Board updates paused. Retrying…' : '' };
 }
 
 export function CompanyBoard({ projects, employees, runners, open, employee, select, department, selectDepartment }: {
@@ -30,18 +49,18 @@ export function CompanyBoard({ projects, employees, runners, open, employee, sel
 }) {
   const [project, setProject] = useState('');
   const [includeTeam, setIncludeTeam] = useState(false);
-  const { cards, error } = useCompanyCards();
+  const { cards, error, syncing } = useCompanyCards(projects);
   const { groups, loaded, stale } = useDepartments();
   const group = groups.find(d => d.id === department);
-  const visible = new Set(projects.map(p => p.id));
-  const accessible = cards?.filter(card => visible.has(card.projectId));
-  const workload = group && accessible && !stale && !error ? departmentWork(group, employees, accessible) : undefined;
+  const workload = group && cards && !stale && !error ? departmentWork(group, employees, cards) : undefined;
   const team = reportsTo(employees, employee);
   const person = employees.find(item => item.id === employee);
-  const filtered = (department ? workload?.cards ?? [] : accessible ?? []).filter(card => (!project || card.projectId === project) &&
+  const filtered = (department ? workload?.cards ?? [] : cards ?? []).filter(card => (!project || card.projectId === project) &&
     (!employee || card.employeeId === employee || (includeTeam && team.has(card.employeeId ?? ''))));
-  const busy = new Map(accessible?.filter(card => card.employeeId && card.state === 'running').map(card => [card.employeeId, card]));
-  const projectName = (id: string) => projects.find(item => item.id === id)?.name ?? 'Project';
+  const busy = new Map(cards?.filter(card => card.employeeId && card.state === 'running').map(card => [card.employeeId, card]));
+  const names = new Map(projects.map(project => [project.id, project.name]));
+  const machines = new Map(runners.map(runner => [runner.id, runner]));
+  const projectName = (id: string) => names.get(id) ?? 'Project';
   return <>
     <header className="page-title"><div><h1>Company board</h1>
       <p>{person ? person.name + (includeTeam ? ' and reports' : ' · ' + person.title) : 'Current assignments across project rooms'}</p>
@@ -71,19 +90,21 @@ export function CompanyBoard({ projects, employees, runners, open, employee, sel
     {department && (stale || (loaded && !group)) && <p role="alert">Department unavailable. Choose another filter.</p>}
     {group && workload && <p className="panel">
       <strong>{group.name}</strong> · Director {employees.find(e => e.id === group.director)?.name ?? 'Unavailable'}
-      <br/>Across all rooms · {workload.rooms} with tasks · {group.members.length} members · {workload.active} working
+      <br/>{syncing.size ? 'Synced rooms only' : 'Across all rooms'} · {workload.rooms} with tasks · {group.members.length} members · {workload.active} working
       {' · '}{workload.paused} paused without active work · {workload.waiting} queued behind a busy member
     </p>}
+    {!!syncing.size && <p role="status">Updating changed runs. Their tasks are temporarily hidden.</p>}
     {error && <p role="alert" className="error">{error}</p>}
     {department && !workload ? (loaded || stale ? null : <p>Loading roster…</p>) : !cards ? <p>Loading assignments…</p> : !filtered.length ?
-      <p className="panel">No tasks in this view. A proposed plan creates cards. Assign employees when reviewing it.</p> :
+      <p className="panel">{syncing.size ? 'Waiting for current assignments…' :
+        'No tasks in this view. A proposed plan creates cards. Assign employees when reviewing it.'}</p> :
       <section className="board lanes" aria-label="Company tasks">
         {columns.map(([label, states]) => {
           const items = filtered.filter(card => states.some(state => card.state === state))
             .sort((a, b) => b.impact - a.impact);
           return <section key={label}><h3>{label} · {items.length}</h3>
             {items.map(card => {
-              const runner = runners.find(item => item.id === card.runnerId);
+              const runner = machines.get(card.runnerId);
               const other = card.employeeId && busy.get(card.employeeId);
               const offline = !runner || runner.revoked || Date.now() - Date.parse(runner.lastSeen) >= 60000;
               return <article key={card.key}>

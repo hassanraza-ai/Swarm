@@ -252,9 +252,8 @@ function ProjectPage({ view, runners, workspace, refresh, room, updateRoom, empl
   const revision = revisions.find(item => item.generation === project.generation);
   const { section } = room;
   const track = section === 'Office' && projects.length > 1 && !!(view.assignments?.length || view.reviewer);
-  const { cards, error: boardError } = useCompanyCards(track);
-  const visibleRooms = new Set(projects.map(project => project.id));
-  const bookings = track && !boardError ? cards?.filter(card => visibleRooms.has(card.projectId)) : undefined;
+  const { cards, error: boardError, syncing } = useCompanyCards(projects, track);
+  const bookings = track && !boardError ? cards : undefined;
   const [consent, setConsent] = useState<{ revision: string; repository: string; repositoryId: number }>();
   const confirmedMailbox = consent && consent.revision === revision?.id &&
     consent.repository === workspace.mailbox?.repository && consent.repositoryId === workspace.mailbox.repositoryId
@@ -344,7 +343,8 @@ function ProjectPage({ view, runners, workspace, refresh, room, updateRoom, empl
     {!!view.threads?.length && <Handoffs threads={view.threads} busy={busy || !!workspace.githubHold}
       recover={(id, recoveryId, confirmedAbsent) => void action('threads/' + id + '/recover', { recoveryId, confirmedAbsent })}/>}
     {section === 'Office' && <Office desks={desksFor(view, runners, Date.now(), employees, bookings, stale)}
-      projects={projects} open={open} notice={track && boardError ? 'Cross-room status unavailable. Retrying…' : ''}
+      projects={projects} open={open} notice={track && boardError ? 'Cross-room status unavailable. Retrying…'
+        : syncing.size ? 'Updating bookings for changed runs…' : ''}
       selected={room.desk}
       zoomed={!!room.zoomed} angle={room.angle ?? 1} camera={updateRoom}
       select={(desk, zoomed = !!room.zoomed) => updateRoom({ desk, zoomed })} tasks={() => setSection('Tasks')} discuss={() => setSection('Town Hall')}/>}

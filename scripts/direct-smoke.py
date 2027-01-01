@@ -24,6 +24,34 @@ from playwright.sync_api import expect, sync_playwright
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def exercise_board_sync(page, url, api, title):
+    # Simulate the board being one run ahead until the next real poll.
+    cards = api("board")
+    current = next(card for card in cards if card["title"] == title)
+    assert current["generation"] == 1
+    current.update(generation=2, title="Wrong generation")
+    pattern = "**/api/v1/board"
+    page.route(pattern, lambda route: route.fulfill(json=cards))
+    page.goto(url)
+    page.get_by_role("navigation", name="Select a room").get_by_role("button", name=title).click()
+    summary = page.get_by_role("region", name="Selected room")
+    expect(summary).to_contain_text("Updating tasks for this run")
+    expect(summary).not_to_contain_text("Wrong generation")
+    page.keyboard.press("Control+k")
+    page.get_by_label("Find a project or task").fill("wrong generation")
+    picker = page.get_by_role("dialog", name="Switch room")
+    expect(picker).to_contain_text("Updating tasks for changed runs")
+    expect(picker.get_by_role("button", name="Wrong generation")).to_have_count(0)
+    page.keyboard.press("Escape")
+    page.goto(url + "/board")
+    expect(page.get_by_text("Updating changed runs.", exact=False)).to_be_visible()
+    expect(page.locator(".board .card-title")).to_have_count(len(cards) - 1)
+    page.unroute(pattern)
+    expect(page.locator(".board .card-title")).to_have_count(len(cards), timeout=10000)
+    expect(page.locator(".board")).to_contain_text(title)
+    print(title, "board rollover and recovery passed")
+
+
 def exercise_finance(page, url, api, width, title, meetings):
     page.goto(url)
     report = page.get_by_role("dialog", name="Company usage")
@@ -334,6 +362,8 @@ def exercise(page, url, api, width, paths, runner, worker, reviewer, meetings):
         page.wait_for_url(paths[size])
         page.get_by_role("dialog", name=f"Direct demo {size}").wait_for()
         dialog.get_by_role("button", name="Close", exact=True).click()
+    if not meetings:
+        exercise_board_sync(page, url, api, title)
     exercise_finance(page, url, api, width, title, meetings)
     exercise_department(page, url, api, width, worker, reviewer)
     assert not errors, errors

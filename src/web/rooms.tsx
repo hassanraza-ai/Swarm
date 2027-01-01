@@ -84,7 +84,7 @@ export function RoomPicker({ projects, navigate, open, stale, control, refresh }
   const commands = mode && control && !stale
     ? dispatchCommands(text, control, runs.loaded && !runs.stale ? plan : undefined) : [];
   const checking = lookup && !runs.loaded && !runs.stale;
-  const { cards, error } = useCompanyCards(searching && !stale);
+  const { cards, error, syncing } = useCompanyCards(projects, searching && !stale);
   const { rooms, tasks, total } = searchRooms(projects, error || stale ? [] : cards ?? [], query);
   function show() {
     if (document.querySelector('dialog[open]')) return;
@@ -169,7 +169,8 @@ export function RoomPicker({ projects, navigate, open, stale, control, refresh }
       {!mode && rooms.map(project => <button data-result type="button" key={project.id}
         onClick={() => go('/projects/' + project.id)}>{project.name}</button>)}
       {searching && <p role="status">{stale || error ? 'Task search unavailable. Retrying…'
-        : !cards ? 'Finding tasks…' : !total && !rooms.length ? 'No matching projects or tasks.'
+        : !cards ? 'Finding tasks…' : syncing.size ? 'Updating tasks for changed runs…'
+        : !total && !rooms.length ? 'No matching projects or tasks.'
         : total > tasks.length ? 'Showing ' + tasks.length + ' of ' + total + ' tasks. Narrow your search.'
         : total + (total === 1 ? ' task' : ' tasks')}</p>}
       {!mode && tasks.map(({ card, project }) => <button data-result type="button" key={card.projectId + '/' + card.key}
