@@ -1,9 +1,9 @@
 # Swarm HQ companion
 
 - **Base** — f823382a56caca08c9ecd9020493368d038d5b64 merged at 92aeacaefb1a1a420d2d96a6616a5a826c64bef8. Preserved phone access to departments, meetings and controls and combined browser checks. Type check, build, all 96 tests and the direct smoke passed before adding commands.
-- **Ready through** — 3e8da93bf731a7aea756c8fa4503bcc4b161bed4.
-- **Primary** — Integrate through 3e8da93 including selective pause 25d0f43. Preserved department and meeting routes. Use Switch room and type > or pause all except Website. Commands require manual confirmation. An unavailable choice blocks confirmation. Upgrade clients together with the coordinator as older clients may mislabel a selective pause. Hosted Verify passed on 97de888 and f823382.
-- **In progress** — M7 workspace finance report for current runs. Aggregate reservations, repeat attempts, measured usage and coverage across rooms and providers. Add read-only company usage route, portable SQLite support, HQ report and PostgreSQL and browser checks. Keep unmetered runs, missing values and explicit zeros distinct. No department or approval changes.
+- **Ready through** — f63692c0cabf12461cd6cb48a739ea669baf174c.
+- **Primary** — Integrate through f63692c after 3e8da93. Preserve both GET company/usage and the upcoming historical departments/usage phone routes. HQ groups latest runs by room, provider and employee ID, using current display names. No historical department allocation. Metrics is exported from web/usage.tsx and shared/views.ts includes UsageTotals. No new schema. Primary integration through 25d0f43 confirmed. Hosted checks still queued for 8f5a5ae.
+- **In progress** — M4/M6 prevent cross-run board results from showing stale tasks or active desks while the room list and company board refresh independently. Add generation to board summaries, filter mismatched snapshots in web consumers and remove repeated per-project scans during company board assembly. Verify room rollover, search, desk bookings, department filters and browser navigation. No changes to historical usage.
 
 ## Verification
 
@@ -54,3 +54,5 @@
 - **25d0f43** — npm run check, npm run build and npm test passed with all 94 tests on SQLite and PostgreSQL 17. Restart, old leases, generation changes and a simulated GitHub publication interrupted by full pause passed. Chromium scripts/direct-smoke.py passed twice at 375 and 1360 with offline local Git deliveries and zero attempts in a new held room. Also passed --meetings and --floor. Fixed a browser test race by waiting for the final resume preview. No physical phone or live GitHub App test.
 
 - **3e8da93** — npm run check, npm run build and npm test all passed with 97 tests on SQLite and PostgreSQL 17. Chromium scripts/direct-smoke.py and --meetings passed at 375 and 1360 with local Git and offline adapters. Checked keyboard resolution, missing and duplicate names, Escape preserving the route, a simulated disappearing run, explicit confirmation and department filters. No hardware or live provider test.
+
+- **f63692c** — npm run check, npm run build and all 97 tests passed on SQLite and PostgreSQL 17. Five-room transfer counted 42 attempts and a single repeat, with matching provider and employee coverage. Phone reads, revocation, unmetered rooms, revision rollover, restart, partial tokens, explicit zero, failed attempts and USD fixtures passed. Chromium scripts/direct-smoke.py and --meetings passed at 375 and 1360, including simulated 503 recovery, partial zero estimates, project budget navigation and department filters. No paid provider or physical phone used.
