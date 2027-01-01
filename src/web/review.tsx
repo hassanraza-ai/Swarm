@@ -31,15 +31,15 @@ function Difference({ previous, revision }: { previous: Revision; revision: Revi
   </section>;
 }
 
-export function Review({ view, revision, runners, employees, staffing, mailbox, busy, approve }: {
+export function Review({ view, revision, runners, employees, staffing, suggestedReviewer, mailbox, busy, approve }: {
   view: ProjectView; revision: Revision; runners: RunnerView[]; employees: Employee[]; staffing: Staffing;
-  mailbox?: string; busy: boolean; approve: (review?: Reviewer) => void;
+  suggestedReviewer?: string | null; mailbox?: string; busy: boolean; approve: (review?: Reviewer) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const { setup, base } = view.project;
   const runnerName = (id: string) => runners.find(item => item.id === id)?.name ?? 'Unavailable computer';
   const { plan, number } = revision;
-  const [employeeId, setEmployee] = useState('');
+  const [employeeId, setEmployee] = useState(suggestedReviewer ?? '');
   const [computer, setComputer] = useState('');
   const people = employees.filter(item => !item.paused && !staffing.some(person => person.employeeId === item.id));
   const choices = runners.filter(item => !item.revoked && setup.runnerIds.includes(item.id)).flatMap(runner =>
@@ -81,6 +81,8 @@ export function Review({ view, revision, runners, employees, staffing, mailbox, 
       <section><h3>Independent task review</h3>
         <label>Reviewer<select value={employeeId} onChange={event => setEmployee(event.target.value)}>
           <option value="">Use final verification only</option>
+          {employeeId && !people.some(person => person.id === employeeId) &&
+            <option disabled value={employeeId}>Reviewer unavailable · choose again</option>}
           {people.map(item => <option key={item.id} value={item.id}>{item.name} · {item.title}</option>)}
         </select></label>
         {!people.length && <p>Hire or resume a separate employee to review this plan.</p>}

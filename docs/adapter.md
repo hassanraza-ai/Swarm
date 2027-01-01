@@ -168,7 +168,7 @@ Install the OpenCode **1.19.6** executable on the runner. Set `SWARM_OPENCODE_BI
 
 ### Offline OpenCode checks
 
-From the repository root on Linux x64, with Docker and npm dependencies installed, run the [CLI check](../scripts/opencode-smoke.mjs). It tests a file read and write, tool permissions, token totals, blocking an extra request, cancellation and cleanup against scripted streaming responses.
+From the repository root on Linux x64, with Docker and npm dependencies installed, run the [CLI check](../scripts/opencode-smoke.mjs). It tests a file read and write, tool permissions, token totals, blocking an extra request, cancellation and cleanup against scripted streaming responses. It also checks structured reports for both successful and failed attempts. A rejected result and a request cap each retain the relay count without claiming any token total.
 
 ```sh
 npm run build
@@ -185,7 +185,7 @@ check_opencode() {
 check_opencode none
 ```
 
-For actual inference, place [Qwen2.5 Coder 0.5B Instruct Q4_K_M](https://huggingface.co/Qwen/Qwen2.5-Coder-0.5B-Instruct-GGUF) in `$cli_dir/model.gguf`. Run the following in the same shell. Wait for the server to report ready before invoking the check. Only the two containers share loopback. The objective supplies the failed assertion, so this checks structured inference on provided evidence. Independent investigation and coding need separate trials.
+For actual inference, place [Qwen2.5 Coder 0.5B Instruct Q4_K_M](https://huggingface.co/Qwen/Qwen2.5-Coder-0.5B-Instruct-GGUF) in `$cli_dir/model.gguf`. Run the following in the same shell. Wait for the server to report ready before invoking the check. Only the two containers share loopback. The objective supplies the failed assertion, so this checks structured inference on provided evidence. Independent investigation and coding need separate trials. This isolated server enforces the investigation response shape for this one smoke test. Remove that server-wide schema before using a model for other stages. An unconstrained small model can return invalid output, which the adapter rejects.
 
 ```sh
 echo "1d9614638d18024d0fbb36575a15f1302a3adf044df10345688ec4f6e1c4ff32  $cli_dir/model.gguf" | sha256sum -c - &&
@@ -193,7 +193,8 @@ docker run --rm -d --network none --name swarm-inference-test \
   -v "$cli_dir/model.gguf:/weights/test.gguf:ro" \
   ghcr.io/ggml-org/llama.cpp@sha256:70418097fb0c345b461a32359a2ac0273e7bf455180037ee4ebc0952dbe220c2 \
   -m /weights/test.gguf --host 127.0.0.1 --port 8080 --ctx-size 12288 \
-  --parallel 1 --threads 3 --alias test --no-warmup
+  --parallel 1 --threads 3 --alias test --no-warmup --seed 42 \
+  --json-schema '{"type":"object","properties":{"summary":{"type":"string","minLength":1,"maxLength":400},"findings":{"type":"array","items":{"type":"string","minLength":1,"maxLength":300},"maxItems":4}},"required":["summary","findings"],"additionalProperties":false}'
 docker logs swarm-inference-test
 check_opencode container:swarm-inference-test --inference
 docker stop swarm-inference-test

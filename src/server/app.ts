@@ -12,6 +12,8 @@ import { requestPairing, previewPairing, decidePairing, confirmPairing } from '.
 import { mountGitHubLogin, type GitHubLogin, type Identity } from './github-login.js';
 import { employeePolicy } from '../shared/employee-policy.js';
 import { readPolicy, savePolicy } from './employee-access.js';
+import { teams, saveTeam, removeTeam } from './teams.js';
+import { teamDraft, teamMapping } from '../shared/teams.js';
 import { directory, hire, manageEmployee } from './employees.js';
 import express, { type ErrorRequestHandler, type Request, type Response } from 'express';
 import { createHash, scryptSync, timingSafeEqual } from 'node:crypto';
@@ -232,6 +234,20 @@ export function createApp(db: Pool | LocalStore, options: Options) {
   owner.get('/projects', async (_req, res) => res.json(local ? await local.summaries() : await act(workflow.projects)));
   owner.get('/board', async (_req, res) => res.json(local ? await local.board() :
     await act(async db => companyBoard(db, await directory(db)))));
+  owner.get('/team-templates', async (_req, res) => res.json(await act(teams)));
+  owner.post('/team-templates', async (req, res) => {
+    const draft = teamDraft.parse(req.body);
+    res.status(201).json(await act(db => saveTeam(db, draft)));
+  });
+  owner.post('/team-templates/:id/remove', async (req, res) => {
+    const templateId = id.parse(req.params.id);
+    await act(db => removeTeam(db, templateId));
+    res.json({ ok: true });
+  });
+  owner.post('/projects/:id/team-preview', async (req, res) => {
+    const project = id.parse(req.params.id), input = teamMapping.parse(req.body);
+    res.json(await act(db => workflow.previewTeam(db, project, input), { project, readOnly: 'with-catalog' }));
+  });
   owner.get('/employees', async (_req, res) => res.json(await act(directory)));
   owner.post('/employees', async (req, res) => {
     const profile = hireProfile.parse(req.body);

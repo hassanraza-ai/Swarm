@@ -1,4 +1,5 @@
 import { Headquarters } from './headquarters.js';
+import { SavedTeams } from './teams.js';
 import { DirectFields, directInput } from './direct.js';
 import { ProjectTabs, useRoomTabs } from './tabs.js';
 import { Knowledge } from './knowledge.js';
@@ -256,6 +257,8 @@ function ProjectPage({ view, runners, workspace, refresh, room, updateRoom, empl
     ? workspace.mailbox : undefined;
   const people = project.setup.direct ? [{ roleId: 'assignee', employeeId: project.setup.direct.employeeId }]
     : room.staffing?.revisionId === revision?.id ? room.staffing?.people ?? [] : [];
+  const [teamVersion, setTeamVersion] = useState(0);
+  const suggestedReviewer = room.staffing?.revisionId === revision?.id ? room.staffing?.reviewerId : undefined;
   const displayPlan = revision && {
     ...revision.plan, roles: revision.plan.roles.map(role => {
       const person = view.assignments?.find(item => item.roleId === role.id);
@@ -371,6 +374,13 @@ function ProjectPage({ view, runners, workspace, refresh, room, updateRoom, empl
       </section>
     </div></div>}
     {section === 'Plan' && <div className="stack">
+      {revision && !native && (revision.approved || project.phase === 'review') &&
+        <SavedTeams key={revision.id + '/' + revision.approved} view={view} employees={employees} people={people}
+          revision={revision} disabled={busy || stale} apply={preview => {
+            setConsent(undefined);
+            setTeamVersion(value => value + 1);
+            updateRoom({ staffing: preview });
+          }}/>}
       {!revisions.length && <section className="panel"><h2>Execution plan</h2><p className="muted">Preparing the work for your review.</p></section>}
       {revisions.map(item => <details className="panel plan" key={item.id} open={item.id === revision?.id}>
         <summary>Revision {item.number} · {item.approved ? 'Approved' : 'Proposed'}</summary>
@@ -385,7 +395,7 @@ function ProjectPage({ view, runners, workspace, refresh, room, updateRoom, empl
                 onChange={event => {
                   const employeeId = event.target.value;
                   const rest = people.filter(person => person.roleId !== role.id);
-                  updateRoom({ staffing: { revisionId: item.id,
+                  updateRoom({ staffing: { revisionId: item.id, reviewerId: suggestedReviewer,
                     people: employeeId ? [...rest, { roleId: role.id, employeeId }] : rest } });
                 }}>
                 <option value="">Use plan role only</option>
@@ -439,7 +449,7 @@ function ProjectPage({ view, runners, workspace, refresh, room, updateRoom, empl
       </label></section>}
     <div className="project-actions">
       {section === 'Plan' && project.phase === 'review' && revision && <Review
-        key={JSON.stringify([revision.id, people, confirmedMailbox])} view={view} revision={revision} runners={runners}
+        key={JSON.stringify([revision.id, people, confirmedMailbox, suggestedReviewer, teamVersion])} suggestedReviewer={suggestedReviewer} view={view} revision={revision} runners={runners}
         employees={employees} staffing={people} mailbox={confirmedMailbox?.repository} busy={busy || !!(confirmedMailbox && workspace.githubHold)}
         approve={review => void action('approve', { revisionId: revision.id, people, mailbox: confirmedMailbox, review })}/>}
       {project.phase === 'delivered' && <Button secondary onClick={() => setRevising(prev => !prev)}>Plan next run</Button>}

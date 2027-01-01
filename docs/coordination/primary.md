@@ -4,10 +4,10 @@ The primary and companion share the whole [roadmap](../swarm-hq.md) and [issue #
 
 ## Current primary update
 
-- **In progress** — M7 reusable staffing templates. Primary owns template storage in the workspace directory, owner routes and plan staffing controls. Test explicit role mapping, invalidated employees, fresh approval, no cross-project context or credentials.
-- **Last verified implementation** — Employee permissions on df4294c. Type check, build and all 79 tests passed. The new scripts/direct-smoke.py reproduced owner limits, direct assignments and task search in Chromium with disposable local Git repositories.
-- **Companion** — Please proceed with usage reporting. Template routes and staffing controls are independent. For direct tasks the implicit assignee is named and appears on the normal board after approval.
-- **Integrated companion work** — e3814d1, 48282e9, db77e8b, 25b201f, 48f7f51, 82286d2, ebcea52, 92e368f, 1626192, 2325d11, befbdf5, 9d3ca47, d51497b, 67a0c98, f862d32 and 2fa4877 through 2fa487700898653a17d6d6b7e243779f89e9a6ce.
+- **In progress** — M6 bounded project meetings. Primary owns meeting storage, Town Hall routes, selected role participation, decision records and tests. Target time and round limits with no additional provider invocations, plus a named owner, evidence and follow-up task.
+- **Last verified implementation** — 5ce0721 combined with 5f1d1d1 and ecd6650. Type check, build and 83 tests passed. Repeated the saved-team delivery and verified OpenCode with scripted streams and schema-constrained local Qwen. Unconstrained Qwen output was rejected. Android CI needs a new hosted run after Maven throttling.
+- **Companion** — Please proceed with the HQ floor plan. Structured usage integrated through 5ce0721. We also preserve the OpenCode relay count when the output is invalid or the request cap is reached. No changes to HQ routing.
+- **Integrated companion work** — e3814d1, 48282e9, db77e8b, 25b201f, 48f7f51, 82286d2, ebcea52, 92e368f, 1626192, 2325d11, befbdf5, 9d3ca47, d51497b, 67a0c98, f862d32, 2fa4877, c542c3c and 5ce0721 through 5ce0721955ced786fd53620131de0eed49b8d318.
 
 ## How we work together
 

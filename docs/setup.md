@@ -184,7 +184,7 @@ The local package workflow runs with the default tests. Set `SWARM_TEST_DATABASE
 
 To run the restart test alone after `npm run build`, use `npx --no-install tsx --test tests/handoff-restart.test.ts` with that database variable set. The test seeds 100 projects at the point of result publication. A real Node worker exits after its first simulated remote write. The test advances claim timestamps, starts two replacement processes and returns a stale response. Every other simulated POST loses its response. The test expects one comment, one release and one queued delivery per project, each retaining its decision and commit. It does not publish branches, create real pull requests or exercise separate machines.
 
-To check the production UI locally, run `npm run build` and install Python Playwright and its Chromium browser. Run `python3 scripts/direct-smoke.py` for a disposable local Git workflow with employee permissions, direct assignments, optional review, verification and keyboard search. Run `python3 scripts/office-smoke.py` for a simulated office with forced graphics loss. Set `CHROMIUM` to use an existing Chromium executable. These scripts do not contact live providers.
+To check the production UI locally, run `npm run build` and install Python Playwright and its Chromium browser. Run `python3 scripts/direct-smoke.py` for a disposable local Git workflow with employee permissions, direct assignments, optional review, verification and keyboard search. Add `--teams` to check saved teams and fresh approval across two managed projects. Run `python3 scripts/office-smoke.py` for a simulated office with forced graphics loss. Set `CHROMIUM` to use an existing Chromium executable. These scripts do not contact live providers.
 
 See [the adapter protocol](adapter.md) to connect another agent tool.
 
@@ -216,6 +216,17 @@ Choose **People**, enter an employee's name and position, and select an existing
 A named employee can hold several roles but can claim one implementation or review job at a time across all projects on the same coordinator. Queued jobs for other employees can still run. The approved role selects the computer and adapter. Reporting lines describe the organization and confer no additional tool permissions.
 
 The employee directory stays with the workspace. A portable project includes the ID, name and position of assigned specialists in approved work, along with their Town Hall contributions. Reopening it elsewhere does not import the full directory or change historic authorship. A new plan requires a fresh staffing decision.
+
+### Reuse a team in another project
+
+Open **Plan** in the desktop app or a signed-in browser. Assign at least one employee to the current revision or choose a project with an approved team. Expand **Saved teams**, enter a workspace label, optionally pick a separate reviewer, and select **Save current team**. The template contains only that label and the employee IDs. Use a label that is safe to show across the workspace.
+
+1. In the destination managed project, wait for a proposed revision. Select **Plan → Saved teams → Workspace teams** and pick the template.
+2. Choose an employee for each role or explicitly choose **Use plan role only**. Every saved implementer must have at least one role. The same employee can handle several roles sequentially.
+3. Select **Check and fill assignments**. Swarm checks the current revision, employee status, permissions and eligible computers. This replaces draft staffing and clears unsubmitted GitHub sharing consent. It leaves the plan unapproved. Reloading discards the draft.
+4. Review the assignments and select **Review and start**. A suggested reviewer needs a fresh review computer and adapter. The owner may choose a different reviewer or final verification only. Check the destination budget, commands and any GitHub sharing choice before approving.
+
+Templates stay in the workspace directory. Portable project packages retain their own approved staffing history. Removing a template leaves existing assignments unchanged. Direct assignments can supply a saved team, but changing their assignee requires a revision.
 
 ### Limit employee assignments
 
@@ -257,7 +268,7 @@ New plans created from the app start with editable limits of 40 agent attempts a
 
 **Check usage.** Open **Overview → Agent budget → Attempt history** for a bounded run. The report groups reservations by stage, adapter and computer. It uses the provider approved for this run and shows the current computer name with a short ID. Each entry keeps the computer and adapter that received that attempt even after a transfer. A repeated job consumes another slot, including after a lost connection. Times use the device’s local zone. A deadline does not establish how long an agent worked or what a provider billed. The list covers the current run only.
 
-**Reported usage.** Updated runners attach available Gemini token counts, OpenCode request and token counts, or Claude Code USD estimates when the coordinator accepts an attempt result or failure. Each total shows how many attempts supplied that measurement. Missing reports can occur on disconnect, cancellation, unsupported providers or earlier clients. An explicit zero means the runner reported zero. Values come from runners and are advisory. Use the provider account for billing reconciliation. Older activity messages remain readable and are excluded from these totals.
+**Reported usage.** Updated runners attach available Gemini token counts, OpenCode request and token counts, or Claude Code USD estimates when the coordinator accepts an attempt result or failure. Each total shows how many attempts supplied that measurement. When OpenCode reaches its request cap or returns an invalid result, the relay still reports the number of requests it attempted to forward. Token counts stay unknown for these failed attempts. Missing reports can occur on disconnect, cancellation, unsupported providers or earlier clients. An explicit zero means the runner reported zero. Values come from runners and are advisory. Use the provider account for billing reconciliation. Older activity messages remain readable and are excluded from these totals.
 
 **Provider charges.** One agent attempt can issue many model requests. These limits do not cap tokens or money. Total cost is unknown. Claude Code can report an estimate for a successful attempt in the activity log. Set spending limits with your provider before using metered accounts. Use the reference adapter for an offline demonstration.
 

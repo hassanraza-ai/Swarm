@@ -109,6 +109,11 @@ export async function runOpenCode(adapter: OpenCode, job: AdapterJob, signal: Ab
     return result;
   } catch (error) {
     signal.throwIfAborted();
+    // A capped or malformed run may already have consumed model requests. The
+    // relay counts forwarded requests independently of the untrusted output.
+    const requests = relay?.count();
+    if (requests) progress('OpenCode failed after ' + requests + (requests === 1 ? ' model request' : ' model requests'),
+      { provider: 'opencode', requests });
     relay?.signal.throwIfAborted();
     if (error instanceof Error && /^(OpenCode |Use OpenCode )/.test(error.message)) throw error;
     throw new Error('Could not start OpenCode. Check the runner installation.');

@@ -225,6 +225,8 @@ test('two runners plan, recover a lease, verify Git work, and retry pull request
     assert.equal(directWork?.job.input.employee?.id, employeeId);
     assert.equal(directWork?.job.mode, 'implement');
     await ok(directPath + '/cancel', {});
+    assert.equal((await phone('/team-templates', 'GET', android, credential)).status, 403);
+    assert.equal((await phone('/team-templates', 'POST', ios, credential, {})).status, 403);
     const settings = await (await phone('/workspace', 'GET', ios, credential)).json();
     assert.equal(settings.managePhones, false);
     const pause = { paused: true, version: settings.control.version };
@@ -279,6 +281,21 @@ test('two runners plan, recover a lease, verify Git work, and retry pull request
     assert.equal(await claim(alpha), null);
     assert.equal((await request(path + '/approve', { revisionId: randomUUID() })).status, 409);
     const hire = await ok<{ id: string }>('/employees', { name: 'Atlas', title: 'Writer' });
+    const template = { name: 'Delivery', members: [hire.id], reviewerId: employeeId };
+    const library = '/team-templates';
+    assert.equal((await request(library, undefined, alpha.token)).status, 401);
+    assert.equal((await request(library, { ...template, approved: true })).status, 422);
+    const saved = await ok(library, template);
+    assert.deepEqual(await ok(library), [{ id: saved.id, ...template }]);
+    const mapping = { revisionId: review.revisions[0].id, templateId: saved.id,
+      people: [{ roleId: 'writer-a', employeeId: hire.id }] };
+    assert.equal((await request('/projects/' + separate + '/team-preview', mapping)).status, 409);
+    assert.deepEqual(await ok(path + '/team-preview', mapping),
+      { revisionId: mapping.revisionId, people: mapping.people, reviewerId: employeeId });
+    assert.deepEqual(await view(), review);
+    await ok(library + '/' + saved.id + '/remove', {});
+    assert.equal((await request(path + '/team-preview', mapping)).status, 404);
+    assert.deepEqual(await ok(library), []);
     assert.equal((await request(path + '/approve', { revisionId: review.revisions[0].id,
       mailbox: { ...destination, repositoryId: 99 } })).status, 409);
     const installation = { id: webhook.installationId };
