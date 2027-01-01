@@ -297,10 +297,17 @@ test('two runners plan, recover a lease, verify Git work, and retry pull request
     assert.equal(await sendEvent(event, deliveryId), 202);
     assert.equal(await sendEvent(event, deliveryId), 202);
     assert.equal(await sendEvent(event), 202);
-    const source = { ...destination, async readReply(issue: number, comment: string, author: string) {
+    const source = { ...destination, async readReply(issue: number, marker: string, comment: string, author: string) {
+      assert.equal(marker, 'swarm-' + target.id);
       assert.deepEqual([issue, comment, author], [target.issue, '123', '19']);
       return { text: 'Approved. Please check the title.', login: 'fixture-human' };
     } };
+    assert.equal(await ingestReply(db, { ...destination, async readReply() {
+      throw new Error('Issue identity changed.');
+    } }), true);
+    assert.equal((await view()).discussion.some(post => post.kind === 'github'), false);
+    assert.equal(await ingestReply(db, source), false);
+    await db.query('UPDATE github_replies SET retry_at=now() WHERE delivery=$1', [deliveryId]);
     assert.equal(await ingestReply(db, source), true);
     assert.equal(await ingestReply(db, source), false);
     const discussion = (await view()).discussion.filter(post => post.kind === 'github');
@@ -320,7 +327,8 @@ test('two runners plan, recover a lease, verify Git work, and retry pull request
     assert.equal(await scanReplies(db, scanner), true);
     assert.deepEqual((await Promise.all([scanReplies(db, scanner), scanReplies(db, scanner)])).sort(), [false, true]);
     assert.equal(await sendEvent({ ...event, comment: { ...event.comment, id: 124 } }), 202);
-    assert.equal(await ingestReply(db, { ...destination, async readReply(issue, comment, author) {
+    assert.equal(await ingestReply(db, { ...destination, async readReply(issue, marker, comment, author) {
+      assert.equal(marker, 'swarm-' + target.id);
       assert.deepEqual([issue, comment, author], [target.issue, '124', '19']);
       return { text: 'Recovered after restart', login: 'fixture-human' };
     } }), true);

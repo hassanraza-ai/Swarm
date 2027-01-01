@@ -65,10 +65,11 @@ export function mountReplies(router: Router, pool: Pool, config: Webhook) {
 }
 
 export type ReplyReader = Destination & {
-  readReply: (issue: number, commentId: string, authorId: string) => Promise<{ login: string; text: string } | null>;
+  readReply: (issue: number, marker: string, commentId: string, authorId: string) => Promise<{ login: string; text: string } | null>;
 };
 
 interface Receipt {
+  thread_id: string;
   delivery: string;
   comment_id: string;
   author_id: string;
@@ -93,7 +94,7 @@ export async function ingestReply(pool: Pool, source: ReplyReader) {
     RETURNING r.*,c.project_id,c.generation`, [String(source.repositoryId), source.repository]);
   if (!row) return false;
   let comment;
-  try { comment = await source.readReply(row.issue, row.comment_id, row.author_id); }
+  try { comment = await source.readReply(row.issue, 'swarm-' + row.thread_id, row.comment_id, row.author_id); }
   catch {
     const delay = Math.min(3600, 15 * 2 ** Math.min(row.attempts, 8));
     await pool.query('UPDATE github_replies SET retry_at=$3 WHERE delivery=$1 AND attempts=$2 AND state=\'pending\'',

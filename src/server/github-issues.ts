@@ -72,20 +72,24 @@ export function issueClient(config: Destination & { botId: number }, authorize: 
         metadata.full_name.toLowerCase() !== repository.toLowerCase()) throw new Error('Coordination repository changed.');
     return api;
   }
-  return { repository, repositoryId, async listReplies(issue, marker, page) {
-    const api = await connection();
-    const path = '/issues/' + issue;
-    const ticket = resource.parse(await api(path));
+  async function verifyThread(api: Awaited<ReturnType<typeof connection>>, issue: number, marker: string) {
+    const ticket = resource.parse(await api('/issues/' + issue));
     if (checkIssue(ticket, botId) !== issue || !ticket.body?.endsWith('<!-- ' + marker + ':issue -->'))
       throw new Error('Issue identity changed.');
+  }
+  return { repository, repositoryId, async listReplies(issue, marker, page) {
+    const api = await connection();
+    await verifyThread(api, issue, marker);
+    const path = '/issues/' + issue;
     const rows = z.array(z.object({
       id: z.number().int().positive(),
       user: z.object({ type: z.string(), id: z.number().int().positive() }).nullable(),
     })).max(100).parse(await api(path + '/comments?per_page=100&page=' + page));
     return { more: rows.length === 100, comments: rows.flatMap(row => row.user?.type === 'User'
       ? [{ commentId: String(row.id), authorId: String(row.user.id) }] : []) };
-  }, async readReply(issue, commentId, authorId) {
+  }, async readReply(issue, marker, commentId, authorId) {
     const api = await connection();
+    await verifyThread(api, issue, marker);
     const value = z.object({
       id: z.number().int(), body: z.string(), issue_url: z.string(),
       user: z.object({ login: z.string().min(1).max(80), id: z.number().int(), type: z.string() }).nullable(),
@@ -98,11 +102,7 @@ export function issueClient(config: Destination & { botId: number }, authorize: 
   }, async publish(item) {
     const api = await connection();
     const path = item.issue ? '/issues/' + item.issue + '/comments' : '/issues';
-    if (item.issue) {
-      const issue = resource.parse(await api('/issues/' + item.issue));
-      if (checkIssue(issue, botId) !== item.issue || !issue.body?.endsWith('<!-- ' + item.marker + ':issue -->'))
-        throw new Error('Issue identity changed.');
-    }
+    if (item.issue) await verifyThread(api, item.issue, item.marker);
     const key = item.marker + (item.issue ? ':result' : ':issue');
     const matches = (row: z.infer<typeof resource>) => row.user?.id === botId && row.body?.endsWith('<!-- ' + key + ' -->');
     if (item.reconcile) {

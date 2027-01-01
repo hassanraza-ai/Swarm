@@ -54,15 +54,17 @@ test('the GitHub client binds results to the correct bot, thread and operation w
 
 test('incoming canonical replies must match the signed author, issue and repository', async () => {
   const client = issueClient(destination, async () => 'fixture', async url => {
+    if (String(url).endsWith('/issues/17')) return Response.json(issue);
+    if (String(url).endsWith('/issues/18')) return Response.json({ ...issue, number: 18 });
     if (String(url).endsWith('/issues/comments/123')) return Response.json({
       id: 123, body: 'Visible columns only', issue_url: 'https://api.github.com/repos/fixture/private/issues/17',
       user: { type: 'User', id: 99, login: 'fixture-user' },
     });
     return Response.json(metadata);
   });
-  assert.deepEqual(await client.readReply(17, '123', '99'), { text: 'Visible columns only', login: 'fixture-user' });
-  assert.equal(await client.readReply(18, '123', '99'), null);
-  assert.equal(await client.readReply(17, '123', '72'), null);
+  assert.deepEqual(await client.readReply(17, operation.marker, '123', '99'), { text: 'Visible columns only', login: 'fixture-user' });
+  assert.equal(await client.readReply(18, operation.marker, '123', '99'), null);
+  assert.equal(await client.readReply(17, operation.marker, '123', '72'), null);
 });
 
 test('recovery checks the linked issue before listing human replies and counts bots when paginating', async () => {
@@ -82,4 +84,18 @@ test('recovery checks the linked issue before listing human replies and counts b
   assert.equal(requests, 0);
   assert.deepEqual(await client.listReplies(17, 'swarm-operation', 3),
     { more: true, comments: [{ commentId: '10', authorId: '7' }] });
+});
+
+test('reply import rechecks the live bot issue even after a valid notification or scan', async () => {
+  for (const changes of [{ state: 'closed' }, { number: 42 }, { user: { id: 77 } },
+    { body: 'Removed marker' }, { pull_request: {} }]) {
+    const paths: string[] = [];
+    const client = issueClient(destination, async () => 'fixture', async url => {
+      const path = new URL(String(url)).pathname;
+      paths.push(path);
+      return Response.json(path.endsWith('/issues/17') ? { ...issue, ...changes } : metadata);
+    });
+    await assert.rejects(client.readReply(17, operation.marker, '123', '99'), /coordination issue|identity changed/);
+    assert.deepEqual(paths, ['/repos/fixture/private', '/repos/fixture/private/issues/17']);
+  }
 });
