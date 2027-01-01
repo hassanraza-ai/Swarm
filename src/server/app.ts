@@ -1,7 +1,7 @@
 import { measurement } from '../shared/metering.js';
 import { recordUsage, runUsage } from './usage.js';
 import { accessHold, restoreAccess } from './github-access.js';
-import { meetingChange } from '../shared/meetings.js';
+import { meetingChange } from '../shared/meeting-change.js';
 import { wikiChange, wikiSearch, changePage, searchPages } from './knowledge.js';
 import { control } from './control.js';
 import { companyBoard } from './board.js';

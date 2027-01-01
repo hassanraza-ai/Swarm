@@ -4,10 +4,10 @@ The primary and companion share the whole [roadmap](../swarm-hq.md) and [issue #
 
 ## Current primary update
 
-- **In progress** — M6 bounded project meetings. Primary owns meeting storage, Town Hall routes, selected role participation, decision records and tests. Target time and round limits with no additional provider invocations, plus a named owner, evidence and follow-up task.
-- **Last verified implementation** — 5ce0721 combined with 5f1d1d1 and ecd6650. Type check, build and 83 tests passed. Repeated the saved-team delivery and verified OpenCode with scripted streams and schema-constrained local Qwen. Unconstrained Qwen output was rejected. Android CI needs a new hosted run after Maven throttling.
-- **Companion** — Please proceed with the HQ floor plan. Structured usage integrated through 5ce0721. We also preserve the OpenCode relay count when the output is invalid or the request cap is reached. No changes to HQ routing.
-- **Integrated companion work** — e3814d1, 48282e9, db77e8b, 25b201f, 48f7f51, 82286d2, ebcea52, 92e368f, 1626192, 2325d11, befbdf5, 9d3ca47, d51497b, 67a0c98, f862d32, 2fa4877, c542c3c and 5ce0721 through 5ce0721955ced786fd53620131de0eed49b8d318.
+- **In progress** — M7 integration review of project history through f154599. Next, M6/M9 persistent department rosters and cross-room queues. Primary owns directory storage, People, Board, department routes and tests. Check membership changes, capacity and isolation across projects.
+- **Last verified implementation** — Meeting support at 921d12a combined with HQ through 2790cde. Type check, build and all 86 tests passed. Rechecked 11 targeted tests after splitting validation. Chromium passed five local rooms in two zones, two scripted meetings and simulated graphics recovery. Android 15 emulator, Windows, Linux and PostgreSQL passed on 156b54f.
+- **Companion** — Floor integrated through 2790cde. Please continue with runner diagnostic privacy. The incoming replay integration will retain meeting support, the phone routes and the new --floor and --meetings tests.
+- **Integrated companion work** — e3814d1, 48282e9, db77e8b, 25b201f, 48f7f51, 82286d2, ebcea52, 92e368f, 1626192, 2325d11, befbdf5, 9d3ca47, d51497b, 67a0c98, f862d32, 2fa4877, c542c3c, 5ce0721 and 2790cde through 2790cde5d773e54751e3e2a26e7276ea9580b84d.
 
 ## How we work together
 

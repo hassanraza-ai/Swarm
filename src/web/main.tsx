@@ -1,4 +1,5 @@
 import { SavedTeams } from './teams.js';
+import { Headquarters } from './headquarters.js';
 import { DirectFields, directInput } from './direct.js';
 import { ProjectTabs, useRoomTabs } from './tabs.js';
 import { Meetings } from './meetings.js';
@@ -22,7 +23,7 @@ import { People } from './people.js';
 import type { Employee, ProjectSetup } from '../shared/protocol.js';
 import type { CompanyControl, JobView, Phase, ProjectSummary, ProjectView, RunnerView } from '../shared/views.js';
 import { Team, Tools, TownHall } from './town-hall.js';
-import { Inbox, RoomPicker, sections, type RoomState } from './rooms.js';
+import { attention, Inbox, RoomPicker, sections, type RoomState } from './rooms.js';
 import { Office } from './office.js';
 import { TeamBoard } from './board.js';
 import { desksFor } from './desks.js';
@@ -466,6 +467,7 @@ function App() {
   const [employees, setEmployees] = useState<Employee[]>([]);
   const { tabs, sync: syncTabs, clear: clearTabs, forget, pin, updateRoom } = useRoomTabs();
   const [path, setPath] = useState(location.pathname);
+  const [highlight, chooseRoom] = useState('');
   const [employeeFilter, filterEmployee] = useState('');
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const [runners, setRunners] = useState<RunnerView[]>([]);
@@ -495,7 +497,7 @@ function App() {
   }, []);
   function signOut() {
     setAuth('out');
-    clearTabs(); filterEmployee(''); setEmployees([]);
+    clearTabs(); chooseRoom(''); filterEmployee(''); setEmployees([]);
     setProjects([]); setRunners([]); setView(null);
     setWorkspace({ local: false, signIn: true });
     setError('');
@@ -602,22 +604,29 @@ function App() {
           : <p className="muted">Loading project…</p> : <>
             <header className="page-title"><div><h1>Headquarters</h1><p>Manage teams and decisions across project rooms.</p></div>
               <div className="inline wrap">{workspace.local && <Button secondary onClick={() => navigate('/projects/open')}>Open .swarm project</Button>}
-                <Button onClick={() => navigate('/projects/new')}>+ New project</Button></div></header>
-            {workspace.control && !workspace.control.paused && <DispatchControl state={workspace.control} refresh={refresh}/>}
-            {!!projects.length && <>
+                {!!projects.length && <Button onClick={() => document.getElementById('attention')?.focus()}>
+                  View decisions ({attention(projects).length})
+                </Button>}</div></header>
+            {projects.length ? <Headquarters projects={projects} runners={runners} order={tabs.map(tab => tab.id)}
+              phases={labels} selected={highlight} choose={chooseRoom} paused={!!workspace.control?.paused}
+              stale={workspaceStale} open={openCard} resume={id => navigate('/projects/' + id)}
+              enter={id => {
+                chooseRoom(id);
+                updateRoom(id, { section: 'Office', zoomed: false });
+                navigate('/projects/' + id);
+              }}>
               <Inbox projects={projects} employees={employees} open={(id, section, key) => {
+                chooseRoom(id);
                 updateRoom(id, { section, filter: '', traceKey: undefined });
                 navigate('/projects/' + id + (key ? '#task/' + key : ''));
               }}/>
-              <h2 className="rooms-title">Project rooms</h2>
-            </>}
-            {projects.length ? <div className="project-grid">{projects.map(project => <button className="panel project-card" key={project.id}
-              onClick={() => navigate('/projects/' + project.id)}><Status phase={project.phase}/><strong>{project.name}</strong>
-              <span>{shortRepo(project.repository)}</span><small>Updated {time(project.updatedAt)}</small></button>)}</div> :
+              {workspace.control && !workspace.control.paused && <DispatchControl state={workspace.control} refresh={refresh}/>}
+            </Headquarters> : <>
+              {workspace.control && !workspace.control.paused && <DispatchControl state={workspace.control} refresh={refresh}/>}
               <section className="panel empty"><div className="empty-icon"><Mark/></div><h2>Start your first project</h2>
                 <p>{workspace.local ? 'Create a .swarm project to start recording its history.' : 'Connect a runner, then bring in a GitHub repository for your agents to plan and deliver.'}</p>
                 <Button onClick={() => navigate(runners.length ? '/projects/new' : '/runners')}>
-                  {runners.length ? 'Create a project' : 'Connect a runner'}</Button></section>}
+                  {runners.length ? 'Create a project' : 'Connect a runner'}</Button></section></>}
           </>}
       </main>
     </div>

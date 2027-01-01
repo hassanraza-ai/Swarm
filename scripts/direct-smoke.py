@@ -5,6 +5,7 @@ employee permissions and Git commits stay under a temporary SWARM_HOME.
 Set CHROMIUM to use an existing Chromium executable. Pass --teams to test
 reusing a roster across managed projects instead of direct assignments.
 Pass --meetings to exercise the Town Hall relay during direct assignments.
+Pass --floor to test five rooms in 3D and 2D using software WebGL.
 """
 
 import argparse
@@ -226,7 +227,61 @@ def exercise_team(page, url, api, width, runner, worker, reviewer):
     print(width, "delivered with 3 independent reviews", result["project"]["delivery"]["sha"])
 
 
-def run(home, teams, meetings):
+def exercise_floor(browser, url, api, runner, worker):
+    rooms = {}
+    for name in ["Research", "Engineering", "Mobile", "Operations", "Customer success"]:
+        check = dict(executable="node", args=["-e", "require('node:fs').accessSync('swarm-demo/direct.txt')"])
+        setup = dict(name=name, repository="local", branch="main", objective="Check " + name, constraints="",
+                     lead=dict(runnerId=runner, adapter="reference"), runnerIds=[runner], publisherId=runner,
+                     limits=dict(attempts=1, minutes=5),
+                     direct=dict(employeeId=worker, acceptance=["Title is present"], check=check))
+        rooms[name] = api("projects", setup)["id"]
+    for _ in range(240):
+        if all(p["phase"] == "review" for p in api("projects")):
+            break
+        time.sleep(.25)
+    assert all(p["phase"] == "review" for p in api("projects"))
+    for width in (1366, 375):
+        page = browser.new_page(viewport={"width": width, "height": 960}, reduced_motion="reduce")
+        errors = []
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.set_default_timeout(18000)
+        page.goto(url)
+
+        def click(label):
+            page.get_by_role("button", name=label, exact=True).click()
+
+        click("3D floor")
+        expect(page.locator(".lobby-map.mapped")).to_be_visible()
+        labels = page.locator(".lobby-map button strong")
+        expect(labels).to_have_count(4)
+        page.wait_for_function("Array.from(document.querySelectorAll('.lobby-map button')).every(b => b.style.left)")
+        first = labels.all_text_contents()
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+        for idx, name in enumerate(first):
+            labels.nth(idx).click()
+            expect(page.locator(".room-summary h2")).to_have_text(name)
+        click("Next zone")
+        expect(labels).to_have_count(1)
+        name = labels.inner_text()
+        assert set(first + [name]) == set(rooms)
+        click("Open office →")
+        page.wait_for_url(url + "/projects/" + rooms[name])
+        expect(page.get_by_role("button", name="Office", exact=True)).to_have_attribute("aria-current", "page")
+        click("HQ")
+        expect(labels).to_have_count(1)
+        click("Previous zone")
+        expect(labels).to_have_text(first)
+        click("2D list")
+        expect(page.locator("canvas")).to_have_count(0)
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+        assert not errors, errors
+        print(width, first, name, "3D and 2D zones, office routing passed")
+        page.close()
+    assert all(p["budget"]["used"] == 0 and p["phase"] == "review" for p in api("projects"))
+
+
+def run(home, teams, meetings, floor):
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
         port = listener.getsockname()[1]
@@ -265,9 +320,13 @@ def run(home, teams, meetings):
         worker = api("employees", dict(name="Sam", title="Developer"))["id"]
         reviewer = api("employees", dict(name="Ava", title="Reviewer"))["id"]
         with sync_playwright() as playwright:
-            browser = playwright.chromium.launch(executable_path=os.getenv("CHROMIUM"), args=["--disable-webgl"])
+            graphics = ["--enable-unsafe-swiftshader", "--use-gl=angle", "--use-angle=swiftshader"]
+            browser = playwright.chromium.launch(executable_path=os.getenv("CHROMIUM"),
+                                                 args=graphics if floor else ["--disable-webgl"])
             paths = {}
             try:
+                if floor:
+                    return exercise_floor(browser, url, api, runner, worker)
                 for width in (375, 1360):
                     page = browser.new_page(viewport={"width": width, "height": 812}, reduced_motion="reduce")
                     if teams:
@@ -291,6 +350,7 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--teams", action="store_true")
     mode.add_argument("--meetings", action="store_true")
+    mode.add_argument("--floor", action="store_true")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as home:
-        run(home, args.teams, args.meetings)
+        run(home, args.teams, args.meetings, args.floor)

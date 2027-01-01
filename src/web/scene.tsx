@@ -1,3 +1,4 @@
+import { useSceneHost } from './renderer.js';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { useLayoutEffect, useRef } from 'react';
 import { Vector3, type Group } from 'three';
@@ -162,13 +163,7 @@ function Room({ desks, selected, select, showWall, zoomed, angle, labels, screen
 type Props = { ready: () => void; fail: () => void; desks: Desk[]; angle: number; zoomed: boolean; selected: string; select: (id: string, zoomed?: boolean) => void; wall: Wall; showWall: () => void };
 export default function Scene(props: Props) {
   const screen = useRef<HTMLDivElement>(null);
-  const stage = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const element = stage.current!;
-    // Context loss does not bubble and is not a React render exception.
-    element.addEventListener('webglcontextlost', props.fail, true);
-    return () => element.removeEventListener('webglcontextlost', props.fail, true);
-  }, [props.fail]);
+  const stage = useSceneHost(props.fail);
   const { counts, items, stale } = props.wall;
   const labels = useRef<(HTMLSpanElement | null)[]>([]);
   return <div ref={stage} className="scene" aria-hidden="true">
