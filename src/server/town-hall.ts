@@ -1,3 +1,4 @@
+import { discussionPageSize, type DiscussionPage } from '../shared/discussion-history.js';
 import { randomUUID } from 'node:crypto';
 import { completionSchemas, type JobInput, type Mode, type TownHallMessage, type TownHallPost } from '../shared/protocol.js';
 import type { Database } from './db.js';
@@ -58,6 +59,19 @@ export async function posts(db: Database, projectId: string, limit?: 24 | 150): 
     discussion + ' ORDER BY created_at DESC,id DESC' + (limit ? ' LIMIT ' + limit : ''),
     [projectId]);
   return rows.reverse().map(viewPost);
+}
+
+// Every page includes its first ID. Resolve both fields of the ordering
+// key in SQL to preserve timestamp precision and reject foreign cursors.
+export async function discussionPage(db: Database, project: string, through: string): Promise<DiscussionPage> {
+  const { rows } = await db.query<StoredPost>(`
+    ${discussion}
+      AND (p.created_at, p.id) <= (
+        SELECT created_at, id FROM town_hall_posts WHERE project_id=$1 AND id=$2
+      )
+    ORDER BY p.created_at DESC, p.id DESC LIMIT ${discussionPageSize + 1}`, [project, through]);
+  requireCondition(rows.length, 'This discussion position is unavailable. Reopen the history.', 422);
+  return { posts: rows.slice(0, discussionPageSize).map(viewPost), older: rows[discussionPageSize]?.id ?? null };
 }
 
 export async function postsAfter(db: Database, projectId: string, after?: string): Promise<TownHallPost[]> {

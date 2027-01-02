@@ -113,6 +113,7 @@ test('GitHub sign-in binds browser and role, consumes state once and restricts v
     { role: 'report-viewer', local: false, signIn: true, githubLogin: 'fixture-owner' });
   assert.equal((await request('company/digest', ticket)).status, 200);
   for (const route of ['company/usage', 'workspace/activity', 'department', 'projects', 'projects/hidden/wiki/sharing',
+    'projects/' + randomUUID() + '/town-hall/history?through=' + randomUUID(),
     'runners', 'employees', 'phones', 'runbooks', 'board', 'company/control', 'team-templates']) {
     assert.equal((await request(route, ticket)).status, 403, route);
   }

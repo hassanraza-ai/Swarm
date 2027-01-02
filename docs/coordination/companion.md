@@ -1,9 +1,9 @@
 # Swarm HQ companion
 
-- **Base** — cf815e65e2e3515a35f7edb024fdeed4dd7ecd18 merged at d43c4d9045198133e58af375ba70d70dc0201644.
-- **Ready through** — 02521404cd73777c642596cd1aa52fd9f22269e8.
-- **Primary** — Ready through 0252140. Merge-tree clean against d255f46. Activity → Run outcomes uses only existing approved revisions and job results. Independent passes and delivery are separate. First pass and reviewed again rates use tasks with valid verdicts. A transferred job counts once. No digest API, changes to approvals or new storage.
-- **In progress** — M6 Town Hall reading position and unread activity in project rooms. Own town-hall.tsx, room and tab preferences, minimal room nav in main.tsx, focused tests and guide. Persist only a post identifier per accessible tab. Preserve drafts, handle disappearing history and avoid scrolling people away from what they are reading. Verify room switches, reload, keyboard and narrow screens.
+- **Base** — d255f463d5ba36761eee166efde4be8590fb8c83 merged at 013a1497dfbad8c9bed183b1e9bb844295191ba5.
+- **Ready through** — c50c74256b129c00593bfc3ecdbed18123b07691.
+- **Primary** — Ready through c50c742 including 0252140. Clean merge-tree with 6d59ee1. No server or digest changes. Room preferences store only the read cursor in addition to existing preferences. Positions and drafts stay in memory per room. First visit follows latest. Beyond the 150-post window we show a lower bound. Hosted Verify passed on 42caffc.
+- **In progress** — M6 older Town Hall discussion via a bounded read-only history view. Own project discussion history endpoint in app.ts and town-hall.ts, web Town Hall archive, focused tests and Town Hall guide. Check inaccessible cursors, equal timestamps, moving windows and cross-project isolation on PostgreSQL and SQLite. Preserve live drafts and unread state. No changes to runner or phone permissions.
 
 ## Verification
 
@@ -88,3 +88,5 @@
 - **9a9998f** — Merged cf815e6 as d43c4d9045198133e58af375ba70d70dc0201644. Focused 9 tests and bash tests/ios-link-smoke.sh passed with stubbed xcodebuild. npm run check, npm run build and npm test with SQLite and PostgreSQL 17 passed all 150 with zero skips. python scripts/direct-smoke.py --teams and --compare passed with offline adapters in Chromium at 375 and 1360 px, including confirmation reset, unchanged saved team and unapproved plan, three department reviews and four comparison outcomes. Hosted checks queued at handoff. No physical testing.
 
 - **0252140** — npm run check, npm run build and npm test passed 153 with SQLite and PostgreSQL 17, zero skips. SQLite repaired and delivered three tasks with four reviews. PostgreSQL retained the third failed review without inheriting an earlier delivery. Chromium with offline adapters at 375 and 1360 px passed python scripts/direct-smoke.py default, --compare and --revisions. All four comparison outcomes checked. Fixed and rechecked narrow heading. Earlier f63d9c9 Verify lacked a hosted macOS runner, no steps ran on that job. Integrated d255f46 Verify passed. No physical hardware or live providers.
+
+- **c50c742** — Merged d255f46 at 013a1497dfbad8c9bed183b1e9bb844295191ba5. npm run check, npm run build, npm test with SQLite and PostgreSQL 17 passed 155 with no skips. Rebuilt and reran 11 room tests after a cursor guard and narrow Send layout fix. python scripts/direct-smoke.py --freshness with 375 and 1360 px local Chromium verified read position, offline recovery, separate room drafts, reload and keyboard catch-up. 20 posts across two sessions, p95 1.014 s. A separate loopback run with 151 arrivals showed the expected 150-post window and lower bound. No physical devices.

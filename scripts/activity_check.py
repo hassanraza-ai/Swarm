@@ -122,3 +122,59 @@ def exercise_activity(browser, url, api, runner, worker):
     expect(reader.locator(".hall-message[data-unread]")).to_contain_text("Catch up after switching rooms")
     assert not errors, errors
     print("Independent room cursors and drafts passed")
+
+    writer.get_by_role("button", name="Overview", exact=True).click()
+    exercise_archive(reader, api, room, errors)
+    exercise_archive(writer, api, room, errors)
+
+
+def exercise_archive(page, api, room, errors):
+    width = page.viewport_size["width"]
+    hall = page.get_by_role("button", name="Town Hall", exact=True)
+    hall.press("Enter")
+    draft = page.get_by_label("Message to Town Hall")
+    draft.fill("Private unsent archive draft")
+    page.get_by_role("button", name="Overview", exact=True).press("Enter")
+    if width == 375:
+        for i in range(151):
+            api(room + "/town-hall", dict(text=f"Archive entry {i}"))
+        expect(hall.locator(".hall-badge")).to_have_text("150+", timeout=10000)
+    else:
+        expect(page.locator(".hall-badge")).to_have_text("150+")
+    hall.press("Enter")
+    expect(page.locator(".hall-unread")).to_contain_text("At least 150 unread posts")
+    boundary = page.locator(".hall-message[data-unread]").get_attribute("id")
+    launch = page.get_by_role("button", name="History", exact=True)
+    launch.press("Enter")
+    archive = page.get_by_role("dialog", name="Town Hall history")
+    items = archive.locator("article")
+    expect(items).to_have_count(25)
+    snapshot = items.all_text_contents()
+    assert "Private unsent" not in str(snapshot)
+    assert archive.evaluate("node => node.scrollWidth <= node.clientWidth + 1")
+    api(room + "/town-hall", dict(text=f"New arrival at {width}"))
+    expect(page.locator(".hall-text").last).to_have_text(f"New arrival at {width}")
+    history_path = "**/api/v1/" + room + "/town-hall/history?*"
+    page.route(history_path, lambda route: route.fulfill(status=503, json={"error": "temporary"}), times=1)
+    archive.get_by_role("button", name="Older", exact=True).press("Enter")
+    expect(archive.get_by_role("alert")).to_contain_text("Could not load")
+    expect(items).to_have_count(0)
+    archive.get_by_role("button", name="Retry").press("Enter")
+    expect(archive.get_by_role("status")).to_contain_text("Page 2")
+    expect(items).to_have_count(25)
+    assert not set(snapshot).intersection(items.all_text_contents())
+    archive.get_by_role("button", name="Newer", exact=True).press("Enter")
+    expect(archive.get_by_role("status")).to_contain_text("Page 1")
+    assert items.all_text_contents() == snapshot
+    archive.get_by_label("Discussion page").select_option(label="Page 6")
+    expect(archive.get_by_role("status")).to_contain_text("Page 6")
+    archive.get_by_role("button", name="Older", exact=True).press("Enter")
+    expect(archive.get_by_role("status")).to_contain_text("Page 7")
+    expect(archive).to_contain_text("Archive entry 0")
+    page.keyboard.press("Escape")
+    expect(launch).to_be_focused()
+    expect(draft).to_have_value("Private unsent archive draft")
+    expect(page.locator(".hall-unread")).to_contain_text("At least 150 unread posts")
+    assert page.locator(".hall-message[data-unread]").get_attribute("id") != boundary
+    assert not errors, errors
+    print(width, "history beyond the live feed, moving window, keyboard, draft and unread state passed")

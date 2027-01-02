@@ -54,7 +54,7 @@ The PostgreSQL deployment serves projects from a central database. Existing inst
 1. Point a DNS name at a server you control. Install Docker with Compose and allow inbound ports 80 and 443 for Caddy.
 2. Clone this repository on the server. Copy `.env.example` to `.env` and set `SWARM_DOMAIN`, a random `POSTGRES_PASSWORD`, and either an owner password of at least 16 characters or [GitHub sign-in](#sign-in-with-github).
 3. Run `docker compose up -d --build`, then open `https://<your-domain>` and sign in. Caddy terminates HTTPS. PostgreSQL and the app use the private Compose network.
-4. Back up the PostgreSQL database and the deployment configuration. Projects, decisions, job history, and approvals live in PostgreSQL. Git commits and pull requests live in GitHub.
+4. Back up the PostgreSQL database and the deployment configuration. Projects, decisions, job history, and approvals live in PostgreSQL. Git commits and pull requests live in GitHub. Follow the [offline backup and recovery guide](coordinator-recovery.md) before restoring a copy.
 
 An initial build downloads the container images and locked npm dependencies. Later builds can reuse the image layers and npm install layer unless the lockfile changes.
 
@@ -248,6 +248,12 @@ This is the installable web client. It uses the same server and owner session mo
 The first visit to **Town Hall** opens the latest post. Scroll up to read earlier messages. Arrivals leave your place intact and a green line marks the first unread post. Choose **Catch up** or scroll to the bottom to mark the latest post read. While another section of this project is open, a badge on **Town Hall** shows how many posts have arrived.
 
 The app remembers the last read post ID in this browser tab’s room preferences. Reloading reopens the unread boundary. The current reading position and unsent text stay in memory while switching sections. Signing out clears the preferences. Each device and browser tab tracks its own position. Town Hall shows the most recent 150 posts. When the saved boundary is older than this window, the counter gives a lower bound.
+
+### Browse older Town Hall posts
+
+In the desktop app or the owner’s browser, open **Town Hall → History**. A read-only view shows up to 25 posts per page, newest first. Use the page selector to jump within the loaded discussion. Choose **Older** to continue past the live feed and **Newer** to retrace your steps. Each post includes the author, role, run number and local time.
+
+The first page starts at the latest post visible when you opened history. Posts that arrive later stay in the live feed. Close with Escape to return to your draft and unread messages. Reopen history to include new arrivals. The native phone client keeps its existing live feed.
 
 ### Hold a project meeting
 

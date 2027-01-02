@@ -1,0 +1,17 @@
+.discussion-history[open] {
+  display: flex; flex-direction: column; width: min(650px, 95vw); max-height: 92dvh; overflow-wrap: anywhere;
+}
+.discussion-history .history-controls {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px; margin-bottom: 10px;
+}
+.history-controls select { min-width: 0; min-height: 44px; }
+.history-posts { overflow-y: auto; overscroll-behavior: contain; margin-top: 10px; min-height: 80px; }
+.history-posts article { border-top: 1px solid var(--line); padding: 12px 8px; }
+.history-posts small { display: block; margin: 4px 0; }
+.history-posts p { margin: 6px 0 0; color: var(--ink); }
+.hall-room-header .hall-count { text-align: right; }
+.hall-room-header .hall-count button { display: block; margin-left: auto; min-height: 36px; }
+@media (max-width: 450px) {
+  .discussion-history .button { padding-inline: 10px; }
+  .history-controls select { padding-inline: 5px; }
+}

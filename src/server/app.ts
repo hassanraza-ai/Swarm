@@ -1,3 +1,4 @@
+import { discussionPage } from './town-hall.js';
 import { Digest } from './digest.js';
 import { readSharing, changeSharing, sharingChange } from './wiki-grants.js';
 import { changeRoutine, readRoutine, routineChange } from './routines.js';
@@ -470,6 +471,11 @@ export function createApp(db: Pool | LocalStore, options: Options) {
     const project = id.parse(req.params.id), change = meetingChange.parse(req.body);
     await act(db => workflow.meeting(db, project, change), { project });
     res.json({ ok: true });
+  });
+  owner.get('/projects/:id/town-hall/history', async (req, res) => {
+    const project = id.parse(req.params.id);
+    const { through } = z.strictObject({ through: id }).parse(req.query);
+    res.json(await act(db => discussionPage(db, project, through), { project, readOnly: true }));
   });
   owner.post('/projects/:id/town-hall', async (req, res) => {
     const projectId = id.parse(req.params.id);
