@@ -50,3 +50,5 @@ jobs:
       - run: npm run build
       - run: npm test
       - run: docker compose config --quiet
+      - name: Exercise two isolated workspaces and offline database recovery
+        run: node scripts/coordinator-drill.mjs

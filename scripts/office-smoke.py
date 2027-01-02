@@ -2,13 +2,16 @@
 
 Run npm run build, install Python Playwright and its Chromium browser, then
 python scripts/office-smoke.py. Set CHROMIUM to use an existing executable.
-No workspace, provider, network service or physical GPU is required.
+Pass --team for 20 employees, the lead and a five-second camera sample.
+Pass --hardware to leave Chromium graphics selection alone. Check the printed
+renderer before interpreting the sample. No provider or network is required.
 """
 
 from datetime import datetime, timezone
 import os
 from pathlib import Path
 import re
+import sys
 from urllib.parse import urlparse
 
 from playwright.sync_api import expect, sync_playwright
@@ -17,7 +20,89 @@ from playwright.sync_api import expect, sync_playwright
 WEB = Path(__file__).resolve().parents[1] / 'dist' / 'web'
 
 
+def overview(page, press, width, errors, writes):
+    press('Open office →')
+    press('3D room')
+    expect(page.get_by_role('group', name='Office camera')).to_be_visible(timeout=20000)
+    press('All desks')
+    stage = page.locator('.scene')
+    labels = page.locator('.seat-label')
+    expect(labels).to_have_count(21)
+    expect(labels.last).to_contain_text('Zara')
+    stage.scroll_into_view_if_needed()
+    page.wait_for_function("""() => [...document.querySelectorAll('.seat-label')].length === 21 &&
+        [...document.querySelectorAll('.seat-label')].every(el => el.style.transform)""")
+    assert stage.evaluate("""scene => {
+        const area = scene.getBoundingClientRect()
+        const boxes = [...scene.querySelectorAll('.seat-label')].map(el => el.getBoundingClientRect())
+        return boxes.every((box, i) => box.x >= area.x && box.right <= area.right &&
+            box.y >= area.y && box.bottom <= area.bottom && !boxes.slice(0, i).some(other =>
+            box.x < other.right && box.right > other.x && box.y < other.bottom && box.bottom > other.y))
+    }""")
+    if os.getenv('SWARM_OFFICE_SHOTS'):
+        stage.screenshot(path=os.path.join(os.environ['SWARM_OFFICE_SHOTS'], f'room-{width}.png'))
+    # Hit the last workstation just above its label. The shared desk picker
+    # and board must both reflect that selection.
+    box = labels.last.bounding_box()
+    page.mouse.click(box['x'] + box['width']/2, box['y'] - stage.bounding_box()['width'] * .04)
+    active = page.get_by_role('button', name=re.compile('Desk 21 .*Zara'))
+    expect(active).to_have_attribute('aria-pressed', 'true')
+    expect(page.get_by_label('Personal board')).to_contain_text('Zara')
+    press('Focus desk')
+    expect(labels).to_have_count(0)
+    expect(page.get_by_role('heading', name='Zone 7 of 7')).to_be_visible()
+    press('All desks')
+    expect(labels).to_have_count(21)
+    if width == 1920:
+        stage.scroll_into_view_if_needed()
+        stats = page.evaluate("""async () => {
+          const canvas = document.querySelector('.scene canvas')
+          const gl = canvas.getContext('webgl2')
+          const ext = gl.getExtension('WEBGL_debug_renderer_info')
+          const renderer = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : 'unreported'
+          const draw = gl.drawElementsInstanced
+          let draws = 0, frames = 0, last = 0
+          gl.drawElementsInstanced = function (...args) {
+            if (args[4] > 300) draws++
+            return draw.apply(this, args)
+          }
+          const started = performance.now()
+          let next = 0, direction = 0
+          const buttons = ['left','right','right','left']
+          while (performance.now() - started < 5000) {
+            if (performance.now() - started >= next) {
+              document.querySelector('[aria-label="Rotate ' + buttons[direction++ % 4] + '"]').click()
+              next += 450
+            }
+            await new Promise(requestAnimationFrame)
+            if (draws !== last) frames++
+            last = draws
+          }
+          gl.drawElementsInstanced = draw
+          return {renderer, frames, fps: (1000 * frames/(performance.now()-started)).toFixed(1),
+            canvas: [canvas.width, canvas.height]}
+        }""")
+        print('1920x1080 viewport, 20 employees and a lead, camera movement', stats)
+        assert stats['frames'] > 0
+    else:
+        press('Rotate left')
+        press('Rotate right')
+    press('Show zone')
+    expect(labels).to_have_count(0)
+    press('2D desks')
+    first = page.get_by_role('button', name=re.compile('Desk 1 .*Project lead'))
+    first.press('Enter')
+    expect(first).to_have_attribute('aria-pressed', 'true')
+    active.press('Enter')
+    expect(page.get_by_label('Personal board')).to_contain_text('Zara')
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    assert not errors and not writes, (errors, writes)
+    print(width, 'all desks, pointer, focus, zone, rotate and keyboard passed')
+    page.close()
+
+
 def check(browser, width):
+    team = '--team' in sys.argv
     now = datetime.now(timezone.utc).isoformat()
     agent = dict(runnerId='pc', adapter='reference')
     setup = dict(name='Reports', repository='local', branch='main', lead=agent, objective='Check export', constraints='',
@@ -38,6 +123,14 @@ def check(browser, width):
                                                   lastSeen=now, revoked=False)]}
     api['board'] = [dict(projectId='demo', key='plan/csv', state='failed', desk='engineer', runnerId='pc',
                          role='Engineer', title='Check columns', impact=0)]
+    if team:
+        names = 'Adil Bea Carla David Esha Farah Grace Hana Iris Julia Kai Lee Mei Noah Omar Pilar Quinn Ryan Sara Zara'.split()
+        roles[:] = [dict(id='role' + str(i), title='Analyst', agent=agent, team='reports') for i in range(20)]
+        view['assignments'] = [dict(id='staff' + str(i), roleId=role['id'], name=names[i], title=role['title'])
+                               for i, role in enumerate(roles)]
+        plan['tasks'] = [dict(task, id='task' + str(i), role=role['id']) for i, role in enumerate(roles)]
+        view['jobs'] = [dict(job, id='job' + str(i), taskId='task' + str(i),
+                             status=('failed', 'running', 'queued', 'done')[i % 4]) for i in range(20)]
     writes, scenes, errors = [], [], []
 
     def respond(route):
@@ -57,7 +150,8 @@ def check(browser, width):
             return route.fulfill(path=asset)
         route.abort()
 
-    page = browser.new_page(service_workers='block', viewport={'width': width, 'height': 850}, reduced_motion='reduce')
+    page = browser.new_page(service_workers='block', viewport={'width': width, 'height': 1080 if team else 850},
+                            reduced_motion='no-preference' if team and width == 1920 else 'reduce')
     page.set_default_timeout(8000)
     page.on('pageerror', lambda error: errors.append(str(error)))
     page.route('**/*', respond)
@@ -71,6 +165,8 @@ def check(browser, width):
 
     lobby = page.get_by_role('navigation', name='Select a room')
     expect(lobby.get_by_role('button', name=re.compile('Reports'))).to_have_attribute('aria-pressed', 'true')
+    if team:
+        return overview(page, press, width, errors, writes)
     press('View decisions (1)')
     expect(page.locator('#attention')).to_be_focused()
     page.get_by_role('region', name='Selected room').get_by_role('button', name=re.compile('Check columns')).press('Enter')
@@ -202,9 +298,9 @@ def check(browser, width):
 if __name__ == '__main__':
     with sync_playwright() as playwright:
         chromium = playwright.chromium.launch(executable_path=os.getenv('CHROMIUM'),
-            args=['--enable-unsafe-swiftshader', '--use-gl=angle', '--use-angle=swiftshader'])
+            args=[] if '--hardware' in sys.argv else ['--enable-unsafe-swiftshader', '--use-gl=angle', '--use-angle=swiftshader'])
         try:
-            for size in (375, 1366):
+            for size in ((1920, 375) if '--team' in sys.argv else (375, 1366)):
                 check(chromium, size)
         finally:
             chromium.close()

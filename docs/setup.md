@@ -54,9 +54,21 @@ The PostgreSQL deployment serves projects from a central database. Existing inst
 1. Point a DNS name at a server you control. Install Docker with Compose and allow inbound ports 80 and 443 for Caddy.
 2. Clone this repository on the server. Copy `.env.example` to `.env` and set `SWARM_DOMAIN`, a random `POSTGRES_PASSWORD`, and either an owner password of at least 16 characters or [GitHub sign-in](#sign-in-with-github).
 3. Run `docker compose up -d --build`, then open `https://<your-domain>` and sign in. Caddy terminates HTTPS. PostgreSQL and the app use the private Compose network.
-4. Back up the PostgreSQL database and the deployment configuration. Projects, decisions, job history, and approvals live in PostgreSQL. Git commits and pull requests live in GitHub.
+4. Back up the PostgreSQL database and the deployment configuration. Projects, decisions, job history, and approvals live in PostgreSQL. Git commits and pull requests live in GitHub. Follow the [offline backup and recovery guide](coordinator-recovery.md) before restoring a copy.
 
 An initial build downloads the container images and locked npm dependencies. Later builds can reuse the image layers and npm install layer unless the lockfile changes.
+
+### Open your first shared room
+
+The owner’s browser shows a setup guide at **HQ** until the first project exists. Use **Pause company → Pause all rooms** to rehearse without starting new assignments. Check for active work and external requests before relying on the pause.
+
+1. Choose **Set up a computer**. Use the displayed server address on a trusted computer and follow [the pairing steps](#pair-from-a-second-pc). For a rehearsal, use the reference adapter by appending `--reference` to the init command. This adapter exercises the workflow with sample responses.
+2. Return to HQ after starting the runner. The guide checks for recent contact, timed work, publishing and the adapter capabilities needed for each workflow. It cannot check repository permissions, provider balances or CLI sign-in. A single lead adapter must support delegation, drafting and revision. Other stages can run on other eligible computers.
+3. Choose **Open People → Build a team**. Hire a solo assistant or review a larger roster. A direct assignment requires an active employee. Managed projects allow staffing at approval.
+4. Choose **Create a project** and review the selected computers. New shared browser projects preselect online computers with time limits and exclude paused or revoked ones. Review GitHub access and set a small budget before planning. Planning can invoke a provider before plan approval.
+5. If rehearsing, confirm one queued job and no active lease under **Company paused**. Cancel the test project before resuming if you want to avoid execution. Review the affected rooms before any resume.
+
+The [browser check](../scripts/onboarding-smoke.py) needs a built checkout, Python Playwright, Chromium and a disposable PostgreSQL database set via `SWARM_TEST_DATABASE_URL`. It pairs a loopback CLI, hires a starter employee and checks the project stays queued at two screen widths.
 
 ## Sign in with GitHub
 
@@ -100,6 +112,17 @@ This opt-in integration runs on the PostgreSQL coordinator. Existing projects an
 **Upgrading a shared coordinator.** Stop older coordinator processes before starting the new version. Startup adds the shared retry and access event tables, a review attempt column and recovery IDs for pending decisions. Older processes cannot distinguish submission receipts from final results. Already queued reviews keep their original dispatch behavior. While a write awaits confirmation, leave the issue or comment body intact. Recovery checks the full text and marker, allowing Windows and Unix line endings. An altered receipt requires investigation before any manual resend.
 
 When GitHub [rate limits the REST API](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api#exceeding-the-rate-limit), coordinators sharing PostgreSQL pause new issue publications, reply imports and recovery scans for that repository. Signed webhooks can still queue replies. Swarm waits at least a minute and honors longer retry and quota reset times. Repeated limits increase the minimum delay up to an hour. The GitHub handoffs panel shows the earliest retry time in your local time zone. Restarting the coordinator preserves the wait. Requests already in progress may finish. If a write was attempted, Swarm checks for its receipt after the wait. Avoid manual resends while recovery is pending.
+
+### Compare a GitHub Projects view
+
+Open a room with at least one linked GitHub issue in an owner browser. This optional comparison uses a file on your computer and requires no extra app permissions.
+
+1. On GitHub, open the project view and choose **View → Export view data**. See [GitHub’s export instructions](https://docs.github.com/en/issues/planning-and-tracking-with-projects/managing-your-project/exporting-your-projects-data). Keep the downloaded TSV private. It may include other teams.
+2. Under **GitHub handoffs**, expand **Compare with GitHub Projects**. Choose the UTF-8 TSV file. Include a column named **URL**, **Issue URL**, **Item URL** or **Title URL** with the complete issue addresses. The reader uses the first of those column names present, in that order. It matches the repository and issue number against this room’s linked issues. PRs, draft items and other rooms are excluded.
+3. Map the status and team selectors to your own columns, for example **Stage** and **Squad**. Only matching issues appear in this comparison. A blank field appears as **Unassigned**. Values longer than 500 characters are shortened for display.
+4. Export again to refresh. Choose **Clear snapshot**, collapse the comparison or leave the room to remove it. A change to the set of linked issues also clears it. The browser sends no file to the coordinator and saves no selection. This does not update Swarm tasks, comments or the project on GitHub.
+
+If the view is too big, filter it in GitHub before exporting. The limits are 2 MiB, 10,000 items and 100 columns. Every column needs a distinct name and every linked issue must occur at most once. An unreadable replacement clears the previous snapshot.
 
 ### Recover GitHub App access
 
@@ -318,6 +341,10 @@ Select a project in HQ and choose **Arrange room**. Pick another position to swa
 
 Open a project and select **Office**. Managed projects start with the lead desk and add role desks when the plan arrives. Direct assignments start with one assignee desk. Select a person in the room or use the named desk buttons underneath. Every three desks form a zone. The panel shows current work, the computer and assigned acceptance criteria. During implementation a seated worker moves only while the assigned job is running and the runner is online. Reduced motion disables typing.
 
+In a room with four or more desks, choose **All desks** in 3D to see the entire project. Click a station or use its numbered button below to open the matching personal board. Choose **Focus desk** for a close-up and **All desks** to return. **Show zone** restores the three-desk section containing the selected employee. Numbered labels replace long names on narrow screens. The desk buttons show full names and current states in either view. [Example with 20 employees and a lead](assets/hq-team.png)
+
+To measure the overview, build the app and run `python3 scripts/office-smoke.py --team --hardware` with Playwright on the target laptop. This uses a simulated roster. Record the renderer string, laptop model, display resolution, browser version, power setting, reported canvas dimensions and frame count. The sample counts browser frames with a team draw during five seconds of camera changes in a 1920 × 1080 viewport. A software renderer or a remote session cannot verify the laptop GPU target. Omit `--hardware` for the software check.
+
 During a company pause, **Stop requested** means the last update still showed a running job. Check the computer to confirm the process stopped. Once the coordinator requeues the job, the desk shows **Room paused**. The team wall counts interrupted assignments and jobs with lost contact under **Pending**. Check **Last contact** on the personal board before acting. A selective pause follows the project and run number, including when the same employee works across rooms.
 
 Use **Auto** to skip the 3D download when the browser reports data saving, a 2G connection, at most two processor threads or at most 2 GB of memory. Choose **2D desks** or **3D room** to override this for the current tab. If graphics fail, the desk list, task details and wall stay available. Choose **3D room** again to retry.
@@ -443,6 +470,16 @@ New jobs for that computer wait. The coordinator rejects renewals and late resul
 Choose **Resume computer** once leases clear. Interrupted jobs need a fresh attempt and previous attempts still count against the budget. Company and employee pauses stay in effect. For eligible tasks you can instead transfer the waiting assignment to another available computer. Paused computers are excluded from transfer destinations and automatic failover. The workspace records changes in `runner_control_changes`.
 
 To check recovery on one computer, run `npm run build` followed by `node scripts/runner-pause-smoke.mjs`. The test starts a temporary loopback workspace and a local Node adapter. It waits for a real heartbeat rejection and lease expiry, then verifies one replacement attempt and a saved owner question. Allow about a minute. The two-PC pilot still needs separate machines.
+
+## Revoke a computer
+
+Use **Runners → Revoke** in the desktop app or owner browser to disconnect an enrolled computer across all rooms. Check its name and short ID, especially when computers share a name. The built-in desktop runner can be paused only.
+
+- **Review the queue.** Expand each room to inspect active leases, queued jobs, employee assignments and attempt limits. The preview excludes other computers. Choose **Revoke computer** to confirm. If the queue or controls change, refresh the preview or reopen it. Use **Cancel** to leave the enrollment unchanged.
+- **Lost device.** Open **Lost computer or unavailable queue?** and choose **Revoke without queue check**. The extra confirmation applies to this enrollment even if the queue changes or cannot be loaded. This action requires the coordinator to be reachable. Older clients that send an empty revoke request also bypass the queue check.
+- **Afterward.** The old credential can no longer claim tasks, renew leases or submit results. Check affected rooms for blocked work and replacement assignments. Requests already sent may finish. Revocation does not erase files on the computer, revoke GitHub credentials, suspend model provider accounts or stop the coordinator’s own GitHub mailbox. Review those separately. To reconnect a trusted computer, pair it again with a new configuration.
+
+Run `python3 scripts/onboarding-smoke.py --revocation` with the [shared setup test prerequisites](#open-your-first-shared-room) to check the reviewed and immediate paths against a disposable enrollment.
 
 ## Pause all rooms
 

@@ -83,3 +83,14 @@ export async function changeRunner(db: Database, id: string, change: RunnerChang
     [id, version, change.paused, new Date().toISOString()]);
   return { version, paused: change.paused };
 }
+
+// Normal revocation verifies the same queue the owner saw. Urgent revocation
+// remains possible even if a package is unreadable or the queue keeps moving.
+export async function revokeRunner(db: Database, id: string, preview?: string, localRooms?: RoomImpact[]) {
+  if (preview) {
+    const current = await previewRunner(db, id, localRooms);
+    requireCondition(preview === current.preview, 'The affected work changed. Refresh the preview or revoke immediately.');
+  }
+  const updated = await db.query('UPDATE runners SET revoked=true WHERE id=$1', [id]);
+  requireCondition(updated.rowCount, 'Runner not found', 404);
+}

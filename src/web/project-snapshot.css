@@ -1,0 +1,14 @@
+.project-snapshot { padding: .9rem 0; border-block: 1px solid var(--line); }
+.project-snapshot summary { color: var(--accent); }
+.project-snapshot label { display: grid; gap: .35rem; font-size: .9rem; min-width: 0; }
+.project-snapshot input, .project-snapshot select { min-width: 0; width: 100%; }
+.project-snapshot ul { padding: 0; list-style: none; }
+.project-snapshot li {
+  display: grid;
+  gap: .5rem 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+  padding: .75rem;
+  overflow-wrap: anywhere;
+}
+.project-snapshot li:nth-child(odd) { background: #f3f5ef; border-radius: .5rem; }
+.project-snapshot strong { color: var(--ink); }

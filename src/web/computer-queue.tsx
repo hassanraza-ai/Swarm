@@ -5,7 +5,8 @@ import { Room } from './control.js';
 import { api } from './mobile.js';
 import { createReader } from './poll.js';
 
-export function ComputerQueue({ selected, current, refresh, close }: {
+export function ComputerQueue({ selected, current, refresh, close, revoke }: {
+  revoke: boolean;
   selected: RunnerView; current?: RunnerView; refresh: () => Promise<void>; close: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -14,8 +15,8 @@ export function ComputerQueue({ selected, current, refresh, close }: {
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const path = '/runners/' + selected.id + '/control';
-  const { version, paused } = selected.control!;
-  const action = paused ? 'Resume computer' : 'Pause computer';
+  const { version, paused } = selected.control ?? { version: 0, paused: false };
+  const action = revoke ? 'Revoke computer' : paused ? 'Resume computer' : 'Pause computer';
   useEffect(() => { dialog.current?.showModal(); }, []);
   useEffect(() => {
     const reader = createReader(signal => api<RunnerPreview>(path, undefined, signal), setPlan,
@@ -28,7 +29,7 @@ export function ComputerQueue({ selected, current, refresh, close }: {
   const changed = !current?.control || current.revoked || current.control.version !== version ||
     current.control.paused !== paused || !!plan && (plan.runnerId !== selected.id ||
       plan.version !== version || plan.paused !== paused);
-  const draining = paused && !!plan?.active;
+  const draining = !revoke && paused && !!plan?.active;
   const blocked = saving || changed || !plan || !!error || draining;
   function reload() {
     setPlan(undefined);
@@ -36,11 +37,16 @@ export function ComputerQueue({ selected, current, refresh, close }: {
     retry(value => value + 1);
     void refresh();
   }
-  async function confirm() {
-    if (blocked || !plan) return;
+  async function confirm(immediate = false) {
+    if (saving || !current || current.revoked) return;
+    if (immediate) {
+      if (!revoke || !window.confirm('Immediately revoke ' + selected.name + ' (' + selected.id.slice(0, 8) +
+        ') across all rooms without checking its queue? This cannot be undone.')) return;
+    } else if (blocked || !plan) return;
     setSaving(true);
     try {
-      await api(path, { paused: !paused, version, preview: plan.preview });
+      if (revoke) await api('/runners/' + selected.id + '/revoke', immediate ? {} : { preview: plan!.preview });
+      else await api(path, { paused: !paused, version, preview: plan!.preview });
       dialog.current?.close();
       await refresh();
     } catch (cause) {
@@ -55,9 +61,14 @@ export function ComputerQueue({ selected, current, refresh, close }: {
       <button className="button secondary" disabled={saving} onClick={() => dialog.current?.close()}>Cancel</button>
     </header>
     <strong>{selected.name} · <code>{selected.id.slice(0, 8)}</code></strong>
-    <p>{paused
+    {revoke ? <>
+      <p>This removes Swarm access for this computer in every room. It cannot claim work or submit results.
+        Jobs may move to other eligible computers or block. Reconnecting requires a new pairing.</p>
+      <p>Requests already sent may finish. This does not erase downloaded files or sign the computer out of GitHub
+        or model providers. Revoke those credentials separately if the computer is lost.</p>
+    </> : <p>{paused
       ? 'Eligible jobs may start immediately. Interrupted work needs a new attempt. Company and employee holds still apply.'
-      : 'New assignments will wait. Running jobs will be asked to stop. Uncommitted changes may be lost. Requests already sent may finish.'}</p>
+      : 'New assignments will wait. Running jobs will be asked to stop. Uncommitted changes may be lost. Requests already sent may finish.'}</p>}
     <small>Other computers and GitHub updates can continue. Room budgets are shared across computers.</small>
     {changed ? <p role="alert">Computer controls changed. Close this preview and check the current state.</p> : <>
       {error && <p role="alert" className="error">{error}</p>}
@@ -78,5 +89,12 @@ export function ComputerQueue({ selected, current, refresh, close }: {
         <button className="button secondary" disabled={saving || (!plan && !error)} onClick={reload}>Refresh preview</button>
       </div>
     </>}
+    {revoke && current && !current.revoked && <details>
+      <summary>Lost computer or unavailable queue?</summary>
+      <p>To cut off access now, skip the queue check. This affects any new jobs since the preview.</p>
+      <button type="button" className="button secondary" disabled={saving} onClick={() => void confirm(true)}>
+        Revoke without queue check
+      </button>
+    </details>}
   </dialog>;
 }

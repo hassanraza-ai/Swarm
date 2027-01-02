@@ -1,3 +1,4 @@
+import { TeamScene } from './team-scene.js';
 import { useSceneHost } from './renderer.js';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { useLayoutEffect, useRef } from 'react';
@@ -167,18 +168,19 @@ function Room({ desks, selected, select, showWall, zoomed, angle, labels, screen
   </>;
 }
 
-type Props = { ready: () => void; fail: () => void; desks: Desk[]; angle: number; zoomed: boolean; selected: string; select: (id: string, zoomed?: boolean) => void; wall: Wall; showWall: () => void };
+type Props = { overview: boolean; ready: () => void; fail: () => void; desks: Desk[]; angle: number; zoomed: boolean; selected: string; select: (id: string, zoomed?: boolean) => void; wall: Wall; showWall: () => void };
 export default function Scene(props: Props) {
   const screen = useRef<HTMLDivElement>(null);
   const stage = useSceneHost(props.fail);
   const { counts, items, stale } = props.wall;
   const labels = useRef<(HTMLSpanElement | null)[]>([]);
   return <div ref={stage} className="scene" aria-hidden="true">
-    <Canvas onCreated={props.ready} orthographic shadows frameloop="demand" dpr={[1,1.6]} camera={{ position: [6,9,15] }}
+    <Canvas onCreated={props.ready} orthographic shadows frameloop="demand" dpr={props.overview ? 1 : [1,1.6]} camera={{ position: [6,9,15] }}
       fallback={<p>Use the desk buttons below.</p>}>
-      <Room {...props} labels={labels.current} screen={screen}/>
+      {props.overview ? <TeamScene {...props} labels={labels.current}/>
+        : <Room {...props} labels={labels.current} screen={screen}/>}
     </Canvas>
-    {!props.zoomed && <div className="wall-screen" ref={screen}>
+    {!props.overview && !props.zoomed && <div className="wall-screen" ref={screen}>
       <div><b>TEAM WALL</b><span>{stale ? 'LAST KNOWN' : items.length + (items.length === 1 ? ' TASK' : ' TASKS')}</span></div>
       {items.length ? <div className="wall-stats">
         <span><b>{counts.Blocked}</b>Blocked</span>
@@ -186,8 +188,8 @@ export default function Scene(props: Props) {
         <span><b>{counts.Done}</b>Done</span>
       </div> : <strong>Awaiting plan</strong>}
     </div>}
-    {!props.zoomed && props.desks.map((desk, i) => <span key={desk.id} className="nameplate"
+    {!props.zoomed && props.desks.map((desk, i) => <span key={desk.id} className={props.overview ? 'nameplate seat-label' : 'nameplate'}
       data-active={desk.id === props.selected} ref={node => { labels.current[i] = node; }}>
-      {desk.title.split(' · ')[0]}</span>)}
+      {props.overview && <b>{i+1}</b>}<span>{props.overview && desk.id === '$lead' ? 'Lead' : desk.title.split(' · ')[0]}</span></span>)}
   </div>;
 }
