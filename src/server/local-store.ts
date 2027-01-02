@@ -11,7 +11,7 @@ import { templateSchema } from './teams.js';
 import { companyBoard } from './board.js';
 import { controlSchema, control, countWork, pausedFor, previewControl, type ControlChange } from './control.js';
 import { transferSchema } from './transfers.js';
-import { knowledgeSchema } from './knowledge.js';
+import { knowledgeSchema, runbookSchema } from './knowledge.js';
 import { budgetSchema } from './budgets.js';
 import { mailboxSchema } from './mailbox.js';
 import { pairingSchema } from './pairing.js';
@@ -188,7 +188,10 @@ export class LocalStore {
       `);
       db.exec(runnerControlSchema);
       db.exec(routineSchema);
-      db.exec(wikiGrantSchema);
+      db.exec(wikiGrantSchema + runbookSchema);
+      if (!db.prepare("SELECT name FROM pragma_table_info('wiki_grants') WHERE name='runbook'").get()) {
+        db.exec('ALTER TABLE wiki_grants ADD COLUMN runbook TEXT');
+      }
       // A reopened or restored package needs fresh consent, even at the same path.
       db.exec('DELETE FROM wiki_grants');
       db.exec(controlSchema);

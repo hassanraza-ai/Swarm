@@ -10,6 +10,7 @@ import pg from 'pg';
 import { createApp } from '../src/server/app.js';
 import { migrate, transaction } from '../src/server/db.js';
 import { changePage, searchPages, wikiChange, wikiSearch } from '../src/server/knowledge.js';
+import { changeBook, searchBook } from '../src/server/runbooks.js';
 import { copyPackage, verifyBackup } from '../src/server/recovery.js';
 import { LocalStore, localRunnerId } from '../src/server/local-store.js';
 import { agentModes } from '../src/shared/protocol.js';
@@ -35,6 +36,13 @@ test('portable wiki reopens with its index and excludes unverified or stale page
       db => changePage(db, room, 'Owner', wikiChange.parse(input)));
     const search = (input: object = {}, room = project) => store.transaction({ project: room },
       db => searchPages(db, room, wikiSearch.parse(input)));
+    const book = await store.transaction('catalog', db => changeBook(db, 'company', 'Owner', wikiChange.parse(create)));
+    await store.transaction('catalog', db => changeBook(db, 'company', 'Owner',
+      { action: 'verify', id: book.id, revision: 1, generation: 1 }));
+    const company = (workspace: LocalStore) => workspace.transaction('catalog', db =>
+      searchBook(db, 'company', wikiSearch.parse({ query: 'kiwi' })));
+    assert.equal((await company(store)).pages[0].id, book.id);
+    assert.deepEqual((await search(all)).pages, []);
     const { id } = await change(create);
     const target = { id, generation: 1, revision: 1 };
     assert.equal((await search()).pages.length, 0);
@@ -55,6 +63,9 @@ test('portable wiki reopens with its index and excludes unverified or stale page
     const separate = await LocalStore.open(join(root, 'other installation'));
     try {
       assert.equal(await separate.openProject(restored.path), project);
+      assert.deepEqual((await company(separate)).pages, []);
+      assert.equal(await separate.transaction({ project, readOnly: true }, async db =>
+        (await db.query("SELECT name FROM sqlite_master WHERE name LIKE 'runbook_%'")).rowCount), 0);
       const { pages } = await separate.transaction({ project }, db =>
         searchPages(db, project, wikiSearch.parse({ query: 'kiwi' })));
       assert.equal(pages.length, 1);
@@ -65,6 +76,7 @@ test('portable wiki reopens with its index and excludes unverified or stale page
         changePage(db, project, 'Owner', { action: 'delete', generation: 1, id, revision: 2 }));
     } finally { await separate.stop(); }
     store = await LocalStore.open(root);
+    assert.equal((await company(store)).pages[0].id, book.id);
     const token = await store.setLocalRunner(registration);
     assert.ok(!JSON.stringify(await store.claim(token)).includes(fields.body));
     const [page] = (await search({ query: 'CAFE\u0301 Kiwi 139 kiwi' })).pages;
@@ -125,6 +137,9 @@ test('wiki search and review require the owner and bind the project, run and rev
       return result;
     };
     const path = 'projects/' + project + '/wiki', otherPath = 'projects/' + other + '/wiki';
+    const company = 'runbooks/company';
+    await send(company + '/search', all, 401);
+    await send(company, create, 401);
     await send(path + '/search', all, 401);
     await send(path, create, 401);
     await send('login', { password: 'fixture' });
@@ -132,6 +147,22 @@ test('wiki search and review require the owner and bind the project, run and rev
     const { code } = await send('phones/code', {}, 201);
     const { credential } = await send('phone/connect', { code, name: 'Test phone' }, 201, phone);
     await send('phone/' + path + '/search', all, 403, { ...phone, Authorization: 'Bearer ' + credential });
+    await send('phone/' + company + '/search', all, 403, { ...phone, Authorization: 'Bearer ' + credential });
+    await send('phone/' + company, create, 403, { ...phone, Authorization: 'Bearer ' + credential });
+    await send('runbooks/employee-' + randomUUID(), create, 404);
+    await send('runbooks/' + project, create, 422);
+    const book = await send(company, create);
+    const target = { action: 'verify', id: book.id, generation: 1, revision: 1 };
+    await send(path, target, 409);
+    await send(company, target);
+    await migrate(db);
+    const [guide] = (await send(company + '/search', { query: 'KIWI' })).pages;
+    assert.equal(guide.runbook, 'company');
+    assert.equal(guide.projectId, undefined);
+    assert.equal(guide.owner, 'Workspace owner');
+    assert.deepEqual((await send(path + '/search', all)).pages, []);
+    await send(company, { ...target, action: 'delete', revision: 2 });
+    assert.equal((await db.query('SELECT * FROM runbook_terms')).rowCount, 0);
     await send(path, { ...create, reviewedBy: 'spoofed' }, 422);
     await send(path, { ...create, projectId: other }, 422);
     const { id } = await send(path, create);

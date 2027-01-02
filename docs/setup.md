@@ -401,6 +401,20 @@ Open a project in the desktop app or your signed-in browser and choose **Wiki**.
 
 Local pages and their index travel inside the package’s `project.sqlite`. Share the entire package only with people who may read all its pages, including drafts and expired entries. On the coordinator, the index and pages live in PostgreSQL. Neither storage mode automatically adds wiki content to job prompts, Town Hall, GitHub issues or generated handoff files. The index contains readable words. Keep credentials and private scratch material out of this wiki.
 
+## Use workspace runbooks
+
+In **Wiki → Knowledge source**, start with **This project** for decisions that should stay with the project. Switch to a workspace runbook for reusable instructions. The selector changes where you search, write and verify pages. Finish or cancel an edit before switching sources. Only the workspace owner can browse these pages. Each source has a separate index.
+
+| Source | Example | Who can receive a verified page |
+| --- | --- | --- |
+| Company | House style for public reports | Any eligible named employee on the selected assignment |
+| Department | Engineering release checklist | An assigned member or director on a run approved with that exact department and roster version |
+| Employee | A specific analyst’s reporting procedure | That employee on an eligible assignment |
+
+Always check the destination project and run before authorizing a page. Saving a team, starting a project or selecting an employee never grants access. A change to employee permissions makes their pages outdated. A roster change makes the department’s pages outdated. Use **Include proposals and old pages**, edit and verify again. An older approved roster remains ineligible. Archived department pages can still be exported and deleted.
+
+Workspace pages and their indexes live in the desktop workspace’s `catalog.sqlite` or in the coordinator database. A project backup omits them. Back up the workspace separately and protect your exports. A page shared with an adapter may appear in its output. Keep sensitive data out of shared instructions.
+
 ## Share a page with one assignment
 
 1. In the owner browser or desktop app, choose **Wiki**. Search for a verified current page. Review the full text, source, author and expiry. Never include secrets or personal notes.

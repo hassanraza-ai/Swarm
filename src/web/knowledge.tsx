@@ -1,6 +1,6 @@
 import { Sharing } from './wiki-sharing.js';
 import { useEffect, useState } from 'react';
-import type { WikiDraft, WikiPage, WikiResults } from '../shared/knowledge.js';
+import type { Runbook, WikiDraft, WikiPage, WikiResults } from '../shared/knowledge.js';
 import type { ProjectView } from '../shared/views.js';
 import { api } from './mobile.js';
 import { usePoll } from './poll.js';
@@ -35,7 +35,7 @@ function Editor({ page, decisions, save, cancel, busy, blocked }: {
     save({ title, source, body, expiresAt: new Date(expiry).toISOString() });
   }}>
     <h3>{page ? 'Edit revision ' + page.revision : 'Propose a page'}</h3>
-    <p>Every change needs review. Keep credentials and private notes out of this project.</p>
+    <p>Every change needs review. Keep credentials and private notes out of shared pages.</p>
     {!page && decisions.length > 0 && <label>Start from an owner decision
       <select value="" onChange={event => {
         const index = Number(event.target.value);
@@ -65,17 +65,45 @@ function Editor({ page, decisions, save, cancel, busy, blocked }: {
 }
 
 export function Knowledge({ project }: Pick<ProjectView, 'project'>) {
-  const endpoint = '/projects/' + project.id + '/wiki';
+  return <Library key={project.id} project={project}/>;
+}
+
+function Library({ project }: Pick<ProjectView, 'project'>) {
+  const [books, setBooks] = useState<Runbook[]>([]);
+  const [key, select] = useState('');
+  const { stale } = usePoll('/runbooks', 15000, signal => api<Runbook[]>('/runbooks', undefined, signal), setBooks);
+  const book = books.find(item => item.key === key);
+  const picker = (disabled: boolean) => <div className="form">
+    <label>Knowledge source
+      <select value={key} disabled={disabled} onChange={e => select(e.target.value)}>
+        <option value="">This project · {project.name}</option>
+        {books.map(item => <option key={item.key} value={item.key}>{item.name}</option>)}
+      </select>
+    </label>
+    {stale && <p role="status">Unable to check workspace runbooks. Retrying…</p>}
+  </div>;
+  if (key && !book) return <>{picker(false)}<p role="alert">This runbook is no longer available.</p></>;
+  return <Pages key={key} project={project} book={book} picker={picker} offline={!!book && stale}/>;
+}
+
+function Pages({ project, book, picker, offline }: Pick<ProjectView, 'project'> & {
+  book?: Runbook; picker: (disabled: boolean) => React.ReactNode; offline: boolean;
+}) {
+  const wiki = '/projects/' + project.id + '/wiki';
+  const endpoint = book ? '/runbooks/' + book.key : wiki;
+  const generation = book?.version ?? project.generation;
+  const heading = book ? book.name + ' runbook' : 'Project wiki';
+  const scope = book ? book.name + ' · access version ' + generation : 'run ' + generation;
   const [search, setSearch] = useState({ query: '', includeUnverified: false, offset: 0 });
   const [input, setInput] = useState('');
   const [result, setResult] = useState<WikiResults>();
   const [edit, setEdit] = useState<WikiPage | 'new'>();
-  const [editingRun, setEditingRun] = useState(project.generation);
+  const [editingRun, setEditingRun] = useState(generation);
   const [busy, setBusy] = useState(false);
   const [searchError, setSearchError] = useState('');
   const [message, setMessage] = useState('');
   const [now, setNow] = useState(Date.now);
-  const { refresh, loaded, stale } = usePoll(JSON.stringify([endpoint, project.generation, search]), 15000,
+  const { refresh, loaded, stale } = usePoll(JSON.stringify([endpoint, generation, search]), 15000,
     signal => api<WikiResults>(endpoint + '/search', search, signal), setResult,
     err => setSearchError(err instanceof Error ? err.message : 'Search failed'));
   useEffect(() => {
@@ -83,14 +111,14 @@ export function Knowledge({ project }: Pick<ProjectView, 'project'>) {
     return () => clearInterval(timer);
   }, []);
   async function mutate(action: 'create' | 'edit' | 'delete' | 'verify', page?: WikiPage, draft?: WikiDraft) {
-    if (busy || stale || !loaded || result?.generation !== project.generation) return;
+    if (busy || stale || offline || !loaded || result?.generation !== generation) return;
     if (action === 'delete' && !confirm('Delete this page and its search entries permanently?')) return;
     if (action === 'verify' && !confirm('Verify “' + page?.title + '” revision ' + page?.revision +
-      ' for run ' + project.generation + '? Confirm you have checked the source and text.')) return;
+      ' for ' + scope + '? Confirm you have checked the source and text.')) return;
     setBusy(true);
     setMessage('');
     try {
-      await api(endpoint, { action, generation: draft ? editingRun : project.generation, id: page?.id, revision: page?.revision, ...draft });
+      await api(endpoint, { action, generation: draft ? editingRun : generation, id: page?.id, revision: page?.revision, ...draft });
       setEdit(undefined);
       setMessage(draft ? 'Proposal saved. Check the source before verifying.' : action === 'verify' ? 'Page verified.' : 'Page deleted.');
       if (draft) setInput('');
@@ -104,21 +132,24 @@ export function Knowledge({ project }: Pick<ProjectView, 'project'>) {
       await refresh();
     } finally { setBusy(false); }
   }
-  const ready = loaded && !stale && result?.generation === project.generation;
+  const ready = !offline && loaded && !stale && result?.generation === generation;
   const pages = ready ? result.pages.filter(page => search.includeUnverified || Date.parse(page.expiresAt) > now) : [];
-  return <section className="stack wiki" aria-label="Project wiki">
+  return <section className="stack wiki" aria-label={heading}>
     <div className="panel">
-      <div className="section-head"><h2>Project wiki</h2>
-        {!edit && <button className="button" disabled={!ready || busy} onClick={() => { setMessage(''); setEditingRun(project.generation); setEdit('new'); }}>New page</button>}
+      <div className="section-head"><h2>{heading}</h2>
+        {!edit && !book?.archived && <button className="button" disabled={!ready || busy} onClick={() => { setMessage(''); setEditingRun(generation); setEdit('new'); }}>New page</button>}
       </div>
-      <p>Verified pages for run {project.generation}. Agents receive a page only when you share it with an assignment.</p>
+      {picker(!!edit || busy)}
+      {book?.archived ? <p>Archived department. Include old pages to export or delete them.</p>
+        : <p>{book ? 'Stored in this workspace. Changes to permissions or the roster can require a new review.'
+          : 'Verified pages for run ' + generation + '.'} Agents receive a page only when you share it with an assignment.</p>}
       {!edit && <form className="form" onSubmit={event => {
         event.preventDefault();
         setMessage('');
         if (input.trim() === search.query && !search.offset) void refresh();
         else setSearch({ ...search, query: input.trim(), offset: 0 });
       }}>
-        <label>Search this project<input type="search" value={input} maxLength={200}
+        <label>{book ? 'Search this runbook' : 'Search this project'}<input type="search" value={input} maxLength={200}
           placeholder="Match all words in title, source or text" onChange={event => setInput(event.target.value)}/></label>
         <div className="inline wrap">
           <button className="button secondary" disabled={busy}>Search</button>
@@ -130,18 +161,19 @@ export function Knowledge({ project }: Pick<ProjectView, 'project'>) {
       {message && <p role="status">{message}</p>}
       {!ready && <p role="status">{stale ? searchError + ' · Retrying…' : 'Refreshing pages…'}</p>}
     </div>
-    {edit && editingRun !== project.generation && <p role="alert">The project run changed. Copy your draft, cancel and check the new run before saving.</p>}
-    {edit ? <Editor page={edit === 'new' ? undefined : edit} decisions={project.decisions}
-      cancel={() => { setEdit(undefined); setMessage(''); }} busy={busy} blocked={!ready || editingRun !== project.generation}
+    {edit && editingRun !== generation && <p role="alert">{book ? 'Runbook access changed.' : 'The project run changed.'} Copy your draft, cancel and check access before saving.</p>}
+    {edit ? <Editor page={edit === 'new' ? undefined : edit} decisions={book ? [] : project.decisions}
+      cancel={() => { setEdit(undefined); setMessage(''); }} busy={busy} blocked={!ready || editingRun !== generation}
       save={draft => void (edit === 'new' ? mutate('create', undefined, draft) : mutate('edit', edit, draft))}/>
     : ready && <>
-      <Sharing key={endpoint + '/' + project.generation} endpoint={endpoint + '/sharing'} generation={project.generation}
-        pages={pages.filter(p => p.status === 'verified' && Date.parse(p.expiresAt) > now)}/>
+      {!book?.archived && <Sharing key={wiki + '/' + project.generation} endpoint={wiki + '/sharing'} generation={project.generation}
+        book={book} projectName={project.name}
+        pages={pages.filter(p => p.status === 'verified' && Date.parse(p.expiresAt) > now)}/>}
       {!pages.length && <p className="muted">No matching pages. Include proposals and old pages to review them.</p>}
       {pages.map(page => {
         const status = Date.parse(page.expiresAt) <= now ? 'expired' : page.status;
         return <article className="panel" key={page.id}>
-          <div className="crumb">{status} · Run {page.generation} · Revision {page.revision}</div>
+          <div className="crumb">{status} · {book ? 'Access version' : 'Run'} {page.generation} · Revision {page.revision}</div>
           <h3>{page.title}</h3>
           <p className="preserve">{page.body}</p>
           <p><strong>Source</strong> · {page.source}</p>
@@ -151,7 +183,7 @@ export function Knowledge({ project }: Pick<ProjectView, 'project'>) {
           <div className="inline wrap">
             {status === 'proposal' && <button className="button" disabled={busy}
               onClick={() => void mutate('verify', page)}>Verify page</button>}
-            <button className="button secondary" disabled={busy} onClick={() => { setEditingRun(project.generation); setEdit(page); setMessage(''); }}>Edit</button>
+            {!book?.archived && <button className="button secondary" disabled={busy} onClick={() => { setEditingRun(generation); setEdit(page); setMessage(''); }}>Edit</button>}
             <button className="text-link" disabled={busy} onClick={() => download({ ...page, status })}>Export JSON</button>
             <button className="text-link" disabled={busy} onClick={() => void mutate('delete', page)}>Delete</button>
           </div>

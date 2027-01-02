@@ -5,8 +5,16 @@ export interface WikiDraft {
   expiresAt: string;
 }
 
+export interface Runbook {
+  key: string;
+  name: string;
+  version: number;
+  archived?: boolean;
+}
+
 export interface WikiPage extends WikiDraft {
-  projectId: string;
+  projectId?: string;
+  runbook?: string;
   id: string;
   revision: number;
   generation: number;
@@ -37,7 +45,8 @@ export interface WikiRecipient {
   provider: string;
   attempt: number;
   submission?: string;
-  pending?: { id: string; revision: number; active: boolean };
+  department?: string;
+  pending?: { runbook?: string; id: string; revision: number; active: boolean };
 }
 
 export interface WikiSharing {

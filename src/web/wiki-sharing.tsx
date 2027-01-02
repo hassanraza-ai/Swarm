@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { WikiPage, WikiRecipient, WikiSharing } from '../shared/knowledge.js';
+import type { Runbook, WikiPage, WikiRecipient, WikiSharing } from '../shared/knowledge.js';
 import { api } from './mobile.js';
 import { usePoll } from './poll.js';
 
@@ -7,7 +7,9 @@ function describe(person: WikiRecipient) {
   return person.employee + ' · ' + person.mode + ' · ' + person.task + ' · attempt ' + person.attempt;
 }
 
-export function Sharing({ endpoint, generation, pages }: { endpoint: string; generation: number; pages: WikiPage[] }) {
+export function Sharing({ endpoint, generation, pages, book, projectName }: {
+  endpoint: string; generation: number; pages: WikiPage[]; book?: Runbook; projectName: string;
+}) {
   const [view, setView] = useState<WikiSharing>();
   const [pageKey, choosePage] = useState('');
   const [scope, chooseRecipient] = useState('');
@@ -17,19 +19,20 @@ export function Sharing({ endpoint, generation, pages }: { endpoint: string; gen
     signal => api<WikiSharing>(endpoint, undefined, signal), setView, undefined, 'activity');
   const ready = loaded && !stale && view?.generation === generation;
   const recipients = ready ? view.recipients : [];
-  const available = recipients.filter(r => !r.pending?.active);
+  const available = recipients.filter(r => !r.pending?.active && (!book || book.key === 'company' ||
+    book.key === 'employee-' + r.employeeId || book.key === r.department));
   const person = available.find(r => r.scope === scope);
   const key = (page: WikiPage) => page.id + '/' + page.revision;
   const page = pages.find(p => key(p) === pageKey);
   async function change(recipient: WikiRecipient, grant?: WikiPage) {
     if (!ready || busy) return;
     if (grant && !confirm('Send the full text and source of “' + grant.title + '” revision ' + grant.revision +
-      ' to ' + describe(recipient) + ' on ' + recipient.runner + ' using ' + recipient.adapter + ' (' + recipient.provider +
+      ' from ' + (book?.name ?? 'this project') + ' to ' + projectName + ' · ' + describe(recipient) + ' on ' + recipient.runner + ' using ' + recipient.adapter + ' (' + recipient.provider +
       ')? The provider may retain this information. You cannot recall it after the assignment starts.')) return;
     setBusy(true);
     try {
       const target = { job: recipient.job, scope: recipient.scope };
-      await api(endpoint, grant ? { ...target, action: 'share', page: grant.id, revision: grant.revision, confirm: true }
+      await api(endpoint, grant ? { ...target, action: 'share', runbook: grant.runbook, page: grant.id, revision: grant.revision, confirm: true }
         : { ...target, action: 'revoke' });
       setMessage(grant ? 'Page authorized for the next matching attempt.' : 'Sharing revoked.');
       choosePage('');
@@ -43,13 +46,14 @@ export function Sharing({ endpoint, generation, pages }: { endpoint: string; gen
   }
   return <section className="panel form" aria-label="Assignment sharing">
     <h3>Share with one assignment</h3>
+    {book && <p>Destination · {projectName} · Run {generation}</p>}
     {message && <p role="status">{message}</p>}
     {!ready ? <p role="status">{stale ? 'Could not check sharing. Retrying…' : 'Checking assignments…'}</p> :
       !recipients.length ? <p>Only queued or retryable work with a named employee and an approved provider can receive a page.
         Pause the computer before starting work to allow time to share.</p> : <>
       {recipients.filter(r => r.pending).map(r => {
         const pending = r.pending!;
-        const title = pages.find(p => p.id === pending.id && p.revision === pending.revision)?.title;
+        const title = pages.find(p => p.runbook === pending.runbook && p.id === pending.id && p.revision === pending.revision)?.title;
         return <div className="stack" key={r.job}>
           <strong>{describe(r)}</strong>
           <span>{pending.active ? 'Pending' : 'No longer valid'} · {title ?? 'Page ' + pending.id} · revision {pending.revision}
@@ -57,6 +61,8 @@ export function Sharing({ endpoint, generation, pages }: { endpoint: string; gen
           <button className="button secondary" disabled={busy} onClick={() => void change(r)}>Revoke sharing</button>
         </div>;
       })}
+      {book && !available.length && <p>No available assignment here matches this runbook.
+        Department pages require approval with the current roster. Employee pages require the named employee.</p>}
       {!!available.length && (!pages.length ? <p>Find a verified, unexpired page in the search results to share it.</p> : <>
         <label>Verified page
           <select disabled={busy} value={page ? pageKey : ''} onChange={e => choosePage(e.target.value)}>
