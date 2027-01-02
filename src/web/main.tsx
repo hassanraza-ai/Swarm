@@ -6,6 +6,7 @@ import { ComputerQueue } from './computer-queue.js';
 import { PhoneReminder, usePhoneReminder } from './phone-reminder.js';
 import { usePhoneTask, IncomingTask } from './phone-task.js';
 import { Replay } from './replay.js';
+import { Outcomes } from './outcomes.js';
 import { Headquarters } from './headquarters.js';
 import { SavedTeams } from './teams.js';
 import { DirectFields, directInput } from './direct.js';
@@ -464,6 +465,7 @@ function ProjectPage({ view, runners, workspace, refresh, room, updateRoom, empl
       {jobs.some(job => job.mode === 'deliver') && <><h3>Delivery</h3>{jobsOf(jobs.filter(job => job.mode === 'deliver'))}</>}
     </section>}
     {section === 'Activity' && <div className="stack">
+      <Outcomes key={project.id} view={view}/>
       {!!project.decisions.length && <section className="panel"><h2>Owner decisions</h2>
         {project.decisions.map((decision, index) => <details key={index}>
           <summary>{decision.question}</summary><p className="preserve">{decision.answer}</p></details>)}

@@ -243,6 +243,15 @@ Review the replies before deciding. Record the decision, dissent (including any 
 
 Use **Earlier** and **Later** to browse previous records. Local packages include every meeting in `project.json` and the discussion in `town-hall.jsonl`. Treat both as private project data. Meeting posts can reach agents in the project. Keep secrets out. Swarm does not publish these records to GitHub automatically.
 
+### Read run outcomes
+
+Open **Activity → Run outcomes** and choose an approved run. This report uses the selected revision’s tasks, independent reviews and delivery record. Switching runs changes only the report.
+
+- **Passed review** counts tasks whose latest valid verdict passed every criterion for the submitted commit. A comparison can have two passes and no delivery.
+- **First pass** is the percentage of reviewed tasks that passed on their first verdict. **Reviewed again** is the percentage with more than one recorded verdict. An interruption or computer transfer alone adds no verdict. A rejection awaiting repair counts toward neither percentage.
+- **Task evidence** shows each verdict, commit and criterion. Tasks with missing or inconsistent evidence are excluded from both percentages. A dash means no task has a complete verdict.
+- **Verified delivery** requires a completed delivery job for that run. Check the integration commit and verification results separately from the review verdicts. A verified PR can still be waiting for the owner to merge it.
+
 ### Replay an earlier run
 
 Open **Activity** and select **Replay history**. Use the slider, arrow keys or **Earlier** and **Later** to inspect recorded events. **Older page** loads the previous group of up to 24 events, including history beyond the 200 most recent entries. **Latest** returns to the newest committed event. Escape closes replay. No job is retried and no approval changes.
