@@ -1,4 +1,4 @@
-import { DiscussionHistory } from './discussion-history.js';
+import { DiscussionHistory, ReplyContext } from './discussion-history.js';
 import { native } from './mobile.js';
 import { unreadPosts } from './reading.js';
 import { useLayoutEffect, useRef, useState, type FormEvent } from 'react';
@@ -52,6 +52,7 @@ export function TownHall({ view, plan, runners, onPost, onTeam, room, updateRoom
   const [error, setError] = useState('');
   const feed = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
+  const [original, showOriginal] = useState<string>();
   const [history, showHistory] = useState(false);
   const unread = unreadPosts(discussion, room.readThrough);
   const newest = discussion.at(-1)?.id ?? null;
@@ -84,7 +85,7 @@ export function TownHall({ view, plan, runners, onPost, onTeam, room, updateRoom
       return;
     }
     const bounds = node.getBoundingClientRect();
-    if (history || document.hidden || bounds.top >= window.innerHeight || bounds.bottom <= 0) followsLatest.current = false;
+    if (original || history || document.hidden || bounds.top >= window.innerHeight || bounds.bottom <= 0) followsLatest.current = false;
     if (followsLatest.current) jumpLatest();
   }, [newest]);
 
@@ -131,7 +132,8 @@ export function TownHall({ view, plan, runners, onPost, onTeam, room, updateRoom
             onClick={() => showHistory(true)}>History</button>}
         </div>
       </header>
-      {history && <DiscussionHistory project={view.project.id} posts={discussion} close={() => showHistory(false)}/>}
+      {history && <DiscussionHistory project={view.project.id} posts={discussion} open={showOriginal} close={() => showHistory(false)}/>}
+      {original && <ReplyContext project={view.project.id} parent={original} close={() => showOriginal(undefined)}/>}
       {unread && <div className="hall-unread">
         <span role="status">{unread.gap ? 'Earlier posts may be outside this view. ' : ''}
           {unread.gap && 'At least '}{unread.count} unread {unread.count === 1 ? 'post' : 'posts'}</span>
@@ -147,7 +149,8 @@ export function TownHall({ view, plan, runners, onPost, onTeam, room, updateRoom
             : 'Post a question or update for the next agent to read when it picks up work.'}</p></div> :
           <ol className="hall-messages" aria-label="Town Hall messages">
             {discussion.map(post => {
-              const parent = post.replyTo ? messages.get(post.replyTo) : undefined;
+              const replyTo = post.replyTo;
+              const parent = replyTo ? messages.get(replyTo) : undefined;
               return <li key={post.id} id={'post-' + post.id} className={'hall-message ' + post.kind}
                 data-unread={post.id === unread?.first || undefined}>
                 <span className="hall-avatar" aria-hidden="true">{initials(post.author)}</span>
@@ -156,8 +159,10 @@ export function TownHall({ view, plan, runners, onPost, onTeam, room, updateRoom
                     <span className="hall-role">{post.role}</span>
                     <time dateTime={post.createdAt}>{clock(post.createdAt)}</time>
                   </div>
-                  {post.replyTo && <p className="hall-quote">
-                    {parent ? parent.author + ' · ' + excerpt(parent.text) : 'Reply to an earlier post'}
+                  {replyTo && <p className="hall-quote">
+                    {parent ? parent.author + ' · ' + excerpt(parent.text) : 'Reply to an earlier post'}{' '}
+                    {!native && <button type="button" className="text-link" aria-haspopup="dialog"
+                      onClick={() => showOriginal(replyTo)}>View original post</button>}
                   </p>}
                   <p className="hall-text">{messageText(post.text)}</p>
                   {post.meetingId ? <small>Meeting record</small> : <button type="button" className="hall-reply" onClick={() => {
