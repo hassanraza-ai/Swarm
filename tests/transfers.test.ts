@@ -148,6 +148,15 @@ test('one reviewer spans five rooms, loses a lease and switches providers withou
       assert.equal(card.state, state);
     }
     await checkReview(first.id, 1, 'running');
+    const employeePath = 'employees/' + person.id;
+    const impact = employeePath + '/impact';
+    const manage = employeePath + '/manage';
+    await send(impact, undefined, 401, auth(first.id));
+    const active = await send(impact, undefined);
+    assert.equal(active.assignments.length, 5);
+    assert.equal(active.assignments[0].status, 'running');
+    assert.equal(active.assignments[0].id, lost.job.id);
+    assert.doesNotMatch(JSON.stringify(active), /Room boundary|Review CSV|manifest|input|fixture|lease|submission/);
     const source = { jobId: lost.job.id, attempt: 1, revisionId: first.revisionId, from: first.lead, status: 'queued' };
     await send(path + '/options', source, 409);
     const sourceControl = 'runners/' + first.id + '/control';
@@ -184,6 +193,10 @@ test('one reviewer spans five rooms, loses a lease and switches providers withou
     const phone = { Origin: 'capacitor://localhost', Cookie: '' };
     const { code } = await send('phones/code', {}, 201);
     const { credential } = await send('phone/connect', { code, name: 'Test phone' }, 201, phone);
+    const ownerPhone = { ...phone, Authorization: 'Bearer ' + credential };
+    const pausedEmployee = { type: 'pause', paused: true };
+    await send(manage, { ...pausedEmployee, preview: active.preview }, 409);
+    assert.deepEqual(await send('phone/' + impact, undefined, 200, ownerPhone), await send(impact, undefined));
     await send('phone/' + path + '/options', source, 403, { ...phone, Authorization: 'Bearer ' + credential });
     const to = { runnerId: target, adapter: local.name, manifest: manifest(local) };
     const choice = { ...source, version: 0, to, confirmed: true };
@@ -273,6 +286,7 @@ test('one reviewer spans five rooms, loses a lease and switches providers withou
     assert.equal(shared.pending.active, true);
     await send(sharing, access, 409);
     // Nine slots already spent. A transfer must not refund the lost one.
+    const originalQueue = await send(impact, undefined);
     const race = await Promise.all([1, 2].map(() => fetch(endpoint + path, { method: 'POST', body: JSON.stringify(choice),
       headers: { Origin: origin, Cookie: cookie, 'Content-Type': 'application/json' } })));
     assert.deepEqual(race.map(result => result.status).sort(), [200, 409]);
@@ -282,6 +296,10 @@ test('one reviewer spans five rooms, loses a lease and switches providers withou
     const moved = { ...source, from: { runnerId: target, adapter: local.name } };
     await send(path, { ...moved, confirmed: true, version: 1, to: { ...first.lead, manifest: manifest(reference) } });
     await send(path, choice, 409);
+    // Coming back to the same computer cannot revive a stale preview.
+    const roundTrip = await send(impact, undefined);
+    assert.equal(roundTrip.assignments.find((item: { id: string }) => item.id === lost.job.id).transfers, 2);
+    await send(manage, { ...pausedEmployee, preview: originalQueue.preview }, 409);
     // A round trip to the approved runner cannot restore the original grant.
     const [returned] = (await send(sharing, undefined)).recipients;
     assert.equal(returned.runnerId, first.id);
@@ -290,6 +308,15 @@ test('one reviewer spans five rooms, loses a lease and switches providers withou
     await send(path, { ...choice, version: 2 });
     const current: ProjectView = await send(route, undefined);
     await checkReview(target, 1, 'budget');
+    const movedQueue = await send(impact, undefined);
+    assert.equal(originalQueue.assignments.length, movedQueue.assignments.length);
+    assert.notEqual(originalQueue.preview, movedQueue.preview);
+    await send(manage, { ...pausedEmployee, preview: originalQueue.preview }, 409);
+    await send('phone/' + manage, { ...pausedEmployee, preview: movedQueue.preview }, 200, ownerPhone);
+    const held = await send(impact, undefined);
+    assert.equal(held.paused, true);
+    await send(manage, { type: 'pause', paused: false, preview: held.preview });
+    await send(manage, { ...pausedEmployee, preview: movedQueue.preview }, 409);
     assert.equal(current.project.budget?.held, 1);
     assert.equal(current.project.budget?.used, 9);
     assert.equal(current.events.filter(item => item.message.includes('Owner transferred')).length, 3);

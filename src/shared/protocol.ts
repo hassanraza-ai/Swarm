@@ -168,7 +168,7 @@ export const hireProfile = z.object({ name, title: name, managerId: id.nullable(
 export type Hire = z.infer<typeof hireProfile>;
 export type Employee = Hire & { id: string; paused: boolean };
 export const staffAction = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('pause'), paused: z.boolean() }),
+  z.object({ type: z.literal('pause'), paused: z.boolean(), preview: z.string().regex(/^[a-f0-9]{64}$/).optional() }),
   z.object({ type: z.literal('report'), managerId: id.nullable() }),
 ]);
 export type StaffAction = z.infer<typeof staffAction>;

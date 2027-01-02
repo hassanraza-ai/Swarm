@@ -34,3 +34,17 @@ export interface RunnerPreview {
   preview: string;
   rooms: (RoomImpact & { companyHold: boolean })[];
 }
+
+export type EmployeeAssignment = Pick<JobView, 'id' | 'label' | 'mode' | 'runnerId' | 'attempt' | 'adapter' | 'generation'> & {
+  projectId: string;
+  projectName: string;
+  transfers: number;
+  status: 'running' | 'queued';
+};
+
+export interface EmployeePreview {
+  employeeId: string;
+  paused: boolean;
+  assignments: EmployeeAssignment[];
+  preview: string;
+}

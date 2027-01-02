@@ -27,7 +27,7 @@ import { readPolicy, savePolicy } from './employee-access.js';
 import { createStarterTeam, starterRequest } from './starter-team.js';
 import { teams, saveTeam, removeTeam } from './teams.js';
 import { teamDraft, teamMapping } from '../shared/teams.js';
-import { directory, hire, manageEmployee } from './employees.js';
+import { directory, hire, manageEmployee, previewEmployee } from './employees.js';
 import express, { type ErrorRequestHandler, type Request, type Response } from 'express';
 import { createHash, scryptSync, timingSafeEqual } from 'node:crypto';
 import type { Pool } from 'pg';
@@ -335,9 +335,13 @@ export function createApp(db: Pool | LocalStore, options: Options) {
     const person = id.parse(req.params.id), change = employeePolicy.parse(req.body);
     res.json(await act(db => savePolicy(db, person, change)));
   });
+  owner.get('/employees/:id/impact', async (req, res) => {
+    const person = id.parse(req.params.id);
+    res.json(local ? await local.previewEmployee(person) : await act(db => previewEmployee(db, person)));
+  });
   owner.post('/employees/:id/manage', async (req, res) => {
     const person = id.parse(req.params.id), change = staffAction.parse(req.body);
-    res.json(await act(db => manageEmployee(db, person, change)));
+    res.json(local ? await local.manageEmployee(person, change) : await act(db => manageEmployee(db, person, change)));
   });
   owner.get('/employees/:id/history', async (req, res) => {
     const person = id.parse(req.params.id);

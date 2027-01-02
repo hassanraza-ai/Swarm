@@ -1,3 +1,4 @@
+import { EmployeeQueue } from './employee-queue.js';
 import { StarterTeams } from './starter-team.js';
 import { StaffReport } from './staff-usage.js';
 import { useEffect, useState } from 'react';
@@ -16,6 +17,7 @@ function Employment({ person, employees, refresh, computers, rosterVersion }: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [revision, setRevision] = useState(0);
+  const [review, setReview] = useState<Employee>();
   const [entries, setEntries] = useState<Entry[]>();
   const path = '/employees/' + person.id;
   useEffect(() => {
@@ -43,11 +45,12 @@ function Employment({ person, employees, refresh, computers, rosterVersion }: {
       </select>
     </label>
     <p>Pausing lets current work finish. New and queued assignments wait across all rooms.</p>
-    <button className="button secondary" disabled={busy}
-      onClick={() => void change({ type: 'pause', paused: !person.paused })}>
+    <button className="button secondary" disabled={busy} aria-haspopup="dialog" onClick={() => setReview(person)}>
       {person.paused ? 'Resume assignments' : 'Pause assignments'}
     </button>
     {error && <p className="error" role="alert">{error}</p>}
+    {review && <EmployeeQueue selected={review} current={person} computers={computers}
+      refresh={refresh} close={() => setReview(undefined)}/>}
     {!native && <Permissions employee={person.id} computers={computers} onSave={() => setRevision(value => value + 1)}/>}
     {!!entries?.length && <details><summary>Recent changes</summary>
       {entries.map(entry => <p key={entry.id}>{entry.action} · {new Date(entry.recordedAt).toLocaleString()}</p>)}

@@ -5,7 +5,7 @@ import { deliverableSchema } from './deliverables.js';
 import { changeRunner, outstanding, previewRunner, revokeRunner, runnerControlSchema, type RunnerChange } from './runner-control.js';
 import { allocations, UsageReport } from './usage.js';
 import { affectedRooms } from './impact.js';
-import type { RoomImpact } from '../shared/impact.js';
+import type { EmployeeAssignment, RoomImpact } from '../shared/impact.js';
 import { historySchema, withCheckpoints } from './history.js';
 import { departmentSchema } from './departments.js';
 import { templateSchema } from './teams.js';
@@ -17,7 +17,7 @@ import { budgetSchema } from './budgets.js';
 import { mailboxSchema } from './mailbox.js';
 import { pairingSchema } from './pairing.js';
 import { loginSchema } from './github-login.js';
-import { directory, directorySchema, occupied, staffingSchema } from './employees.js';
+import { directory, directorySchema, employeeQueue, manageEmployee, occupied, previewEmployee, staffingSchema } from './employees.js';
 import { randomUUID } from 'node:crypto';
 import { maintainProjects } from './maintenance.js';
 import { LocalActivity } from './activity.js';
@@ -26,7 +26,7 @@ import { isAbsolute, join, resolve } from 'node:path';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import type { QueryResultRow } from 'pg';
 import { z } from 'zod';
-import { completionSchemas, id, type ProjectSetup, type Registration } from '../shared/protocol.js';
+import { completionSchemas, id, type ProjectSetup, type Registration, type StaffAction } from '../shared/protocol.js';
 import type { ProjectView } from '../shared/views.js';
 import { checked } from '../runner/process.js';
 import type { Database } from './db.js';
@@ -365,6 +365,28 @@ export class LocalStore {
       rooms.push(...await this.use(pkg, db => affectedRooms(db, { local: true, runnerId }), 'read'));
     }
     return rooms;
+  }
+
+  private async employeeAssignments(id: string) {
+    const assignments: EmployeeAssignment[] = [];
+    for (const pkg of this.packages.values()) {
+      assignments.push(...await this.use(pkg, db => employeeQueue(db, id), 'read'));
+    }
+    return assignments;
+  }
+
+  previewEmployee(id: string) {
+    return this.serial(async () => {
+      const assignments = await this.employeeAssignments(id);
+      return this.use(undefined, db => previewEmployee(db, id, assignments), 'read');
+    });
+  }
+
+  manageEmployee(id: string, change: StaffAction) {
+    return this.serial(async () => {
+      const assignments = change.type === 'pause' && change.preview ? await this.employeeAssignments(id) : undefined;
+      return this.use(undefined, db => manageEmployee(db, id, change, assignments));
+    });
   }
 
   previewRunner(id: string) {

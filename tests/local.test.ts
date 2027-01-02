@@ -595,18 +595,33 @@ test('a shared employee cannot claim a second project until the first job releas
         await db.query("UPDATE jobs SET mode='implement',adapter='reference',input=$1", [{ employee }]);
       });
     }
-    await pause(true);
+    const initial = await store.previewEmployee(employee.id);
+    assert.deepEqual(initial.assignments.map(job => job.projectName).sort(), ['Research', 'Website']);
+    assert.ok(initial.assignments.every(job => job.status === 'queued'));
+    assert.doesNotMatch(JSON.stringify(initial), /Test capacity|"(employee|input|lease|repository)":/);
+    const confirm = (paused: boolean, preview: string) =>
+      store.manageEmployee(employee.id, { type: 'pause', paused, preview });
+    await confirm(true, initial.preview);
     assert.equal(await store.claim(token), null);
     await pause(false);
+    await assert.rejects(confirm(true, initial.preview), /changed/);
+    const beforeClaim = await store.previewEmployee(employee.id);
     const first = await store.claim(token);
     assert.ok(first);
     assert.equal(first.job.input.employee?.id, employee.id);
     assert.equal(await store.claim(token), null);
-    await pause(true);
+    await assert.rejects(confirm(true, beforeClaim.preview), /changed/);
+    const active = await store.previewEmployee(employee.id);
+    assert.deepEqual(active.assignments.map(job => job.status), ['running', 'queued']);
+    assert.equal(active.assignments[0].id, first.job.id);
+    await confirm(true, active.preview);
+    const draining = await store.previewEmployee(employee.id);
+    assert.equal(draining.paused, true);
     assert.equal((await store.detail(first.job.project.id)).jobs[0].status, 'running');
     await store.transaction({ project: first.job.project.id }, db => db.query("UPDATE jobs SET status='cancelled'"));
     assert.equal(await store.claim(token), null);
-    await pause(false);
+    await assert.rejects(confirm(false, draining.preview), /changed/);
+    await confirm(false, (await store.previewEmployee(employee.id)).preview);
     const next = await store.claim(token);
     assert.ok(next);
     assert.notEqual(next.job.project.id, first.job.project.id);
@@ -671,7 +686,12 @@ test('reporting changes reject cycles and preserve a single pause event across r
     }
     await app.call('/employees/' + b.id + '/manage', { type: 'report', managerId: null });
     await app.call(path + '/manage', { type: 'report', managerId: c.id });
-    for (let i = 0; i < 2; i++) await app.call(path + '/manage', { type: 'pause', paused: true });
+    const empty = await app.call<{ preview: string }>(path + '/impact');
+    const wrong = { type: 'pause', paused: true, preview: empty.preview };
+    assert.equal((await app.request('/employees/' + b.id + '/manage', wrong)).status, 409);
+    assert.equal((await app.request(path + '/manage', { ...wrong, preview: '' })).status, 422);
+    await app.call(path + '/manage', wrong);
+    await app.call(path + '/manage', { type: 'pause', paused: true });
     await app.close();
     app = await serve(root, join(root, 'runner'));
     assert.equal((await app.call<unknown[]>(path + '/history')).length, 2);

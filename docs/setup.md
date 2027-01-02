@@ -361,6 +361,12 @@ Choose **People**, enter an employee's name and position, and select an existing
 
 A named employee can hold several roles but can claim one implementation or review job at a time across all projects on the same coordinator. Queued jobs for other employees can still run. The approved role selects the computer and adapter. Reporting lines describe the organization and confer no additional tool permissions.
 
+Open the employee in **People** and select **Pause assignments** to review running and queued jobs across rooms. Check the room, run, computer and attempt before choosing **Confirm pause**. Running work can finish. Queued jobs wait and the employee keeps their cards. The preview covers jobs already in the queue. Future assignments also wait while paused.
+
+If the queue cannot load, choose **Pause without preview** and confirm the employee to hold new work across all rooms. Running jobs can still finish.
+
+Choose **Resume assignments** to review the queue again. **Confirm resume** lets eligible jobs start immediately. Other holds, budgets and permissions still apply. If the queue changes, use **Refresh preview** and check the new list. If another session has already paused or resumed this employee, close and reopen the dialog.
+
 The employee directory stays with the workspace. A portable project includes the ID, name and position of assigned specialists in approved work, along with their Town Hall contributions. Reopening it elsewhere does not import the full directory or change historic authorship. A new plan requires a fresh staffing decision.
 
 ### Manage a department across projects

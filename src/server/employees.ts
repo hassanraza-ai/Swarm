@@ -1,4 +1,5 @@
-import { randomUUID } from 'node:crypto';
+import type { EmployeeAssignment, EmployeePreview } from '../shared/impact.js';
+import { createHash, randomUUID } from 'node:crypto';
 import type { Employee, Hire, Plan, StaffAction, Staffing } from '../shared/protocol.js';
 import type { Database } from './db.js';
 import { requireCondition } from './errors.js';
@@ -19,8 +20,10 @@ export const directorySchema = `
   CREATE TABLE IF NOT EXISTS employee_history (
     id uuid PRIMARY KEY, employee_id uuid NOT NULL REFERENCES employees(id),
     action text NOT NULL, recorded_at timestamptz NOT NULL
-  );`;
+  );
+  CREATE INDEX IF NOT EXISTS employee_history_by_person ON employee_history(employee_id,recorded_at DESC);`;
 export const staffingSchema = `
+  CREATE INDEX IF NOT EXISTS jobs_pending_idx ON jobs(status) WHERE status IN ('running','queued');
   CREATE TABLE IF NOT EXISTS staffing (
     revision_id uuid NOT NULL REFERENCES revisions(id), role_id text NOT NULL,
     employee_id uuid NOT NULL, name text NOT NULL, title text NOT NULL,
@@ -86,12 +89,44 @@ export async function occupied(db: Database) {
   return result.rows.flatMap(row => row.id ? [row.id] : []);
 }
 
-export async function manageEmployee(db: Database, id: string, change: StaffAction) {
+// Use the employee snapshot on the job. Staffing alone misses transfers
+// and includes work that has not reached the queue yet.
+export async function employeeQueue(db: Database, id: string) {
+  return (await db.query<EmployeeAssignment>(`
+    SELECT j.id,j.label,j.mode,j.status,j.adapter,j.attempt,j.generation,
+      (SELECT COALESCE(MAX(version),0) FROM job_transfers WHERE job_id=j.id) AS transfers,
+      j.runner_id AS "runnerId",p.id AS "projectId",p.setup->>'name' AS "projectName"
+    FROM jobs j JOIN projects p ON p.id=j.project_id
+    WHERE j.status IN ('running','queued') AND (j.status='running' OR j.generation=p.generation)
+      AND j.input->'employee'->>'id'=$1`, [id])).rows;
+}
+
+export async function previewEmployee(db: Database, id: string, local?: EmployeeAssignment[]): Promise<EmployeePreview> {
+  const { rows: [state] } = await db.query<{ paused: boolean; changes: string }>(`
+    SELECT (p.employee_id IS NOT NULL) AS paused,
+      (SELECT CAST(count(*) AS TEXT) FROM employee_history WHERE employee_id=e.id) AS changes
+    FROM employees e LEFT JOIN employee_pauses p ON p.employee_id=e.id WHERE e.id=$1`, [id]);
+  requireCondition(state, 'Employee not found', 404);
+  const assignments = local ?? await employeeQueue(db, id);
+  assignments.sort((a, b) => b.status.localeCompare(a.status) ||
+    a.projectId.localeCompare(b.projectId) || a.id.localeCompare(b.id));
+  // Include history so a pause/resume in another session invalidates an
+  // old confirmation even if every job is still queued.
+  const preview = createHash('sha256').update(JSON.stringify([id, state, assignments])).digest('hex');
+  return { employeeId: id, paused: state.paused, assignments, preview };
+}
+
+export async function manageEmployee(db: Database, id: string, change: StaffAction, local?: EmployeeAssignment[]) {
   const people = new Map((await directory(db)).map(person => [person.id, person]));
   const person = people.get(id);
   requireCondition(person, 'Employee not found', 404);
   let action: string;
   if (change.type === 'pause') {
+    if (change.preview) {
+      const current = await previewEmployee(db, id, local);
+      requireCondition(current.preview === change.preview && current.paused !== change.paused,
+        'Assignments or employee settings changed. Review the current queue and try again.');
+    }
     if (person.paused === change.paused) return person;
     if (change.paused) await db.query('INSERT INTO employee_pauses(employee_id) VALUES ($1)', [id]);
     else await db.query('DELETE FROM employee_pauses WHERE employee_id=$1', [id]);

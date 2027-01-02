@@ -265,6 +265,24 @@ def exercise(page, url, api, width, paths, runner, worker, reviewer, meetings):
     button("Pause all rooms").press("Enter")
     button("Resume company").press("Enter")
     expect(owner.get_by_text("No pending work.", exact=True)).to_be_visible()
+    # Keep an employee preview open while approval creates a queued job.
+    staff = page.context.browser.new_page(viewport=page.viewport_size, reduced_motion="reduce")
+    staff.on("pageerror", lambda error: errors.append(str(error)))
+    staff.goto(url + "/employees")
+    staff.get_by_role("button", name="Sam Developer").click()
+    staff_button = lambda name: staff.get_by_role("button", name=name, exact=True)
+    staff.route("**/api/v1/employees/*/impact", lambda route: route.fulfill(
+        status=503, json={"error": "unavailable"}), times=1)
+    staff_button("Pause assignments").click()
+    expect(staff_button("Confirm pause")).to_be_disabled()
+    staff.once("dialog", lambda prompt: prompt.accept())
+    staff_button("Pause without preview").click()
+    staff_button("Resume assignments").click()
+    expect(staff_button("Pause without preview")).to_have_count(0)
+    staff_button("Confirm resume").click()
+    staff_button("Pause assignments").click()
+    preview = staff.get_by_role("dialog", name="Pause assignments?")
+    expect(preview).to_contain_text("No running or queued assignments.")
     page.get_by_role("button", name="Review and start").click()
     dialog = page.locator("dialog[open]")
     expect(dialog).to_contain_text("Sam ·")
@@ -287,6 +305,26 @@ def exercise(page, url, api, width, paths, runner, worker, reviewer, meetings):
     expect(impact).to_contain_text("Sam")
     expect(impact).to_contain_text("Agent attempts left · " + ("2 of 2" if independent else "1 of 1"))
     assert impact.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+    staff_button("Confirm pause").press("Enter")
+    expect(preview).to_contain_text("Assignments or employee settings changed")
+    expect(staff_button("Confirm pause")).to_be_disabled()
+    staff_button("Refresh preview").click()
+    expect(preview).to_contain_text(title)
+    expect(preview).to_contain_text("1 queued")
+    assert preview.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+    staff_button("Confirm pause").click()
+    staff_button("Resume assignments").click()
+    expect(staff.get_by_role("dialog", name="Resume assignments?")).to_contain_text(title)
+    staff.keyboard.press("Escape")
+    person = "employees/" + worker
+    assert api(person + "/impact")["paused"]
+    staff_button("Resume assignments").click()
+    staff_button("Confirm resume").click()
+    expect(staff_button("Pause assignments")).to_be_visible()
+    assert not api(person + "/impact")["paused"]
+    assert api("workspace")["control"]["paused"]
+    staff.close()
+    print(width, "stale employee preview, pause, cancel and resume under company hold passed")
     # Hold one computer across a company resume and selective pause.
     if not meetings:
         pc = page.context.browser.new_page(viewport=page.viewport_size, reduced_motion="reduce")
