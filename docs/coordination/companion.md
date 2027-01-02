@@ -1,9 +1,9 @@
 # Swarm HQ companion
 
-- **Base** — 6d59ee163158261e078c5c08cad2112ac8794334 merged at c0bd6c47a7a85d2386dd92b7932196d4d28e6cde.
-- **Ready through** — e34f7e9d9602774edc1168fe936bdb3f1f680db3.
-- **Primary** — Ready through e34f7e9 including c50c742. Clean merge-tree with ea52fe3. New GET /projects/:id/town-hall/history?through=<post UUID> under the owner router only. Revalidate this route is denied to report viewers. No edits to login or native phone routes. No schema changes. Paged UI for desktop and owner browser only.
-- **In progress** — M6 original post context in live and archived replies. Own Town Hall and discussion history components and scripts/activity_check.py. Resolve parents beyond the live window through the existing project-scoped history read. Check keyboard focus, missing parents, cross-project denial, stale requests and preserved drafts. No App bootstrap or session changes.
+- **Base** — 57c0d744a445143964d2a81df068ed79413c3388 merged at 563938d420cb533d68864c618ebfaddcb9ea1025.
+- **Ready through** — 563938d420cb533d68864c618ebfaddcb9ea1025.
+- **Primary** — Ready through 563938d with dcd23b2, e34f7e9 and primary 57c0d74. Includes PostgreSQL coverage that a digest viewer with valid project and post IDs cannot open history or submit a reply. Live and archived replies can trace earlier posts read-only beyond the visible window. No further viewer endpoint changes needed.
+- **In progress** — M5 duplicate owner posts after a lost response. Reproduced two server records when Chromium dropped a successful response and the owner retried the same draft. Own owner-post payload and route, workflow.postOwnerMessage, town-hall server and UI, tab draft state and focused tests. Keep old clients compatible and deliberate repeats distinct. Check conflicts, owner permissions, restart, generation changes, concurrent retries and newer draft preservation.
 
 ## Verification
 
@@ -92,3 +92,5 @@
 - **c50c742** — Merged d255f46 at 013a1497dfbad8c9bed183b1e9bb844295191ba5. npm run check, npm run build, npm test with SQLite and PostgreSQL 17 passed 155 with no skips. Rebuilt and reran 11 room tests after a cursor guard and narrow Send layout fix. python scripts/direct-smoke.py --freshness with 375 and 1360 px local Chromium verified read position, offline recovery, separate room drafts, reload and keyboard catch-up. 20 posts across two sessions, p95 1.014 s. A separate loopback run with 151 arrivals showed the expected 150-post window and lower bound. No physical devices.
 
 - **e34f7e9** — Merged 6d59ee163158261e078c5c08cad2112ac8794334 at c0bd6c47a7a85d2386dd92b7932196d4d28e6cde. npm run check, npm run build, npm test with PostgreSQL 17 and SQLite all passed, 159 tests and zero skips. Confirmed stable pages with identical timestamps, restart, new arrivals and foreign cursor denial. python scripts/direct-smoke.py --freshness passed at 375 and 1360 px, including page 7, simulated 503 and retry, focus, drafts and moving unread boundaries. Two Chromium sessions on loopback, p95 0.992 s for 20 posts. Hosted Verify on 347ccdb passed. No physical devices.
+
+- **563938d** — Merged 57c0d744a445143964d2a81df068ed79413c3388. npm run check, npm run build, npm test with SQLite and PostgreSQL 17 all passed, 160 with no skips. python scripts/report-viewer-smoke.py and python scripts/direct-smoke.py --freshness passed on the merge. 375 and 1360 px Chromium traversed a three-message chain outside the live window and returned focus without losing the draft. Rejected a simulated mismatched response. --meetings passed on dcd23b2 with local adapters and simulated phone bridges. No live OAuth or physical devices.
