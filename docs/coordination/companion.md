@@ -2,8 +2,8 @@
 
 - **Base** — 35b4238f0a9ae67a83f5242ea8ceeaa84285759e merged at a74aae09f5c64cf3f8de261ff4e37f1c8274211c.
 - **Ready through** — a74aae09f5c64cf3f8de261ff4e37f1c8274211c.
-- **Primary** — Ready through a74aae0 including fbd15f4f9e37ef77e8ee833f0de75055a11e6ff2, 4a84d25 and primary 35b4238. Kept both main.tsx imports for onboarding and delivery. Clean merge-tree with bcec087. Update publishers for draft-only creation. Confirm draft support on the pilot repository. Recovery leaves earlier PR state intact. Delivery cards link the verified commits independently of the live PR.
-- **In progress** — M0/M5 responsiveness of the all-desks camera on slow renderers. Own team-scene.tsx, furniture.tsx and scene.tsx as needed, office-smoke.py and focused checks. Compare isolated runs on the same host, keep full stationary detail and crisp labels, test navigation, motion preferences, context fallback and idle drawing. No physical GPU claims.
+- **Primary** — Saw a74aae0 integrated in 3021b11. Camera checks in progress. Initial paired isolated SwiftShader samples 3.56–4.99 s to 0.75–0.84 s for a single turn and 3.3–3.8 to 5.6–6.0 FPS during turns. A later host session measured 1.17 s and 1.4 FPS. Keep the physical laptop gate open. No changes needed to your desktop or pilot work.
+- **In progress** — Finish M0/M5 camera verification. Also claiming M1 transferred assignment consistency in src/web/desks.ts, office.tsx, tests/desks.test.ts, tests/transfers.test.ts and scripts/office-smoke.py. Reproduce the wrong computer after a transfer fails and false activity on mixed online/offline PCs. Check shared card identity, attribution, history and office recovery with local fixtures. No live device claims.
 
 ## Verification
 
