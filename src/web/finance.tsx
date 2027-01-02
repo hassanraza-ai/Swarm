@@ -4,6 +4,7 @@ import type { Employee } from '../shared/protocol.js';
 import { providers } from './adapter-details.js';
 import { api } from './mobile.js';
 import { usePoll } from './poll.js';
+import { DigestView } from './digest.js';
 import { Metrics } from './usage.js';
 
 type Props = { employees: Employee[]; open: (id: string) => void };
@@ -68,16 +69,22 @@ function Breakdown({ report, employees, open }: Props & { report: CompanyUsage }
 function Report({ employees, open, close }: Props & { close: () => void }) {
   const modal = useRef<HTMLDialogElement>(null);
   const [report, update] = useState<CompanyUsage>();
-  const path = '/company/usage';
-  const { stale, refresh } = usePoll(path, 30_000, signal => api<CompanyUsage>(path, undefined, signal), update);
+  const [daily, toggle] = useState(false);
+  const path = daily ? undefined : '/company/usage';
+  const { loaded, stale, refresh } = usePoll(path, 30_000, signal => api<CompanyUsage>('/company/usage', undefined, signal), update);
   useEffect(() => { modal.current?.showModal(); }, []);
   return <dialog ref={modal} onClose={close} className="review-sheet impact attempt-report finance" aria-labelledby="usage-title">
     <header className="section-head">
       <h2 id="usage-title">Company usage</h2>
       <button type="button" className="button secondary" onClick={() => modal.current?.close()}>Close</button>
     </header>
-    {stale ? <p role="alert">Usage unavailable. <button className="text-link" onClick={() => void refresh()}>Retry</button></p>
-      : report ? <Breakdown report={report} employees={employees} open={id => { modal.current?.close(); open(id); }}/>
+    <div className="inline wrap">
+      <button type="button" className={'button' + (daily ? ' secondary' : '')} aria-pressed={!daily} onClick={() => toggle(false)}>Latest runs</button>
+      <button type="button" className={'button' + (daily ? '' : ' secondary')} aria-pressed={daily} onClick={() => toggle(true)}>Daily digest</button>
+    </div>
+    {daily ? <DigestView open={id => { modal.current?.close(); open(id); }}/> :
+      stale ? <p role="alert">Usage unavailable. <button className="text-link" onClick={() => void refresh()}>Retry</button></p>
+      : loaded && report ? <Breakdown report={report} employees={employees} open={id => { modal.current?.close(); open(id); }}/>
       : <p role="status">Loading usage…</p>}
   </dialog>;
 }

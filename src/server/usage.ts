@@ -156,3 +156,12 @@ export class UsageReport {
     return { ...overall, rooms, providers: providers.sort(busiest), employees: employees.sort(busiest) };
   }
 }
+
+// Attribute spend to reservation time across all runs. Later measurements
+// update the same attempt. Missing reports must stay distinct from zero.
+export async function windowUsage(db: Database, bounds: string[]) {
+  const { rows } = await db.query<Aggregate & { project: string }>(`
+    SELECT a.project_id AS project,${measurements} FROM agent_attempts a ${joinMeasurements}
+    WHERE a.started_at>=$1 AND a.started_at<=$2 GROUP BY a.project_id`, bounds);
+  return rows.map(row => ({ project: row.project, ...totals(row) }));
+}

@@ -371,6 +371,17 @@ New plans created from the app start with editable limits of 40 agent attempts a
 
 **Provider charges.** One agent attempt can issue many model requests. These limits do not cap tokens or money. Total cost is unknown. Claude Code can report an estimate for a successful attempt in the activity log. Set spending limits with your provider before using metered accounts. Use the reference adapter for an offline demonstration.
 
+## Read the daily digest
+
+Open **Headquarters → Company usage → Daily digest** on desktop, in a browser or on a paired phone. The report covers the last 24 hours across all runs, including runs that have since been revised. It refreshes every minute while open. Choose **Latest runs** to return to the current budgets.
+
+- The first rooms need an answer, a plan review, a blocker resolved or a budget decision. Choose a room name to inspect its current overview. The report never approves or retries work.
+- **Runs delivered** counts each run once when its recorded state enters delivery completion. **Deliverable revisions accepted** counts separate owner acceptances of reports, datasets and designs.
+- **Blocked across rooms** adds time in the blocked phase. Two rooms blocked for one hour each contribute two hours. A block that started yesterday contributes only the portion inside the window. Other waits, such as a plan awaiting review, are separate. Missing checkpoints are marked as partial history.
+- The report counts attempts by start time. A retry can count even when the first attempt started before the window. Late provider measurements can change estimates. Missing measurements and older runs without an attempt ledger leave gaps. No estimate of subscription fees is included.
+
+The digest contains room names, IDs, phases, decisions required and totals. Private page text, messages, objective text, task output and credentials stay out of the report.
+
 ## Compare company usage
 
 Open **Headquarters → Company usage** in the app, browser or on a paired phone. The report reads the latest run in each room, including delivered and cancelled work. Starting a new revision replaces that room’s contribution. Rooms without an attempt ledger are listed separately from tracked rooms that have used zero attempts.

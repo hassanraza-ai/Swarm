@@ -1,3 +1,4 @@
+import { Digest } from './digest.js';
 import { readSharing, changeSharing, sharingChange } from './wiki-grants.js';
 import { changeRoutine, readRoutine, routineChange } from './routines.js';
 import { changeDeliverable, deliverableChange, deliverableQuery, readDeliverables } from './deliverables.js';
@@ -223,6 +224,13 @@ export function createApp(db: Pool | LocalStore, options: Options) {
     const credential = cookieSecret(req);
     if (credential.success) await act(db => db.query('DELETE FROM sessions WHERE token_hash=$1', [workflow.hash(credential.data)]));
     res.clearCookie(cookieName, cookie).json({ ok: true });
+  });
+  owner.get('/company/digest', async (_req, res) => {
+    res.json(local ? await local.dailyDigest() : await act(async db => {
+      const report = new Digest();
+      await report.include(db, false);
+      return report.result();
+    }));
   });
   owner.get('/company/usage', async (_req, res) => {
     res.json(local ? await local.companyUsage() : await act(async db => {

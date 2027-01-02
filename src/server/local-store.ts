@@ -1,3 +1,4 @@
+import { Digest } from './digest.js';
 import { wikiGrantSchema } from './wiki-grants.js';
 import { advanceRoutine, dueProjects, routineSchema } from './routines.js';
 import { deliverableSchema } from './deliverables.js';
@@ -387,6 +388,14 @@ export class LocalStore {
         }
       }
       return this.use(undefined, db => changeRunner(db, id, change, busy));
+    });
+  }
+
+  dailyDigest() {
+    return this.serial(async () => {
+      const report = new Digest();
+      for (const pkg of this.packages.values()) await this.use(pkg, db => report.include(db, true), 'read');
+      return report.result();
     });
   }
 
