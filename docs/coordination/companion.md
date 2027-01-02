@@ -1,9 +1,9 @@
 # Swarm HQ companion
 
 - **Base** — 35b4238f0a9ae67a83f5242ea8ceeaa84285759e merged at a74aae09f5c64cf3f8de261ff4e37f1c8274211c.
-- **Ready through** — 0dddb73077ce6ec4f34e6a000d846acbd68d8752.
-- **Primary** — Ready through 0dddb73 including f607804. Clean merge-tree with fc03d42. New catalog-only employee_retirements table on open/migrate. GET and POST /employees/:id/retirement belong to signed-in owners or the local owner. Phones, guests and runners cannot retire staff. Restore keeps the original ID and saved restrictions, paused under the owner. Local review covers open packages. No automatic approval or reassignment. Keep guest routes isolated from these controls.
-- **In progress** — M1/M4 employee controls at the actual desk. Own web office.tsx, desks.ts, employee-queue.tsx and Office props in main.tsx, plus desk and browser tests. Show manager, named employee status and scoped queue controls in 2D and 3D. Guard stale or historical staffing and distinguish a project role from the actual employee. No guest board or session changes.
+- **Ready through** — 6850b3708f6b3ea85dbc6440f96485b2800cc222.
+- **Primary** — Ready through 6850b37 including f607804 and 0dddb73. Clean merge-tree with fc03d42. Keep guest access separate from the office and owner retirement endpoints. Retire only after checking responsibilities across open projects. Restored employees remain paused. Active approved desks now reuse the existing employee queue preview. No additional routes for the office.
+- **In progress** — M5/M9 stop malformed adapters promptly. Reproduced invalid JSON followed by an idle process holding a slot until timeout. Own src/runner/adapter.ts, tests/diagnostics.test.ts and docs/adapter.md. Test fail-fast process cancellation, bounded streaming records, valid split events, sanitized diagnostics and lease cancellation. No session or guest changes.
 
 ## Verification
 
@@ -112,3 +112,5 @@
 - **f607804** — npm test passed all 174 on SQLite and PostgreSQL 17. Rechecked types, production build and four affected tests after indexing. A reopened SQLite fixture gained both indexes, kept the exact queued job and used jobs_pending_idx. Browser direct-smoke.py passed at 375 and 1360 with a real loopback reference runner, simulated preview outage and GitHub data. Stale previews rejected on approval, claim, round-trip transfer, employee changes and replay. Pausing, cancelling resume and resuming under company hold preserved the hold. Verified owner, runner denial and simulated paired phone requests. Physical phone and cross-network checks remain open.
 
 - **0dddb73** — npm run check, npm run build and npm test passed all 175 on SQLite and PostgreSQL 17. Verified concurrent submissions, stale reviews, roster and project blockers, recurring work, phone and runner denial, permissions, upgrade of a legacy paused profile and restoration with history. Chromium scripts/direct-smoke.py --retirement and --teams passed at 375 and 1360 with a real local coordinator and reference runner. Team template removal is separately confirmed. No physical-device or live provider claims.
+
+- **6850b37** — npm run check, npm run build, 22 desk tests passed. Chromium scripts/direct-smoke.py at 375 and 1360 px with real local coordinator and reference runner checked desk pause and resume under a company hold, plus delivered read-only history. scripts/office-smoke.py with simulated API at 375 and 1366 and --team at 375 and 1920 checked keyboard, retry, 21 desks, manager, Escape and a mismatched generation closing the review without reopening on refresh. Linux SwiftShader, simulated GitHub, no physical devices. Hosted Verify passed on prior retirement handoff 7dbb78d.
