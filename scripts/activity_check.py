@@ -136,8 +136,11 @@ def exercise_archive(page, api, room, errors):
     draft.fill("Private unsent archive draft")
     page.get_by_role("button", name="Overview", exact=True).press("Enter")
     if width == 375:
-        for i in range(151):
+        root = api(room + "/town-hall", dict(text="Archive entry 0"))["id"]
+        reply = api(room + "/town-hall", dict(text="Archive entry 1", replyTo=root))["id"]
+        for i in range(2, 152):
             api(room + "/town-hall", dict(text=f"Archive entry {i}"))
+        api(room + "/town-hall", dict(text="Latest reply", replyTo=reply))
         expect(hall.locator(".hall-badge")).to_have_text("150+", timeout=10000)
     else:
         expect(page.locator(".hall-badge")).to_have_text("150+")
@@ -152,6 +155,10 @@ def exercise_archive(page, api, room, errors):
     snapshot = items.all_text_contents()
     assert "Private unsent" not in str(snapshot)
     assert archive.evaluate("node => node.scrollWidth <= node.clientWidth + 1")
+    original = archive.get_by_role("button", name="View original post")
+    follow_original(page, original)
+    expect(archive.get_by_label("Discussion page")).to_have_value("0")
+    assert items.all_text_contents() == snapshot
     api(room + "/town-hall", dict(text=f"New arrival at {width}"))
     expect(page.locator(".hall-text").last).to_have_text(f"New arrival at {width}")
     history_path = "**/api/v1/" + room + "/town-hall/history?*"
@@ -176,5 +183,31 @@ def exercise_archive(page, api, room, errors):
     expect(draft).to_have_value("Private unsent archive draft")
     expect(page.locator(".hall-unread")).to_contain_text("At least 150 unread posts")
     assert page.locator(".hall-message[data-unread]").get_attribute("id") != boundary
+    live = page.locator(".hall-quote").get_by_role("button", name="View original post")
+    expect(page.locator(".hall-messages")).not_to_contain_text("Archive entry 0")
+    # A stale response for another position must never replace the requested post.
+    page.route(history_path, lambda route: route.fulfill(json={"posts": [{"id": "different", "text": "Wrong position"}]}), times=1)
+    live.press("Enter")
+    context = page.get_by_role("dialog", name="Original post")
+    expect(context.get_by_role("alert")).to_be_visible()
+    expect(context).not_to_contain_text("Wrong position")
+    page.keyboard.press("Escape")
+    expect(live).to_be_focused()
+    follow_original(page, live)
+    expect(draft).to_have_value("Private unsent archive draft")
     assert not errors, errors
     print(width, "history beyond the live feed, moving window, keyboard, draft and unread state passed")
+
+def follow_original(page, launch):
+    launch.press("Enter")
+    context = page.get_by_role("dialog", name="Original post")
+    message = context.get_by_role("region", name="Original message")
+    expect(message).to_contain_text("Archive entry 1")
+    context.get_by_role("button", name="Earlier post").press("Enter")
+    expect(message).to_contain_text("Archive entry 0")
+    expect(context.get_by_role("button", name="Earlier post")).to_have_count(0)
+    assert context.evaluate("node => node.scrollWidth <= node.clientWidth + 1")
+    context.get_by_role("button", name="Back to reply").press("Enter")
+    expect(message).to_contain_text("Archive entry 1")
+    page.keyboard.press("Escape")
+    expect(launch).to_be_focused()

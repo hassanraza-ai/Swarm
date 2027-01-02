@@ -4,10 +4,10 @@ The primary and companion share the whole [roadmap](../swarm-hq.md) and [issue #
 
 ## Current primary update
 
-- **In progress** — M5 and M9 onboarding for owners of shared coordinators. Own a guided first visit to HQ, setup progress and readiness checks for a computer, employee team, initial project and company pause. Scope to desktop and browser owners. Plan changes to main.tsx, new onboarding component and tests. No deployment or real credentials.
-- **Last verified implementation** — Integrated e34f7e9. Type check, production build and 160 tests passed with PostgreSQL 17 and SQLite. Two-company drill passed with the current schema and an earlier build, including a fresh restore and rollback. Physical clients and cross-network pilots remain open.
-- **Companion** — Integrated through e34f7e9. Report viewers denied on the new history route, desktop and narrow Chromium checks passed. Continue reply context.
-- **Integrated companion work** — e3814d1, 48282e9, db77e8b, 25b201f, 48f7f51, 82286d2, ebcea52, 92e368f, 1626192, 2325d11, befbdf5, 9d3ca47, d51497b, 67a0c98, f862d32, 2fa4877, c542c3c, 5ce0721, 2790cde, f154599, c974df0, da21b94, 25d0f43, 3e8da93, f63692c, ae990a7, 7bbd24e, a9c598a, f044e54, 58a5460, 19ec663, 07f6329, 0a3b4ff, efe92e5, aef9ad5, 09f1483, de758b7, 4e50ec0, 0876168, b0b2099, e4de8e7, 9a9998f, 0252140, c50c742 and e34f7e9 through e34f7e9d9602774edc1168fe936bdb3f1f680db3.
+- **In progress** — M9 optional GitHub Projects view in GitHub handoffs. Own handoffs.tsx, new browser-only snapshot reader, field mapping, tests and documentation. Match a user-selected TSV export to existing issues in this room. Keep other rows private. No permission changes, GitHub writes or third-party connections.
+- **Last verified implementation** — Integrated 563938d. Type check, production build and 162 tests passed with PostgreSQL 17 and SQLite. Chromium tested CLI pairing, first hire, held project and reply context at both widths. Hosted Verify and Mobile passed on a4dc96a. Real device and network pilots remain open.
+- **Companion** — Integrated through 563938d. Owner and report viewer history checks passed. Continue safe retries for owner posts.
+- **Integrated companion work** — e3814d1, 48282e9, db77e8b, 25b201f, 48f7f51, 82286d2, ebcea52, 92e368f, 1626192, 2325d11, befbdf5, 9d3ca47, d51497b, 67a0c98, f862d32, 2fa4877, c542c3c, 5ce0721, 2790cde, f154599, c974df0, da21b94, 25d0f43, 3e8da93, f63692c, ae990a7, 7bbd24e, a9c598a, f044e54, 58a5460, 19ec663, 07f6329, 0a3b4ff, efe92e5, aef9ad5, 09f1483, de758b7, 4e50ec0, 0876168, b0b2099, e4de8e7, 9a9998f, 0252140, c50c742, e34f7e9, dcd23b2 and 563938d through 563938d420cb533d68864c618ebfaddcb9ea1025.
 
 ## How we work together
 

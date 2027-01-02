@@ -1,0 +1,137 @@
+"""Exercise first-run shared HQ against a disposable schema and real loopback runner.
+Requires a built checkout, SWARM_TEST_DATABASE_URL and Python Playwright with Chromium.
+"""
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import subprocess
+import tempfile
+
+from playwright.sync_api import expect, sync_playwright
+
+ROOT = Path(__file__).resolve().parents[1]
+SERVER = r"""
+import { createServer } from 'node:http';
+import { once } from 'node:events';
+import { randomUUID } from 'node:crypto';
+import express from 'express';
+import pg from 'pg';
+import { migrate } from './dist/server/db.js';
+import { createApp } from './dist/server/app.js';
+const connectionString = process.env.SWARM_TEST_DATABASE_URL;
+if (!connectionString) throw Error('Set SWARM_TEST_DATABASE_URL to a disposable PostgreSQL service');
+const schema = 'setup_' + randomUUID().replaceAll('-', '');
+const admin = new pg.Pool({connectionString});
+const db = new pg.Pool({connectionString, options:'-c search_path=' + schema});
+await admin.query('CREATE SCHEMA ' + schema);
+try {
+  await migrate(db);
+  const server = createServer().listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  const app = createApp(db, {origin, ownerPassword:process.env.TEST_OWNER});
+  app.use(express.static('dist/web'));
+  server.on('request', app);
+  console.log(origin);
+  await once(process, 'SIGTERM');
+  server.closeAllConnections();
+  server.close();
+} finally {
+  await db.end();
+  await admin.query('DROP SCHEMA ' + schema + ' CASCADE');
+  await admin.end();
+}
+"""
+
+
+def run(browser, folder, width):
+    password = secrets.token_urlsafe(30)
+    server = subprocess.Popen(["node", "--input-type=module", "-e", SERVER], cwd=ROOT, text=True,
+                              env={**os.environ, "TEST_OWNER": password}, stdout=subprocess.PIPE)
+    context = browser.new_context(viewport={"width": width, "height": 812}, service_workers="block")
+    page = context.new_page()
+    page.set_default_timeout(15000)
+    runner = None
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+
+    def click(name):
+        page.get_by_role("button", name=name, exact=True).click()
+
+    def fits():
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+
+    try:
+        origin = server.stdout.readline().strip()
+        assert origin.startswith("http://127.0.0.1:")
+        page.goto(origin)
+        page.get_by_label("Owner password").fill(password)
+        click("Sign in")
+        expect(page.get_by_text("Pair a trusted computer", exact=False)).to_be_visible()
+        fits()
+        click("Pause company")
+        click("Pause all rooms")
+        expect(page.get_by_text("New rooms will wait", exact=False)).to_be_visible()
+        click("Set up a computer")
+        expect(page.locator(".pair-guide")).to_contain_text("init .runner/config.json " + origin)
+        fits()
+        cfg = Path(folder) / "pc.json"
+        cli = ["node", "dist/runner/index.js"]
+        subprocess.run([*cli, "init", cfg, origin, "--reference"], cwd=ROOT, check=True)
+        cfg.write_text(json.dumps({**json.loads(cfg.read_text()), "publisher": True, "name": "Studio"}))
+        runner = subprocess.Popen([*cli, "pair", cfg], cwd=ROOT, text=True, stdout=subprocess.PIPE)
+        assert origin in runner.stdout.readline()
+        code = re.search(r"[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}", runner.stdout.readline()).group()
+        page.get_by_label("Pairing code").fill(code)
+        click("Review computer")
+        expect(page.get_by_role("heading", name="Studio")).to_be_visible()
+        click("Approve computer")
+        assert runner.wait(timeout=15) == 0
+        page.goto(origin)
+        expect(page.get_by_text("Start the runner on", exact=False)).to_be_visible()
+        runner = subprocess.Popen([*cli, "start", cfg], cwd=ROOT)
+        expect(page.get_by_text("Available computers cover", exact=False)).to_be_visible(timeout=20000)
+        click("Open People")
+        click("Build a team")
+        page.get_by_role("button", name=re.compile("Solo assistant")).click()
+        click("Review team")
+        click("Hire 1 employee and save team")
+        expect(page.get_by_role("dialog")).to_have_count(0)
+        page.goto(origin)
+        expect(page.locator(".first-room")).to_contain_text("1 active")
+        fits()
+        click("Create a project")
+        expect(page.get_by_role("checkbox", name="Studio Online")).to_be_checked()
+        page.get_by_label("Project name").fill("Test launch")
+        page.get_by_label("GitHub repository").fill("https://github.com/fixture/swarm")
+        page.get_by_label("Objective").fill("Verify a private company setup")
+        assert context.request.get(origin + "/api/v1/company/control").json()["paused"]
+        click("Start planning")
+        page.wait_for_url(re.compile(r"/projects/[0-9a-f-]{36}$"))
+        page.goto(origin)
+        expect(page.get_by_role("heading", name="Headquarters")).to_be_visible()
+        expect(page.locator(".first-room")).to_have_count(0)
+        state = context.request.get(origin + "/api/v1/company/control").json()
+        assert state["paused"] and state["queued"] == 1 and state["active"] == 0
+        assert not errors, errors
+        print(width, "shared owner sign-in, pause, pair, start, first hire and held project passed")
+    finally:
+        if runner and runner.poll() is None:
+            runner.terminate()
+            runner.wait(timeout=12)
+        context.close()
+        server.terminate()
+        server.wait(timeout=12)
+
+
+if __name__ == "__main__":
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=os.getenv("CHROMIUM"))
+        try:
+            for width in (375, 1360):
+                with tempfile.TemporaryDirectory() as folder:
+                    run(browser, folder, width)
+        finally:
+            browser.close()

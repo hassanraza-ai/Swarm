@@ -1,3 +1,5 @@
+import { FirstRoom, PairGuide } from './onboarding.js';
+import { available, managedGaps } from './readiness.js';
 import { unreadPosts } from './reading.js';
 import { directStaffing, comparisonAttempts } from '../shared/comparison.js';
 import { CompareOptions } from './compare-options.js';
@@ -123,10 +125,15 @@ function SetupFields({ employees, runners, workspace, setup, onSubmit, busy }: {
   const [source, setSource] = useState(setup ? (setup.repository === 'local' ? 'new' : 'github') : workspace.local ? 'new' : 'github');
   const local = source !== 'github';
   const active = runners.filter(runner => !runner.revoked && (!local || runner.id === workspace.localRunnerId));
-  const [selected, setSelected] = useState(setup?.runnerIds ?? runners.filter(runner => !runner.revoked).map(runner => runner.id));
+  const [selected, setSelected] = useState(() => {
+    if (setup) return setup.runnerIds;
+    const now = Date.now();
+    return runners.filter(pc => (workspace.local || native) ? !pc.revoked : available(pc, now)).map(pc => pc.id);
+  });
   const [lead, setLead] = useState(setup ? setup.lead.runnerId + ':' + setup.lead.adapter : '');
   const [publisher, setPublisher] = useState(setup?.publisherId ?? '');
   const eligible = active.filter(runner => local || selected.includes(runner.id));
+  const gaps = !native && !workspace.local && !direct && eligible.length ? managedGaps(eligible) : [];
   const leads = eligible.flatMap(runner => runner.adapters
     .filter(adapter => direct ? adapter.modes.includes('implement') : ['delegate', 'draft', 'revise'].every(mode => (adapter.modes as string[]).includes(mode)))
     .map(adapter => ({ key: runner.id + ':' + adapter.name, label: runner.name + ' · ' + adapter.name })));
@@ -189,13 +196,15 @@ function SetupFields({ employees, runners, workspace, setup, onSubmit, busy }: {
         {publishers.map(runner => <option key={runner.id} value={runner.id}>{runner.name}</option>)}
       </select></label>
     </div>
+    {gaps.length > 0 && <p role="status">Managed planning still needs {gaps.join(', ')}.</p>}
     <ProviderNotice runners={eligible}/>
     <Button submit disabled={busy || !leadValue || !publisherValue || (direct && employees.filter(person => !person.paused).length < (compare ? 3 : 1))}>
       {compare ? 'Prepare comparison' : direct ? 'Prepare assignment' : setup ? 'Start revised planning' : 'Start planning'}</Button>
   </form>;
 }
 
-function RunnerPage({ runners, workspace, refresh }: {
+function RunnerPage({ runners, workspace, refresh, guide }: {
+  guide: boolean;
   runners: RunnerView[]; workspace: WorkspaceSettings; refresh: () => Promise<void>;
 }) {
   const [selected, select] = useState<RunnerView>();
@@ -222,6 +231,7 @@ function RunnerPage({ runners, workspace, refresh }: {
     <ErrorNotice>{error}</ErrorNotice>
     {selected && <ComputerQueue selected={selected} current={runners.find(item => item.id === selected.id)}
       refresh={refresh} close={() => select(undefined)}/>}
+    {guide && <PairGuide/>}
     {workspace.managePhones && <Phones/>}
     {native ? <p>Use the signed-in browser to manage devices.</p> : <DevicePairing api={api} refresh={refresh}/>}
     {code && <section className="panel enrollment"><h2>One-time enrollment code</h2>
@@ -626,7 +636,12 @@ function App() {
       </nav>
       <div className="sidebar-foot"><span className="avatar">O</span><span>{workspace.githubLogin ? '@' + workspace.githubLogin : 'Owner'}<small>Private workspace</small></span>
         {workspace.signIn && <button title="Sign out" aria-label="Sign out" onClick={() => void api('/logout', {}).then(
-          signOut, handle)}>↗</button>}</div>
+          signOut, handle)}>
+          <svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor"
+            strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" fill="none">
+            <path d="M10 4H4v16h6M9 12h12m-5-5 5 5-5 5"/>
+          </svg>
+        </button>}</div>
     </aside>
     <div className="work-area">
       <div className="topbar"><RoomPicker control={workspace.control} refresh={refresh} projects={projects} navigate={navigate} open={openCard} stale={!!syncError}/><span className="topbar-line"/>
@@ -652,7 +667,7 @@ function App() {
           queue={(id, group) => { filterEmployee(id); setDepartment(group ?? ''); navigate('/board'); }} hire={async profile => {
           const employee = await api<Employee>('/employees', profile);
           setEmployees(list => [...list.filter(item => item.id !== employee.id), employee]);
-        }}/> : path === '/runners' ? <RunnerPage runners={runners} workspace={workspace} refresh={refresh}/> : openProject && workspace.local ? <>
+        }}/> : path === '/runners' ? <RunnerPage guide={!native && !workspace.local && !projects.length} runners={runners} workspace={workspace} refresh={refresh}/> : openProject && workspace.local ? <>
           <header className="page-title"><div><h1>Open a Swarm project</h1><p>Open an existing project folder on this computer.</p></div></header>
           <section className="panel form-panel"><form className="form" onSubmit={event => {
             event.preventDefault(); setBusy(true); setError('');
@@ -706,10 +721,11 @@ function App() {
             </Headquarters> : <>
               {native && <PhoneReminder stale={workspaceStale}/>}
               {workspace.control && !workspace.control.paused && <DispatchControl state={workspace.control} refresh={refresh}/>}
-              <section className="panel empty"><div className="empty-icon"><Mark/></div><h2>Start your first project</h2>
+              {!workspace.local && !native ? <FirstRoom runners={runners} people={employees.filter(e => !e.paused).length}
+                navigate={navigate} control={workspace.control} stale={!!workspaceStale}/> : <section className="panel empty"><div className="empty-icon"><Mark/></div><h2>Start your first project</h2>
                 <p>{workspace.local ? 'Create a .swarm project to start recording its history.' : 'Connect a runner, then bring in a GitHub repository for your agents to plan and deliver.'}</p>
                 <Button onClick={() => navigate(runners.length ? '/projects/new' : '/runners')}>
-                  {runners.length ? 'Create a project' : 'Connect a runner'}</Button></section></>}
+                  {runners.length ? 'Create a project' : 'Connect a runner'}</Button></section>}</>}
           </>}
       </main>
     </div>

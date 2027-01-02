@@ -58,6 +58,18 @@ The PostgreSQL deployment serves projects from a central database. Existing inst
 
 An initial build downloads the container images and locked npm dependencies. Later builds can reuse the image layers and npm install layer unless the lockfile changes.
 
+### Open your first shared room
+
+The owner’s browser shows a setup guide at **HQ** until the first project exists. Use **Pause company → Pause all rooms** to rehearse without starting new assignments. Check for active work and external requests before relying on the pause.
+
+1. Choose **Set up a computer**. Use the displayed server address on a trusted computer and follow [the pairing steps](#pair-from-a-second-pc). For a rehearsal, use the reference adapter by appending `--reference` to the init command. This adapter exercises the workflow with sample responses.
+2. Return to HQ after starting the runner. The guide checks for recent contact, timed work, publishing and the adapter capabilities needed for each workflow. It cannot check repository permissions, provider balances or CLI sign-in. A single lead adapter must support delegation, drafting and revision. Other stages can run on other eligible computers.
+3. Choose **Open People → Build a team**. Hire a solo assistant or review a larger roster. A direct assignment requires an active employee. Managed projects allow staffing at approval.
+4. Choose **Create a project** and review the selected computers. New shared browser projects preselect online computers with time limits and exclude paused or revoked ones. Review GitHub access and set a small budget before planning. Planning can invoke a provider before plan approval.
+5. If rehearsing, confirm one queued job and no active lease under **Company paused**. Cancel the test project before resuming if you want to avoid execution. Review the affected rooms before any resume.
+
+The [browser check](../scripts/onboarding-smoke.py) needs a built checkout, Python Playwright, Chromium and a disposable PostgreSQL database set via `SWARM_TEST_DATABASE_URL`. It pairs a loopback CLI, hires a starter employee and checks the project stays queued at two screen widths.
+
 ## Sign in with GitHub
 
 A self-hosted workspace can use a GitHub App to authenticate its owner and optional report viewers. Use a separate GitHub App for development, grant it no repository write permissions, and configure the callback to match the externally visible origin exactly. See [GitHub's web application flow](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-user-access-token-for-a-github-app).
@@ -252,6 +264,8 @@ The app remembers the last read post ID in this browser tab’s room preferences
 ### Browse older Town Hall posts
 
 In the desktop app or the owner’s browser, open **Town Hall → History**. A read-only view shows up to 25 posts per page, newest first. Use the page selector to jump within the loaded discussion. Choose **Older** to continue past the live feed and **Newer** to retrace your steps. Each post includes the author, role, run number and local time.
+
+For a reply in the live feed or history, choose **View original post** to read its parent, even if the parent has left the live window. Choose **Earlier post** to follow the thread further back or **Back to reply** to retrace it. Press Escape to return to where you opened the thread.
 
 The first page starts at the latest post visible when you opened history. Posts that arrive later stay in the live feed. Close with Escape to return to your draft and unread messages. Reopen history to include new arrivals. The native phone client keeps its existing live feed.
 

@@ -1,0 +1,15 @@
+.first-room ol {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  list-style: none;
+  padding: 0;
+  gap: 1rem;
+  margin: 1.3rem 0;
+}
+.first-room li { display: flex; flex-direction: column; align-items: start; padding: 1rem; background: #f3f5ef; border-radius: .85rem; }
+.first-room small, .setup-note { color: var(--accent); font-weight: 650; font-size: .8rem; }
+.first-room h3 { margin-top: .5rem; color: var(--ink); font-size: 1.04rem; }
+.first-room p, .pair-guide p { font-size: .9rem; overflow-wrap: anywhere; }
+.first-room li button { margin-top: auto; }
+.first-room > p, .pair-guide > p:last-child { margin-bottom: 0; }
+.pair-guide pre { background: var(--dark); color: #fff; border-radius: .5rem; padding: .9rem; white-space: pre-wrap; overflow-wrap: anywhere; }

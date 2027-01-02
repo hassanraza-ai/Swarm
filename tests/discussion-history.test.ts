@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { createServer } from 'node:http';
@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import pg from 'pg';
+import { hash } from '../src/server/workflow.js';
 import { createApp } from '../src/server/app.js';
 import { migrate, transaction, type Database } from '../src/server/db.js';
 import { LocalStore, localRunnerId } from '../src/server/local-store.js';
@@ -84,16 +85,27 @@ test('PostgreSQL history requires an owner, a single cursor and the matching pro
     const project = randomUUID(), other = randomUUID(), foreign = randomUUID();
     await run(async db => {
       for (const id of [project, other]) {
-        await db.query("INSERT INTO projects(id, setup, phase) VALUES($1,$2,'review')", [id, {}]);
+        await db.query("INSERT INTO projects(id, setup, phase) VALUES($1,$2,'review')", [id, { name: 'Archive' }]);
       }
       await savePost(db, other, 1, ownerActor, { text: 'Private', replyTo: null }, foreign, stamp);
     });
     const { first, through } = await exercise(run, project, foreign);
     const origin = 'http://127.0.0.1:' + (server.address() as AddressInfo).port;
     const password = randomUUID();
-    server.on('request', createApp(pool, { origin, ownerPassword: password }));
+    server.on('request', createApp(pool, { origin, ownerPassword: password,
+      github: { ownerId: '42', clientId: 'fixture', clientSecret: 'fixture', reportViewerIds: ['7'] } }));
     const path = origin + '/api/v1/projects/' + project + '/town-hall/history?through=';
     assert.equal((await fetch(path + through)).status, 401);
+    // A valid report-only session cannot even use known project and post IDs.
+    const token = randomBytes(32).toString('base64url');
+    await pool.query("INSERT INTO report_sessions(token_hash,user_id,login,expires_at) VALUES($1,'7','reader',$2)",
+      [hash(token), new Date(Date.now() + 60000)]);
+    const viewer = { cookie: 'swarm-session=' + token };
+    assert.equal((await fetch(origin + '/api/v1/company/digest', { headers: viewer })).status, 200);
+    assert.equal((await fetch(path + through, { headers: viewer })).status, 403);
+    assert.equal((await fetch(origin + '/api/v1/projects/' + project + '/town-hall', { method: 'POST',
+      headers: { ...viewer, origin, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: 'Restricted reply', replyTo: through }) })).status, 403);
     const login = await fetch(origin + '/api/v1/login', { method: 'POST',
       headers: { origin, 'Content-Type': 'application/json' }, body: JSON.stringify({ password }) });
     const headers = { cookie: login.headers.get('set-cookie')!.split(';')[0] };
