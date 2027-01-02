@@ -17,6 +17,11 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: ea52fe3e9ab9940e4bfd90daf3444457b0127ef4
+          path: baseline
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -24,45 +29,72 @@ jobs:
           cache-dependency-path: |
             package-lock.json
             desktop/package-lock.json
+      - name: Build the pinned 0.1.0 desktop
+        working-directory: baseline
+        shell: bash
+        run: |
+          set -eu
+          npm ci
+          npm run build
+          ELECTRON_SKIP_BINARY_DOWNLOAD=1 npm --prefix desktop ci
+          npm --prefix desktop run package
       - run: npm ci
       - run: npm run build
       - run: npm --prefix desktop ci
         env:
           ELECTRON_SKIP_BINARY_DOWNLOAD: 1
       - run: npm --prefix desktop run package
-      - name: Install, reopen and remove the Debian package
+      - name: Install, upgrade, reopen and remove the Debian package
         if: runner.os == 'Linux'
         timeout-minutes: 8
         run: |
+          export SWARM_UPGRADE_HOME="$RUNNER_TEMP/swarm-upgrade"
           package=$(dpkg-deb -f artifacts/*.deb Package)
           test "$package" = swarm-workspace
           sudo apt-get update
-          sudo apt-get install -y ./artifacts/*.deb xvfb xauth
-          node desktop/smoke.cjs /opt/Swarm/swarm --installed
+          sudo apt-get install -y ./baseline/artifacts/*.deb xvfb xauth
+          node desktop/smoke.cjs /opt/Swarm/swarm --installed --seed
+          sudo apt-get install -y ./artifacts/*.deb
+          node desktop/smoke.cjs /opt/Swarm/swarm --installed --upgrade
           sudo apt-get remove -y "$package"
           test ! -e /opt/Swarm/swarm
-      - name: Unpack and reopen the macOS app
+          node desktop/smoke.cjs --removed
+      - name: Unpack, replace and reopen the macOS app
         if: runner.os == 'macOS'
         timeout-minutes: 5
         run: |
           target=$(mktemp -d "$RUNNER_TEMP/swarm-app.XXXXXX")
+          export SWARM_UPGRADE_HOME="$RUNNER_TEMP/swarm-upgrade"
+          binary="$target/Swarm.app/Contents/MacOS/Swarm"
+          ditto -x -k baseline/artifacts/*.zip "$target"
+          node desktop/smoke.cjs "$binary" --seed
+          mv "$target/Swarm.app" "$target/Previous.app"
           ditto -x -k artifacts/*.zip "$target"
-          node desktop/smoke.cjs "$target/Swarm.app/Contents/MacOS/Swarm"
-      - name: Install, reopen and uninstall on Windows
+          node desktop/smoke.cjs "$binary" --upgrade
+          mv "$target/Swarm.app" "$target/Removed.app"
+          test ! -e "$binary"
+          node desktop/smoke.cjs --removed
+      - name: Install, upgrade, reopen and uninstall on Windows
         if: runner.os == 'Windows'
         timeout-minutes: 6
         shell: pwsh
         run: |
           $target = Join-Path $env:RUNNER_TEMP "swarm-install"
           if (Test-Path $target) { throw 'Test destination already exists' }
-          $installer = Get-Item artifacts/*.exe
-          $setup = Start-Process -FilePath $installer.FullName -ArgumentList '/S',"/D=$target" -Wait -PassThru
-          if ($setup.ExitCode -ne 0) { throw "Installer returned $($setup.ExitCode)" }
+          $env:SWARM_UPGRADE_HOME = Join-Path $env:RUNNER_TEMP 'swarm-upgrade'
           $binary = Join-Path $target 'Swarm.exe'
-          node desktop/smoke.cjs $binary
-          if ($LASTEXITCODE -ne 0) { throw 'Windows app launch failed' }
+          function Install-SwarmTestPackage($pattern, $stage) {
+            $installer = Get-Item $pattern
+            $setup = Start-Process -FilePath $installer.FullName -ArgumentList '/S',"/D=$target" -Wait -PassThru
+            if ($setup.ExitCode -ne 0) { throw "Installer returned $($setup.ExitCode)" }
+            node desktop/smoke.cjs $binary $stage
+            if ($LASTEXITCODE -ne 0) { throw 'Windows app launch failed' }
+          }
+          Install-SwarmTestPackage 'baseline/artifacts/*.exe' '--seed'
+          Install-SwarmTestPackage 'artifacts/*.exe' '--upgrade'
           $remove = Start-Process -FilePath (Join-Path $target 'Uninstall Swarm.exe') -ArgumentList '/S' -Wait -PassThru
           if ($remove.ExitCode -ne 0 -or (Test-Path $binary)) { throw 'Uninstall check failed' }
+          node desktop/smoke.cjs --removed
       - uses: actions/upload-artifact@v4
         with:
           name: swarm-desktop-${{ runner.os }}-${{ runner.arch }}

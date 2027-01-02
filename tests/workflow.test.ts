@@ -21,7 +21,7 @@ import { createApp } from '../src/server/app.js';
 import { appendEvent } from '../src/server/history.js';
 import { migrate, transaction } from '../src/server/db.js';
 import { checked } from '../src/runner/process.js';
-import { agentModes, type ProjectSetup, type RunnerJob } from '../src/shared/protocol.js';
+import { agentModes, completionSchemas, type ProjectSetup, type RunnerJob } from '../src/shared/protocol.js';
 import type { ProjectView } from '../src/shared/views.js';
 
 interface Claim { lease: string; job: RunnerJob }
@@ -70,9 +70,12 @@ test('two runners plan, recover a lease, verify Git work, and retry pull request
       "const head = args[args.indexOf('--head')+1];",
       "const remote = child.execFileSync('git',['ls-remote','origin','refs/heads/'+head],{encoding:'utf8'});",
       "const body = fs.readFileSync(0,'utf8');",
-      "fs.writeFileSync(path,JSON.stringify([{ url:'https://github.com/fixture/swarm/pull/1',",
-      "  state:'OPEN', headRefName:head, baseRefName:args[args.indexOf('--base')+1],",
+      "const url='https://github.com/fixture/swarm/pull/1';",
+      "const mode=fs.existsSync(path+'.response') ? fs.readFileSync(path+'.response','utf8') : 'lost';",
+      "fs.writeFileSync(path,JSON.stringify([{ url, state:mode==='closed' ? 'CLOSED' : 'OPEN',",
+      "  headRefName:head, baseRefName:args[args.indexOf('--base')+1],",
       "  headRefOid:remote.trim().split(/\\s/)[0], body, isCrossRepository:false }]));",
+      "if (mode!=='lost') { console.log(mode==='wrong' ? url+'0' : url); process.exit(0); }",
       "console.error('Simulated lost GitHub response after creation'); process.exit(1);",
     ].join('\n') + '\n');
     await chmod(gh, 0o755);
@@ -645,6 +648,11 @@ test('two runners plan, recover a lease, verify Git work, and retry pull request
     assert.equal(published.at(-1)?.reconcile, true);
     assert.equal((await view()).threads?.filter(row => row.state === 'confirmed').length, 3);
     const delivery = await next(alpha, 'deliver');
+    const mismatch = await request(jobPath(delivery, 'complete'), { lease: delivery.lease, ok: true,
+      result: { sha: 'a'.repeat(40), base: delivery.job.project.base, branch: 'swarm/' + id + '/1/integration',
+        url: 'https://github.com/fixture/swarm/pull/1', checks: ['node --version'] } }, alpha.token);
+    assert.equal(mismatch.status, 422);
+    assert.equal((await view()).project.phase, 'verifying');
     await writeFile(pr + '.broken', '');
     await assert.rejects(perform(delivery.job, alpha.config, { signal: AbortSignal.timeout(10_000),
       progress: () => {}, confirmLease: async () => {} }),
@@ -676,6 +684,22 @@ test('two runners plan, recover a lease, verify Git work, and retry pull request
     pinned.input.reviewedBase = initial;
     await assert.rejects(perform(pinned, alpha.config, { signal: AbortSignal.timeout(10_000),
       progress: () => {}, confirmLease: async () => {} }), /Reviewed base changed/);
+    // A successful CLI exit alone cannot confirm the new PR. Reset only
+    // the simulated GitHub state between these independent create responses.
+    const publish = () => perform(delivery.job, alpha.config, {
+      signal: AbortSignal.timeout(10_000), progress: () => {}, confirmLease: async () => {},
+    });
+    for (const mode of ['closed', 'wrong', 'open']) {
+      await writeFile(pr + '.response', mode);
+      if (mode === 'open') {
+        const result = completionSchemas.deliver.parse(await publish());
+        const [record] = JSON.parse(await readFile(pr, 'utf8'));
+        assert.equal(result.url, record.url);
+        assert.equal(result.sha, record.headRefOid);
+      } else await assert.rejects(publish(), mode === 'closed' ? /open pull request/ : /Could not confirm/);
+      await rm(pr);
+    }
+    await rm(pr + '.response');
     const fault = await complete(alpha, delivery);
     assert.ok(!fault.ok && fault.error === 'Error: Open verified pull request failed (exit 1)', JSON.stringify(fault));
     assert.doesNotMatch(JSON.stringify([await view(), await replay()]), /Simulated lost GitHub response|private-check-output/);

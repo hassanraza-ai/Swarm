@@ -26,7 +26,7 @@ import { planSchema, projectSetup, completionSchemas, jobInput, type BudgetIncre
 import type { JobView, Phase, ProjectSummary, ProjectView, RunnerView } from '../shared/views.js';
 import { HttpError, requireCondition } from './errors.js';
 import { candidatePlan, comparisonAttempts, comparisonHold, comparisonPlan, directStaffing } from '../shared/comparison.js';
-import { planProblem, taskOrder } from '../shared/plan-check.js';
+import { planProblem, taskOrder, verificationLabels } from '../shared/plan-check.js';
 import { assignmentActor, ownerActor, posts, postsAfter, previousOwnerPost, publishResult, savePost } from './town-hall.js';
 
 export const hash = (value: string) => createHash('sha256').update(value).digest('hex');
@@ -888,9 +888,14 @@ export async function complete(db: Database, runner: Runner, jobId: string, leas
   } else {
     const delivery = completionSchemas.deliver.parse(result);
     requireCondition(!j.input.reviewedBase || delivery.base === j.input.reviewedBase, 'Reviewed base changed. Request a new revision.');
+    requireCondition(delivery.branch === 'swarm/' + p.id + '/' + p.generation + '/integration',
+      'Delivery needs the integration branch for this run', 422);
+    const expected = j.input.plan && verificationLabels(j.input.plan);
+    requireCondition(expected && expected.length === delivery.checks.length &&
+      expected.every((label, index) => label === delivery.checks[index]),
+      'Delivery checks do not match the approved plan', 422);
     if (p.setup.repository === 'local') {
-      requireCondition(delivery.url === null && delivery.branch === 'swarm/' + p.id + '/' + p.generation + '/integration',
-        'Local delivery needs the project integration branch', 422);
+      requireCondition(delivery.url === null, 'Local delivery cannot publish a pull request', 422);
     } else {
       const prefix = p.setup.repository.replace(/\.git$/, '') + '/pull/';
       requireCondition(delivery.url?.toLowerCase().startsWith(prefix.toLowerCase()) &&

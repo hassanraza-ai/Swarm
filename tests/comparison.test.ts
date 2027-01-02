@@ -132,6 +132,19 @@ async function scenario(run: Run, token: string, create: (setup: ProjectSetup) =
     assert.deepEqual(delivery.job.input.plan?.tasks.map(t => t.id), ['candidate-' + outcome]);
     assert.deepEqual(delivery.job.input.plan?.checks, [direct.check]);
     assert.equal(await claim(), null);
+    const receipt = { sha: 'f'.repeat(40), base, checks: ['npm test'], branch: 'swarm/' + id + '/1/integration',
+      url: restart ? null : setup.repository + '/pull/1' };
+    const pending = await view();
+    await assert.rejects(finish(delivery, { ...receipt, branch: undefined }), /integration branch/);
+    await assert.rejects(finish(delivery, { ...receipt, branch: 'swarm/' + id + '/2/integration' }), /integration branch/);
+    await assert.rejects(finish(delivery, { ...receipt, checks: ['node --version'] }), /checks do not match/);
+    await assert.rejects(finish(delivery, { ...receipt, checks: ['npm test', 'npm test'] }), /checks do not match/);
+    const unchanged = await view();
+    assert.equal(unchanged.project.phase, 'verifying');
+    assert.equal(unchanged.project.delivery, null);
+    assert.deepEqual(unchanged.events, pending.events);
+    await finish(delivery, receipt);
+    assert.deepEqual((await view()).project.delivery, receipt);
   } else {
     assert.equal(final.project.phase, 'blocked');
     assert.match(final.events[0].message, /Comparison needs a decision/);

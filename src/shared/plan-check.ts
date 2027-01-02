@@ -1,5 +1,11 @@
 import type { Agent, Plan } from './protocol.js';
 
+// The delivery record uses the same bounded display labels as the PR body.
+// The coordinator still relies on a trusted publisher to run the commands.
+export function verificationLabels(plan: Plan) {
+  return plan.checks.map(check => [check.executable, ...check.args].join(' ').slice(0, 100).trim());
+}
+
 // Keep the local adapter check and the coordinator's approval rules aligned.
 export function taskOrder(plan: Plan): Plan['tasks'] | string {
   const completed = new Set<string>();

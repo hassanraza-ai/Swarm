@@ -6,7 +6,9 @@ The desktop window uses the same workspace and built-in runner as the browser da
 
 Desktop builds are available as workflow artifacts for Ubuntu and Debian (`.deb`), Windows (installer), and macOS (app ZIP). These development builds are unsigned. The app includes its own runtime. Install Git and sign in to the Codex CLI separately for live agent work. [Desktop builds](https://github.com/hassanraza-ai/Swarm/actions/workflows/desktop.yml)
 
-The [Desktop workflow](../.github/workflows/desktop.yml) checks the Debian and Windows installers on disposable machines and opens the Mac app from its ZIP. It launches twice with a temporary workspace and an offline adapter. Each launch must open the expected project, render Town Hall and handoff tools, keep existing history and stop its local service on quit. The installer checks also remove the installed app. These checks leave signing prompts, system upgrades, file associations and real user data recovery for a separate device pilot.
+Before upgrading, stop all work, quit Swarm and back up your workspace and any external `.swarm` folders while closed. Test on a disposable copy first. Run the new installer over the previous Windows or Debian install, or replace the unzipped Mac app. Open the same project, compare its history and quit and reopen it. If recovery is needed, restore the untouched backup with its matching app version. Keep the original backup separate from any migrated copy.
+
+The [Desktop workflow](../.github/workflows/desktop.yml) starts with [0.1.0](https://github.com/hassanraza-ai/Swarm/commit/ea52fe3) on disposable machines. It opens a temporary project offline, upgrades to the branch build, checks the packaged version and opens the same project twice. Each launch must render Town Hall and handoff tools, preserve history and stop the local service on quit. The test uninstalls the Debian and Windows apps or moves the Mac app out of its launch path, then checks the workspace catalog and history. OS permission prompts, file associations and recovery with real user data remain device checks.
 
 To run the desktop launcher from source after building the app:
 
@@ -187,9 +189,11 @@ For a **Managed project**, choose its repository, target branch, objective, and 
 
 For a deterministic demonstration in a disposable repository, initialize a runner with `--reference` after the server URL. When the lead asks whether it can add demonstration files, answer **Yes**. The reference adapter produces two independent tasks, a dependent handoff, and a verification command. Using two reference runners exercises cross-machine scheduling.
 
+The coordinator checks that the publisher reports this run’s integration branch and the approved verification labels in order. Each label displays up to 100 characters. These checks catch inconsistent reports. You still need to trust the computer that executes the commands and review the exact commit on GitHub before merging.
+
 ### Recover an interrupted pull request
 
-If the publishing runner lost the response while opening a pull request, check the integration branch on GitHub before retrying delivery. Keep the task branches and the first line of the pull request description intact. Retry runs the approved verification commands again. Review their side effects before retrying.
+After opening a pull request, the runner reads it back and checks its URL, open state, verification record, target and integration commit before reporting delivery. If the publishing runner lost the response while opening a pull request, check the integration branch on GitHub before retrying delivery. Keep the task branches and the first line of the pull request description intact. Retry runs the approved verification commands again. Review their side effects before retrying.
 
 When a pull request exists, the updated runner requires one open pull request in the project repository for that integration branch. It rebuilds the approved changes in order from the current target, compares each intermediate Git tree, reruns checks on the pull request commit and confirms both branches again. Recovery leaves the existing pull request and branch untouched.
 

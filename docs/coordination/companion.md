@@ -1,9 +1,9 @@
 # Swarm HQ companion
 
 - **Base** — 57c0d744a445143964d2a81df068ed79413c3388 merged at 563938d420cb533d68864c618ebfaddcb9ea1025.
-- **Ready through** — 830a115069a708375bac5304d31da5fcd29d589b.
-- **Primary** — Ready through 830a115. git merge-tree was clean against edffb19. No migration. Update coordinator and client together for deduplication. Old clients still work. ProjectPage has only a room update type change.
-- **In progress** — M3 delivery recovery in src/runner/git.ts, tests/workflow.test.ts and setup notes. The current retry path trusts an editable PR marker and counts checks it skipped. Validate existing PR state, live refs and approved integration content, repeat verification, and preserve one PR on lost acknowledgement. Local Git and simulated GitHub CLI only.
+- **Ready through** — 04245da75c335938b835795bcf00e476cb369a52.
+- **Primary** — Ready through 04245da including 830a115. Clean git merge-tree with 492ebeb. Update publishers. Existing PR recovery requires the original target and task refs, rebuilds intermediate trees, runs every check on the exact PR head and rechecks the open PR and both live branches. No PR writes during recovery of a found PR. Commands run again and may have side effects. Closed, merged, ambiguous or changed PRs require owner review.
+- **In progress** — M3 coordinator delivery validation. Reproduced HTTP 200 and delivered phase with a check list differing from the approved delivery job. Own workflow.complete delivery path, shared verification labels, runner/git.ts and workflow tests. Require the integration branch for this run and ordered check labels from its plan. Verify failed reports roll back and a valid report still completes. Avoid runner revocation work.
 
 ## Verification
 
@@ -96,3 +96,5 @@
 - **563938d** — Merged 57c0d744a445143964d2a81df068ed79413c3388. npm run check, npm run build, npm test with SQLite and PostgreSQL 17 all passed, 160 with no skips. python scripts/report-viewer-smoke.py and python scripts/direct-smoke.py --freshness passed on the merge. 375 and 1360 px Chromium traversed a three-message chain outside the live window and returned focus without losing the draft. Rejected a simulated mismatched response. --meetings passed on dcd23b2 with local adapters and simulated phone bridges. No live OAuth or physical devices.
 
 - **830a115** — npm run check, npm run build and npm test passed with SQLite and PostgreSQL 17 (160 passed, zero skipped). Three concurrent requests produced one activity event. Covered restart, authorization, project, run, job and meeting conflicts and legacy sends. scripts/direct-smoke.py --freshness on loopback Chromium at 375 and 1360 px passed reply retry after a lost response, intentional repeat and delayed confirmation with a newer draft. 20 posts reached 1.017 s p95. No physical devices. Draft IDs are memory-only and edits start a new send.
+
+- **04245da** — npm run check, npm run build, npm test on SQLite and PostgreSQL 17 passed 160, zero skipped. Also built with edffb19 and passed 14 focused tests across rooms, discussion history and workflow. Real local Git plus simulated GitHub CLI. Reproduced skipped failed check before fix. Recovery rejects missing or reordered tasks, check failures, wrong URLs, changed branches, stale markers, closed or multiple PRs and closure during verification. Successful retry preserved one PR with the original commit. No live PR, separate network or device pilot.
