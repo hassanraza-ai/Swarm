@@ -2,10 +2,10 @@ import { DiscussionHistory, ReplyContext } from './discussion-history.js';
 import { native } from './mobile.js';
 import { unreadPosts } from './reading.js';
 import { useLayoutEffect, useRef, useState, type FormEvent } from 'react';
-import type { Plan, TownHallMessage } from '../shared/protocol.js';
+import type { OwnerMessage, Plan } from '../shared/protocol.js';
 import type { ProjectView, RunnerView } from '../shared/views.js';
 
-import type { RoomState } from './rooms.js';
+import type { RoomState, RoomUpdate } from './rooms.js';
 
 type Project = ProjectView['project'];
 
@@ -40,14 +40,17 @@ function RunnerLabel({ runner, adapter }: { runner?: RunnerView; adapter: string
 }
 
 export function TownHall({ view, plan, runners, onPost, onTeam, room, updateRoom }: {
-  room: RoomState; updateRoom: (patch: Partial<RoomState>) => void;
+  room: RoomState; updateRoom: (patch: RoomUpdate) => void;
   view: ProjectView; plan?: Plan; runners: RunnerView[];
-  onPost: (message: TownHallMessage) => Promise<void>; onTeam: () => void;
+  onPost: (message: OwnerMessage) => Promise<void>; onTeam: () => void;
 }) {
   const isolated = !!view.project.setup.direct?.compare;
   const discussion = view.discussion ?? [];
   const { draft: text, reply } = room;
-  const setReply = (reply: string | null) => updateRoom({ reply });
+  function edit(patch: Partial<Pick<RoomState, 'draft' | 'reply'>>) {
+    setError('');
+    updateRoom({ ...patch, receipt: undefined });
+  }
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
   const feed = useRef<HTMLDivElement>(null);
@@ -115,8 +118,13 @@ export function TownHall({ view, plan, runners, onPost, onTeam, room, updateRoom
     setSending(true);
     setError('');
     try {
-      await onPost({ text: text.trim(), replyTo: reply });
-      updateRoom({ draft: '', reply: null });
+      const receipt = room.receipt ?? {
+        id: crypto.randomUUID(), projectId: view.project.id, generation: view.project.generation,
+      };
+      updateRoom({ receipt });
+      await onPost({ text: text.trim(), replyTo: reply, receipt });
+      // Switching away and back can start another draft before this request returns.
+      updateRoom(current => current.receipt?.id === receipt.id ? { draft: '', reply: null, receipt: undefined } : {});
     } catch (problem) {
       setError(problem instanceof Error ? problem.message : 'Message could not be sent');
     } finally { setSending(false); }
@@ -166,7 +174,7 @@ export function TownHall({ view, plan, runners, onPost, onTeam, room, updateRoom
                   </p>}
                   <p className="hall-text">{messageText(post.text)}</p>
                   {post.meetingId ? <small>Meeting record</small> : <button type="button" className="hall-reply" onClick={() => {
-                    setReply(post.id);
+                    if (reply !== post.id) edit({ reply: post.id });
                     input.current?.focus();
                   }}>Reply<span className="sr-only"> to {post.author}</span></button>}
                 </div>
@@ -177,11 +185,11 @@ export function TownHall({ view, plan, runners, onPost, onTeam, room, updateRoom
       <form className="hall-composer" onSubmit={event => void submit(event)}>
         {reply && <div className="hall-replying">
           <span>Replying to {replied?.author ?? 'an earlier post'}{replied ? ' · ' + excerpt(replied.text) : ''}</span>
-          <button type="button" onClick={() => setReply(null)}>Cancel reply</button>
+          <button type="button" onClick={() => edit({ reply: null })}>Cancel reply</button>
         </div>}
         <label className="sr-only" htmlFor="town-hall-message">Message to Town Hall</label>
         <textarea id="town-hall-message" ref={input} value={text} maxLength={4_000} rows={2}
-          placeholder="Message Town Hall…" disabled={sending} onChange={event => updateRoom({ draft: event.target.value })}
+          placeholder="Message Town Hall…" disabled={sending} onChange={event => edit({ draft: event.target.value })}
           onKeyDown={event => {
             if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
               event.preventDefault();
@@ -190,7 +198,8 @@ export function TownHall({ view, plan, runners, onPost, onTeam, room, updateRoom
           }}/>
         {error && <p className="hall-error" role="alert">{error}</p>}
         <div className="hall-composer-footer">
-          <small>{isolated ? 'Comparison workers and reviewers cannot read or reply in this room.'
+          <small>{room.receipt && !sending ? 'Send again to retry. Editing the message or reply starts a new post.'
+            : isolated ? 'Comparison workers and reviewers cannot read or reply in this room.'
             : 'Connected agents can read and reply while they work.'}</small>
           <button type="submit" className="button" disabled={sending || !text.trim()}>{sending ? 'Sending…' : 'Send'}</button>
         </div>

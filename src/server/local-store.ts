@@ -2,7 +2,7 @@ import { Digest } from './digest.js';
 import { wikiGrantSchema } from './wiki-grants.js';
 import { advanceRoutine, dueProjects, routineSchema } from './routines.js';
 import { deliverableSchema } from './deliverables.js';
-import { changeRunner, outstanding, previewRunner, runnerControlSchema, type RunnerChange } from './runner-control.js';
+import { changeRunner, outstanding, previewRunner, revokeRunner, runnerControlSchema, type RunnerChange } from './runner-control.js';
 import { allocations, UsageReport } from './usage.js';
 import { affectedRooms } from './impact.js';
 import type { RoomImpact } from '../shared/impact.js';
@@ -371,6 +371,14 @@ export class LocalStore {
     return this.serial(async () => {
       const rooms = await this.affected(id);
       return this.use(undefined, db => previewRunner(db, id, rooms), 'read');
+    });
+  }
+
+  revokeRunner(id: string, preview?: string) {
+    return this.serial(async () => {
+      requireCondition(id !== localRunnerId, 'The built-in runner is managed by the local app');
+      const rooms = preview ? await this.affected(id) : undefined;
+      return this.use(undefined, db => revokeRunner(db, id, preview, rooms));
     });
   }
 

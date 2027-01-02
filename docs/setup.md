@@ -266,6 +266,12 @@ Use the desktop build for local execution. For phone access, open your authentic
 
 This is the installable web client. It uses the same server and owner session model as the dashboard. Agent execution stays on the enrolled computers. Reconnect before acting on decisions. The offline screen does not cache project records or queue writes.
 
+### Retry a Town Hall message
+
+If you lose the connection after selecting **Send**, leave the draft and its reply target unchanged. Reconnect and select **Send** again. The coordinator checks the original send ID and returns the existing post if it already arrived. If the run changed before the message arrived, review and edit the draft to post it to the current run.
+
+Changing the text or reply target starts a new send. Switching rooms in this window preserves an unfinished send. Reloading or signing out discards it, so check the discussion before retyping. This protection requires an updated coordinator and client.
+
 ### Return to an unread discussion
 
 The first visit to **Town Hall** opens the latest post. Scroll up to read earlier messages. Arrivals leave your place intact and a green line marks the first unread post. Choose **Catch up** or scroll to the bottom to mark the latest post read. While another section of this project is open, a badge on **Town Hall** shows how many posts have arrived.
@@ -442,6 +448,16 @@ New jobs for that computer wait. The coordinator rejects renewals and late resul
 Choose **Resume computer** once leases clear. Interrupted jobs need a fresh attempt and previous attempts still count against the budget. Company and employee pauses stay in effect. For eligible tasks you can instead transfer the waiting assignment to another available computer. Paused computers are excluded from transfer destinations and automatic failover. The workspace records changes in `runner_control_changes`.
 
 To check recovery on one computer, run `npm run build` followed by `node scripts/runner-pause-smoke.mjs`. The test starts a temporary loopback workspace and a local Node adapter. It waits for a real heartbeat rejection and lease expiry, then verifies one replacement attempt and a saved owner question. Allow about a minute. The two-PC pilot still needs separate machines.
+
+## Revoke a computer
+
+Use **Runners → Revoke** in the desktop app or owner browser to disconnect an enrolled computer across all rooms. Check its name and short ID, especially when computers share a name. The built-in desktop runner can be paused only.
+
+- **Review the queue.** Expand each room to inspect active leases, queued jobs, employee assignments and attempt limits. The preview excludes other computers. Choose **Revoke computer** to confirm. If the queue or controls change, refresh the preview or reopen it. Use **Cancel** to leave the enrollment unchanged.
+- **Lost device.** Open **Lost computer or unavailable queue?** and choose **Revoke without queue check**. The extra confirmation applies to this enrollment even if the queue changes or cannot be loaded. This action requires the coordinator to be reachable. Older clients that send an empty revoke request also bypass the queue check.
+- **Afterward.** The old credential can no longer claim tasks, renew leases or submit results. Check affected rooms for blocked work and replacement assignments. Requests already sent may finish. Revocation does not erase files on the computer, revoke GitHub credentials, suspend model provider accounts or stop the coordinator’s own GitHub mailbox. Review those separately. To reconnect a trusted computer, pair it again with a new configuration.
+
+Run `python3 scripts/onboarding-smoke.py --revocation` with the [shared setup test prerequisites](#open-your-first-shared-room) to check the reviewed and immediate paths against a disposable enrollment.
 
 ## Pause all rooms
 

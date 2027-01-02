@@ -96,6 +96,41 @@ def compare_snapshot(page, origin, width):
     print(width, "static view mapping, issue isolation, inert text, invalid replacement and clearing passed")
 
 
+def revoke_computer(page, origin, cfg, width):
+    auth = json.loads(Path(str(cfg) + ".credentials.json").read_text())
+    page.get_by_role("button", name=re.compile("^Runners")).first.click()
+    page.get_by_role("button", name="Revoke", exact=True).click()
+    preview = page.get_by_role("dialog", name="Revoke computer?")
+    expect(preview).to_contain_text("1 queued")
+    expect(preview).to_contain_text("Test launch")
+    expect(preview).to_contain_text("GitHub")
+    expect(preview).to_contain_text(auth["id"][:8])
+    assert auth["token"] not in preview.inner_text()
+    assert preview.evaluate("d => d.scrollWidth <= d.clientWidth + 1")
+    # Dismissing the review must leave the credential and queued job intact.
+    preview.get_by_role("button", name="Cancel", exact=True).click()
+    api = page.context.request
+    assert not api.get(origin + "/api/v1/runners").json()[0]["revoked"]
+    if width == 375:
+        page.route("**/api/v1/runners/*/control", lambda route: route.abort())
+    page.get_by_role("button", name="Revoke", exact=True).click()
+    if width == 375:
+        expect(preview).to_contain_text("Could not load")
+        preview.get_by_text("Lost computer", exact=False).click()
+        urgent = preview.get_by_role("button", name="Revoke without queue check")
+        page.once("dialog", lambda dialog: dialog.dismiss())
+        urgent.click()
+        assert not api.get(origin + "/api/v1/runners").json()[0]["revoked"]
+        page.once("dialog", lambda dialog: dialog.accept())
+        urgent.click()
+    else:
+        preview.get_by_role("button", name="Revoke computer", exact=True).click()
+    expect(page.get_by_text("Revoked", exact=True)).to_be_visible()
+    assert api.post(origin + "/api/v1/runner/claim", data={},
+                    headers={"Authorization": "Bearer " + auth["token"]}).status == 401
+    print(width, "queue preview, cancel, revoke and rejection of old runner passed")
+
+
 def run(browser, folder, width):
     password = secrets.token_urlsafe(30)
     server = subprocess.Popen(["node", "--input-type=module", "-e", SERVER], cwd=ROOT, text=True,
@@ -167,6 +202,10 @@ def run(browser, folder, width):
         expect(page.locator(".first-room")).to_have_count(0)
         state = context.request.get(origin + "/api/v1/company/control").json()
         assert state["paused"] and state["queued"] == 1 and state["active"] == 0
+        if "--revocation" in sys.argv:
+            runner.terminate()
+            runner.wait(timeout=12)
+            revoke_computer(page, origin, cfg, width)
         assert not errors, errors
         print(width, "shared owner sign-in, pause, pair, start, first hire and held project passed")
     finally:

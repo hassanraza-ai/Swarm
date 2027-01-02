@@ -22,12 +22,12 @@ import type { QueryResultRow } from 'pg';
 import type { Database } from './db.js';
 import { z } from 'zod';
 import { planSchema, projectSetup, completionSchemas, jobInput, type BudgetIncrease, type Agent, type AgentMode, type Commit, type JobInput,
-  type Mode, type Staffing, type Reviewer, type Plan, type ProjectSetup, type Question, type Registration, type RunnerJob, type TownHallMessage } from '../shared/protocol.js';
+  type Mode, type OwnerMessage, type Staffing, type Reviewer, type Plan, type ProjectSetup, type Question, type Registration, type RunnerJob, type TownHallMessage } from '../shared/protocol.js';
 import type { JobView, Phase, ProjectSummary, ProjectView, RunnerView } from '../shared/views.js';
 import { HttpError, requireCondition } from './errors.js';
 import { candidatePlan, comparisonAttempts, comparisonHold, comparisonPlan, directStaffing } from '../shared/comparison.js';
 import { planProblem, taskOrder } from '../shared/plan-check.js';
-import { assignmentActor, ownerActor, posts, postsAfter, publishResult, savePost } from './town-hall.js';
+import { assignmentActor, ownerActor, posts, postsAfter, previousOwnerPost, publishResult, savePost } from './town-hall.js';
 
 export const hash = (value: string) => createHash('sha256').update(value).digest('hex');
 export const token = () => randomBytes(32).toString('base64url');
@@ -152,10 +152,12 @@ export async function pastMeeting(db: Database, projectId: string, number: numbe
   return item;
 }
 
-export async function postOwnerMessage(db: Database, projectId: string, message: TownHallMessage) {
+export async function postOwnerMessage(db: Database, projectId: string, message: OwnerMessage) {
   const p = await project(db, projectId);
+  const previous = await previousOwnerPost(db, p.id, p.generation, message);
+  if (previous) return previous;
   await meetingReply(db, p, message);
-  const id = await savePost(db, p.id, p.generation, ownerActor, message);
+  const id = await savePost(db, p.id, p.generation, ownerActor, message, message.receipt?.id);
   await activity(db, p, 'Owner posted in Town Hall');
   return id;
 }

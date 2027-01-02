@@ -3,7 +3,7 @@ import { Digest } from './digest.js';
 import { readSharing, changeSharing, sharingChange } from './wiki-grants.js';
 import { changeRoutine, readRoutine, routineChange } from './routines.js';
 import { changeDeliverable, deliverableChange, deliverableQuery, readDeliverables } from './deliverables.js';
-import { changeRunner, previewRunner } from './runner-control.js';
+import { changeRunner, previewRunner, revokeRunner } from './runner-control.js';
 import { history, historyQuery } from './history.js';
 import { sharedActivity } from './activity.js';
 import { measurement } from '../shared/metering.js';
@@ -33,7 +33,7 @@ import { createHash, scryptSync, timingSafeEqual } from 'node:crypto';
 import type { Pool } from 'pg';
 import { z } from 'zod';
 import { transferRequest, transferSource } from '../shared/protocol.js';
-import { budgetIncrease, hireProfile, staffAction, staffing, reviewer, id, message, projectSetup, runnerRegistration, townHallCursor, townHallMessage } from '../shared/protocol.js';
+import { budgetIncrease, hireProfile, staffAction, staffing, reviewer, id, message, projectSetup, runnerRegistration, ownerMessage, townHallCursor, townHallMessage } from '../shared/protocol.js';
 import { HttpError, requireCondition } from './errors.js';
 import { transaction, type Database } from './db.js';
 import { archivesSource, LocalStore, localRunnerId } from './local-store.js';
@@ -378,13 +378,14 @@ export function createApp(db: Pool | LocalStore, options: Options) {
   });
   owner.post('/runners/:id/revoke', async (req, res) => {
     const runnerId = id.parse(req.params.id);
-    requireCondition(!local || runnerId !== localRunnerId, 'The built-in runner is managed by the local app');
-    await act(async db => {
-      const updated = await db.query('UPDATE runners SET revoked=true WHERE id=$1', [runnerId]);
-      requireCondition(updated.rowCount, 'Runner not found', 404);
-      if (!local) await workflow.reap(db);
+    const { preview } = z.strictObject({ preview: z.string().regex(/^[a-f0-9]{64}$/).optional() }).parse(req.body ?? {});
+    if (local) {
+      await local.revokeRunner(runnerId, preview);
+      await local.sweep();
+    } else await act(async db => {
+      await revokeRunner(db, runnerId, preview);
+      await workflow.reap(db);
     });
-    if (local) await local.sweep();
     res.json({ ok: true });
   });
   owner.post('/projects/open', async (req, res) => {
@@ -479,7 +480,7 @@ export function createApp(db: Pool | LocalStore, options: Options) {
   });
   owner.post('/projects/:id/town-hall', async (req, res) => {
     const projectId = id.parse(req.params.id);
-    const message = townHallMessage.parse(req.body);
+    const message = ownerMessage.parse(req.body);
     const postId = await act(db => workflow.postOwnerMessage(db, projectId, message), { project: projectId });
     res.status(201).json({ id: postId });
   });

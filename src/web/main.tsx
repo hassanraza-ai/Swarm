@@ -38,7 +38,7 @@ import { People } from './people.js';
 import type { Employee, ProjectSetup } from '../shared/protocol.js';
 import type { CompanyControl, JobView, Phase, ProjectSummary, ProjectView, RunnerView } from '../shared/views.js';
 import { Team, Tools, TownHall } from './town-hall.js';
-import { attention, Inbox, RoomPicker, sections, type RoomState } from './rooms.js';
+import { attention, Inbox, RoomPicker, sections, type RoomState, type RoomUpdate } from './rooms.js';
 import { Office } from './office.js';
 import { TeamBoard } from './board.js';
 import { desksFor } from './desks.js';
@@ -207,7 +207,7 @@ function RunnerPage({ runners, workspace, refresh, guide }: {
   guide: boolean;
   runners: RunnerView[]; workspace: WorkspaceSettings; refresh: () => Promise<void>;
 }) {
-  const [selected, select] = useState<RunnerView>();
+  const [selected, select] = useState<{ runner: RunnerView; revoke: boolean }>();
   const [code, setCode] = useState('');
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState('');
@@ -219,17 +219,11 @@ function RunnerPage({ runners, workspace, refresh, guide }: {
     catch (error) { setError(errorText(error)); }
     finally { setBusy(false); }
   }
-  async function revoke(runner: RunnerView) {
-    if (!window.confirm('Revoke ' + runner.name + '? Its active jobs will stop.')) return;
-    setError('');
-    try { await api('/runners/' + runner.id + '/revoke', {}); await refresh(); }
-    catch (error) { setError(errorText(error)); }
-  }
   return <>
     <header className="page-title"><div><h1>Runners</h1><p>Connect the computers that will run your agents.</p></div>
       {!native && <Button onClick={() => void enroll()} disabled={busy}>Generate enrollment code</Button>}</header>
     <ErrorNotice>{error}</ErrorNotice>
-    {selected && <ComputerQueue selected={selected} current={runners.find(item => item.id === selected.id)}
+    {selected && <ComputerQueue selected={selected.runner} revoke={selected.revoke} current={runners.find(item => item.id === selected.runner.id)}
       refresh={refresh} close={() => select(undefined)}/>}
     {guide && <PairGuide/>}
     {workspace.managePhones && <Phones/>}
@@ -249,10 +243,11 @@ function RunnerPage({ runners, workspace, refresh, guide }: {
           <AdapterDetails adapters={runner.adapters}/></div>
         <span className={'status ' + (online(runner) ? 'delivered' : '')}><i aria-hidden="true"/>{runner.revoked ? 'Revoked' : online(runner) ? 'Online' : 'Offline'}</span>
         {!native && !runner.revoked && <div className="runner-actions">
-          {runner.control && <button type="button" className="button secondary" disabled={busy} aria-haspopup="dialog" onClick={() => { setError(''); select(runner); }}>
+          {runner.control && <button type="button" className="button secondary" disabled={busy} aria-haspopup="dialog" onClick={() => { setError(''); select({ runner, revoke: false }); }}>
             {runner.control.paused ? 'Resume computer' : 'Pause computer'}
           </button>}
-          {runner.id !== workspace.localRunnerId && <Button secondary disabled={busy} onClick={() => void revoke(runner)}>Revoke</Button>}
+          {runner.id !== workspace.localRunnerId && <button type="button" className="button secondary" disabled={busy}
+            aria-haspopup="dialog" onClick={() => { setError(''); select({ runner, revoke: true }); }}>Revoke</button>}
         </div>}
       </div>)}
     </section>
@@ -280,7 +275,7 @@ function ProjectPage({ view, runners, workspace, refresh, room, updateRoom, empl
   stale: boolean;
   projects: ProjectSummary[]; open: (card: CardSummary) => void;
   employees: Employee[];
-  room: RoomState; updateRoom: (patch: Partial<RoomState>) => void;
+  room: RoomState; updateRoom: (patch: RoomUpdate) => void;
   view: ProjectView; runners: RunnerView[]; workspace: WorkspaceSettings; refresh: () => Promise<void>;
 }) {
   const { project, revisions } = view;

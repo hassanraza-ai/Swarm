@@ -5,7 +5,7 @@ import { usePoll } from './poll.js';
 import { api } from './mobile.js';
 import type { ControlPreview } from '../shared/impact.js';
 import { commandText, dispatchCommands, type DispatchCommand, needsRuns, searchRooms } from './search.js';
-import type { Employee, Staffing } from '../shared/protocol.js';
+import type { Employee, OwnerMessage, Staffing } from '../shared/protocol.js';
 import { useEffect, useRef, useState } from 'react';
 import type { CompanyControl, ProjectSummary } from '../shared/views.js';
 
@@ -21,8 +21,10 @@ export type RoomState = {
   readThrough?: string | null;
   readingAt?: string;
   draft: string;
+  receipt?: OwnerMessage['receipt'];
   reply: string | null;
 };
+export type RoomUpdate = Partial<RoomState> | ((room: RoomState) => Partial<RoomState>);
 export const emptyRoom: RoomState = { section: 'Town Hall', draft: '', reply: null };
 
 const actions = {

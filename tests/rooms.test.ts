@@ -186,7 +186,8 @@ test('Town Hall stores only a validated per-room read cursor for the active owne
   const { decodeSession, encodeSession, syncTabs } = await import('../src/web/tabs.js');
   const readThrough = 'a9758489-0ab9-4c10-a846-b6a969317a8a';
   const tabs = syncTabs([], [{ id: 'first' }, { id: 'second' }]);
-  tabs[0].room = { ...tabs[0].room, readThrough, readingAt: 'private', draft: 'private', reply: 'private' };
+  tabs[0].room = { ...tabs[0].room, readThrough, readingAt: 'private', draft: 'private', reply: 'private',
+    receipt: { id: 'private', projectId: 'first', generation: 1 } };
   tabs[1].room = { ...tabs[1].room, readThrough: null };
   const data = encodeSession({ owner: 'owner', tabs });
   equal(data.includes('private'), false);

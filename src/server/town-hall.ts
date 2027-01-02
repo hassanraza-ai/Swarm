@@ -1,6 +1,6 @@
 import { discussionPageSize, type DiscussionPage } from '../shared/discussion-history.js';
 import { randomUUID } from 'node:crypto';
-import { completionSchemas, type JobInput, type Mode, type TownHallMessage, type TownHallPost } from '../shared/protocol.js';
+import { completionSchemas, type JobInput, type Mode, type OwnerMessage, type TownHallMessage, type TownHallPost } from '../shared/protocol.js';
 import type { Database } from './db.js';
 import { requireCondition } from './errors.js';
 
@@ -85,6 +85,27 @@ export async function postsAfter(db: Database, projectId: string, after?: string
     ORDER BY created_at,id LIMIT 24
   `, [projectId, cursor.rows[0].created_at.toISOString(), after]);
   return rows.map(viewPost);
+}
+
+// Called inside the same serialized write transaction as savePost. A confirmed
+// send can be acknowledged after the project moves on, but never replayed into a new run.
+export async function previousOwnerPost(db: Database, project: string, generation: number, message: OwnerMessage) {
+  const { receipt } = message;
+  if (!receipt) return;
+  const conflict = 'This send ID belongs to a different post.';
+  requireCondition(receipt.projectId === project, conflict);
+  const { rows: [post] } = await db.query<StoredPost & { project_id: string }>(`
+    SELECT p.*,m.meeting_id FROM town_hall_posts p
+    LEFT JOIN meeting_posts m ON m.post_id=p.id WHERE p.id=$1`, [receipt.id]);
+  if (post) {
+    requireCondition(post.project_id === project && post.generation === receipt.generation &&
+      post.kind === 'owner' && !post.meeting_id && post.body === message.text &&
+      post.reply_to === (message.replyTo ?? null), conflict);
+    return receipt.id;
+  }
+  requireCondition(receipt.generation === generation, 'The run changed. Review and edit the draft before sending.');
+  // Job IDs are reserved for the eventual publication of assignment results.
+  requireCondition(!(await db.query('SELECT id FROM jobs WHERE id=$1', [receipt.id])).rowCount, conflict);
 }
 
 export async function savePost(db: Database, projectId: string, generation: number, actor: Actor,
