@@ -286,6 +286,11 @@ function ProjectPage({ view, runners, workspace, refresh, room, updateRoom, empl
   const track = section === 'Office' && projects.length > 1 && !!(view.assignments?.length || view.reviewer);
   const { cards, error: boardError, syncing } = useCompanyCards(projects, track);
   const bookings = track && !boardError ? cards : undefined;
+  // The directory and room update independently. Don't offer a queue
+  // action for the previous run while the two reads disagree.
+  const summary = projects.find(item => item.id === project.id);
+  const deskStale = stale || !summary || summary.phase !== project.phase ||
+    (summary.generation !== undefined && summary.generation !== project.generation);
   const [consent, setConsent] = useState<{ revision: string; repository: string; repositoryId: number }>();
   const confirmedMailbox = consent && consent.revision === revision?.id &&
     consent.repository === workspace.mailbox?.repository && consent.repositoryId === workspace.mailbox.repositoryId
@@ -378,8 +383,8 @@ function ProjectPage({ view, runners, workspace, refresh, room, updateRoom, empl
       }}/>}
     {!!view.threads?.length && <Handoffs threads={view.threads} busy={busy || !!workspace.githubHold}
       recover={(id, recoveryId, confirmedAbsent) => void action('threads/' + id + '/recover', { recoveryId, confirmedAbsent })}/>}
-    {section === 'Office' && <Office desks={desksFor(view, runners, Date.now(), employees, bookings, stale, workspace.control)}
-      projects={projects} open={open} notice={track && boardError ? 'Cross-room status unavailable. Retrying…'
+    {section === 'Office' && <Office desks={desksFor(view, runners, Date.now(), employees, bookings, deskStale, workspace.control)}
+      computers={runners} refresh={refresh} projects={projects} open={open} notice={track && boardError ? 'Cross-room status unavailable. Retrying…'
         : syncing.size ? 'Updating bookings for changed runs…' : ''}
       selected={room.desk}
       zoomed={!!room.zoomed} angle={room.angle ?? 1} camera={updateRoom}

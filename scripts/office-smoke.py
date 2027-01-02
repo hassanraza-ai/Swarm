@@ -20,7 +20,7 @@ from playwright.sync_api import expect, sync_playwright
 WEB = Path(__file__).resolve().parents[1] / 'dist' / 'web'
 
 
-def overview(page, press, width, errors, writes):
+def overview(page, press, width, errors, writes, api):
     press('Open office →')
     press('3D room')
     expect(page.get_by_role('group', name='Office camera')).to_be_visible(timeout=20000)
@@ -52,6 +52,28 @@ def overview(page, press, width, errors, writes):
     press('Focus desk')
     expect(labels).to_have_count(0)
     expect(page.get_by_role('heading', name='Zone 7 of 7')).to_be_visible()
+    expect(page.get_by_role('region', name='Employee assignment')).to_contain_text('Reports to Adil')
+    press('Pause assignments')
+    queue = page.get_by_role('dialog', name='Pause assignments?')
+    expect(queue).to_contain_text('Zara')
+    expect(queue).to_contain_text('No running or queued assignments.')
+    page.keyboard.press('Escape')
+    expect(queue).not_to_be_visible()
+    expect(page.locator("dialog.impact")).to_have_count(0)
+    expect(labels).to_have_count(0)
+    # A newer workspace poll must invalidate an open confirmation, even
+    # if the next room read brings both snapshots back into agreement.
+    press('Pause assignments')
+    expect(queue).to_be_visible()
+    pause = page.get_by_role('button', name='Pause assignments', exact=True)
+    api['projects'] = [dict(api['projects/demo']['project'], generation=2)]
+    page.evaluate("window.dispatchEvent(new Event('online'))")
+    expect(queue).to_have_count(0)
+    expect(pause).to_have_count(0)
+    api['projects'] = [api['projects/demo']['project']]
+    page.evaluate("window.dispatchEvent(new Event('online'))")
+    expect(pause).to_be_visible()
+    expect(queue).to_have_count(0)
     press('All desks')
     expect(labels).to_have_count(21)
     stage.scroll_into_view_if_needed()
@@ -184,6 +206,9 @@ def check(browser, width):
         roles[:] = [dict(id='role' + str(i), title='Analyst', agent=agent, team='reports') for i in range(20)]
         view['assignments'] = [dict(id='staff' + str(i), roleId=role['id'], name=names[i], title=role['title'])
                                for i, role in enumerate(roles)]
+        api['employees'] = [dict(id='staff0', name='Adil', title='Director', managerId=None, paused=False),
+                            dict(id='staff19', name='Zara', title='Analyst', managerId='staff0', paused=False)]
+        api['employees/staff19/impact'] = dict(employeeId='staff19', paused=False, assignments=[], preview='a'*64)
         plan['tasks'] = [dict(task, id='task' + str(i), role=role['id']) for i, role in enumerate(roles)]
         view['jobs'] = [dict(job, id='job' + str(i), taskId='task' + str(i),
                              status=('failed', 'running', 'queued', 'done')[i % 4]) for i in range(20)]
@@ -222,7 +247,7 @@ def check(browser, width):
     lobby = page.get_by_role('navigation', name='Select a room')
     expect(lobby.get_by_role('button', name=re.compile('Reports'))).to_have_attribute('aria-pressed', 'true')
     if team:
-        return overview(page, press, width, errors, writes)
+        return overview(page, press, width, errors, writes, api)
     press('View decisions (1)')
     expect(page.locator('#attention')).to_be_focused()
     page.get_by_role('region', name='Selected room').get_by_role('button', name=re.compile('Check columns')).press('Enter')

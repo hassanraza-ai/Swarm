@@ -416,3 +416,30 @@ test('mixed live and disconnected computers at one desk count only live work in 
     }
   }
 });
+
+test('desk actions follow current approved employee IDs, including a reviewer, and never match by name', () => {
+  const view = fixture();
+  const director = { id: 'chief', name: 'Jo', title: 'Director', paused: false, managerId: null };
+  const sam = { id: 'sam', name: 'Sam', title: 'Developer', paused: false, managerId: director.id };
+  view.assignments = [{ ...sam, roleId: 'writer' }];
+  view.reviewer = { ...director, ...agent };
+  const desks = (stale = false) => desksFor(view, [runner], 1, [sam, director], [], stale);
+  const first = desks()[1].staffing!;
+  equal(first.manager, 'Jo');
+  equal(first.canManage, true);
+  equal(desks()[0].staffing, undefined);
+  equal(desks()[3].staffing?.canManage, true);
+  equal(desks()[3].staffing?.manager, 'Owner');
+  equal(desks(true)[1].staffing?.canManage, false);
+  const snapshot = desksFor(view, [runner], 1, [{ ...sam, id: 'another' }])[1].staffing!;
+  equal(snapshot.employee, undefined);
+  equal(snapshot.canManage, false);
+  equal(desksFor(view, [runner], 1, [{ ...sam, retired: true, paused: true }])[1].staffing?.canManage, false);
+  view.revisions[0].id = 'new';
+  equal(desks()[1].staffing?.key === first.key, false);
+  view.revisions[0].approved = false;
+  equal(desks()[1].staffing?.canManage, false);
+  view.revisions[0].approved = true;
+  view.project.phase = 'delivered';
+  equal(desks()[1].staffing?.canManage, false);
+});

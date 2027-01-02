@@ -19,6 +19,7 @@ export function desksFor(view: ProjectView, runners: RunnerView[], now = Date.no
   const revision = view.revisions.find(row => row.generation === project.generation);
   const jobs = view.jobs.filter(row => row.generation === project.generation);
   const all = roomCards(view, employees);
+  const directory = new Map(employees.map(employee => [employee.id, employee]));
   const bookings = new Map(company.filter(card => card.projectId !== project.id &&
     card.employeeId && card.state === 'running').map(card => [card.employeeId, card]));
   const online = (runner?: RunnerView) => !!runner && !runner.revoked && now - Date.parse(runner.lastSeen) < 60_000;
@@ -67,7 +68,18 @@ export function desksFor(view: ProjectView, runners: RunnerView[], now = Date.no
       : revision && !revision.approved && project.phase === 'review' ? 'Plan review' : 'Idle';
     const submission = state === 'Reviewing' && current?.taskId ? submittedWork(view, current.taskId) : undefined;
     const contact = booking ? otherRunner : runner;
-    return { id, booking, contact, submission, paused, roomPaused, heldComputers, onlineComputers, stopping, title: person ? person.name + ' · ' + title : title, state, cards, current, runner, adapter: current?.adapter ?? agent.adapter };
+    // A portable project retains names without importing the directory.
+    // Resolve by ID only and bind any open confirmation to this exact role.
+    const employee = person && directory.get(person.id);
+    const manager = employee?.managerId ? directory.get(employee.managerId)?.name ?? 'Unavailable' : 'Owner';
+    const staffing = person && {
+      id: person.id, title: person.title, employee, manager,
+      key: [project.id, project.generation, revision?.id, id, person.id].join('/'),
+      canManage: !!employee && !employee.retired && !stale && state !== 'Checking assignment' &&
+        !!revision?.approved && ['executing', 'blocked', 'verifying'].includes(project.phase),
+    };
+    return { id, booking, contact, submission, staffing, paused, roomPaused, heldComputers, onlineComputers, stopping,
+      title: person ? person.name + ' · ' + title : title, state, cards, current, runner, adapter: current?.adapter ?? agent.adapter };
   });
 }
 export type Desk = ReturnType<typeof desksFor>[number];

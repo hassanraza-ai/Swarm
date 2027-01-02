@@ -1,14 +1,36 @@
+import { EmployeeQueue } from './employee-queue.js';
+import type { Employee } from '../shared/protocol.js';
 import { useOfficeMode } from './office-mode.js';
 import { teamWall, WallPanel } from './wall.js';
 import type { CardSummary } from '../shared/cards.js';
-import type { ProjectSummary } from '../shared/views.js';
+import type { ProjectSummary, RunnerView } from '../shared/views.js';
 import { useEffect, useState } from 'react';
 import { officeStatus, type Desk } from './desks.js';
 import { ViewControls, withSceneFallback } from './renderer.js';
 
 const SceneBoundary = withSceneFallback(() => import('./scene.js'));
 
-export function Office({ desks, selected, select, tasks, discuss, zoomed, angle, camera, projects, open, notice }: {
+type Directory = { computers: RunnerView[]; refresh: () => Promise<void> };
+
+function DeskEmployee({ staffing, computers, refresh }: Directory & { staffing: NonNullable<Desk['staffing']> }) {
+  const [review, setReview] = useState<Employee>();
+  const { employee, manager, canManage } = staffing;
+  return <section className="desk-employee" aria-label="Employee assignment">
+    <strong>{staffing.title} · {staffing.id.slice(0, 8)}</strong>
+    {!employee ? <small>Saved assignment · Employee unavailable in this workspace</small>
+      : employee.retired ? <small>Retired · Saved assignment</small> : <>
+        <small>Reports to {manager}</small>
+        {employee.paused && <small>New assignments paused across rooms</small>}
+        {canManage && <button className="text-link" aria-haspopup="dialog" onClick={() => setReview(employee)}>
+          {employee.paused ? 'Resume assignments' : 'Pause assignments'}
+        </button>}
+      </>}
+    {canManage && review && employee && <EmployeeQueue selected={review} current={employee}
+      computers={computers} refresh={refresh} close={() => setReview(undefined)}/>}
+  </section>;
+}
+
+export function Office({ computers, refresh, desks, selected, select, tasks, discuss, zoomed, angle, camera, projects, open, notice }: Directory & {
   projects: ProjectSummary[]; open: (card: CardSummary) => void; notice: string;
   zoomed: boolean; angle: number; camera: (change: { zoomed?: boolean; angle?: number }) => void;
   desks: Desk[]; selected?: string; select: (id: string, zoomed?: boolean) => void; tasks: () => void; discuss: () => void;
@@ -69,6 +91,8 @@ export function Office({ desks, selected, select, tasks, discuss, zoomed, angle,
         {booking && contact.name + ' · '}{contact.revoked && 'Revoked · '}Last contact{' '}
         <time dateTime={contact.lastSeen}>{new Date(contact.lastSeen).toLocaleString()}</time>
       </p>}
+      {active.staffing && <DeskEmployee key={active.staffing.key + '/' + active.staffing.canManage} staffing={active.staffing}
+        computers={computers} refresh={refresh}/>}
       {notice && <p role="status">{notice}</p>}
       {active.stopping && <p role="status">Stop requested. The last update showed a running job. Check the computer to confirm it stopped.</p>}
       {booking && otherRoom && <div className="decision">

@@ -324,6 +324,25 @@ def exercise(page, url, api, width, paths, runner, worker, reviewer, meetings):
     expect(staff_button("Pause assignments")).to_be_visible()
     assert not api(person + "/impact")["paused"]
     assert api("workspace")["control"]["paused"]
+    # Open the same employee from the assignment rather than the directory.
+    # A company pause keeps the job queued throughout both reviews.
+    staff.goto(url + "/" + path)
+    staff_button("Office").click()
+    staff_button("2D desks").press("Enter")
+    profile = staff.get_by_role("region", name="Employee assignment")
+    expect(profile).to_contain_text(worker[:8])
+    expect(profile).to_contain_text("Reports to")
+    profile.get_by_role("button", name="Pause assignments").click()
+    expect(preview).to_contain_text(title)
+    staff_button("Confirm pause").click()
+    expect(profile).to_contain_text("New assignments paused across rooms")
+    assert api(person + "/impact")["paused"]
+    profile.get_by_role("button", name="Resume assignments").click()
+    staff_button("Confirm resume").click()
+    expect(profile.get_by_role("button", name="Pause assignments")).to_be_visible()
+    assert not api(person + "/impact")["paused"]
+    assert api("workspace")["control"]["paused"]
+    assert staff.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
     staff.close()
     print(width, "stale employee preview, pause, cancel and resume under company hold passed")
     # Hold one computer across a company resume and selective pause.
@@ -468,6 +487,9 @@ def exercise(page, url, api, width, paths, runner, worker, reviewer, meetings):
     page.keyboard.press("Escape")
     expect(replay).to_be_focused()
     page.get_by_role("button", name="Office", exact=True).click()
+    history_profile = page.get_by_role("region", name="Employee assignment")
+    expect(history_profile).to_contain_text(worker[:8])
+    expect(history_profile.get_by_role("button")).to_have_count(0)
     page.get_by_role("button", name="Team wall").first.click()
     dialog.get_by_role("button", name="Done 1").click()
     expect(dialog).to_contain_text("Sam · Assignee")

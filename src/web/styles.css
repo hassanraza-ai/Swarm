@@ -294,6 +294,10 @@ ul { padding-left: 1.2rem; }
 .desk-picker button[aria-pressed=true] small { color: #cce4dc; }
 .desk-panel { overflow-wrap: anywhere; }
 .desk-panel .button { margin-top: 16px; }
+.desk-employee { display: grid; justify-items: start; gap: 5px; padding: 12px; margin-block: 14px;
+  background: #edf3e9; border-radius: 10px; font-size: .91rem; }
+.desk-employee > small { font-size: .85rem; color: var(--muted); }
+.desk-employee > .text-link { min-height: 36px; }
 @media (max-width: 1000px) { .office-layout { grid-template-columns: minmax(0,1fr); } }
 .board { margin: 20px 0; }
 .board label { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
