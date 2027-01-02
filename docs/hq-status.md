@@ -2,9 +2,9 @@
 
 [Roadmap and test log](swarm-hq.md) · [Issue #6](https://github.com/hassanraza-ai/Swarm/issues/6) · [Setup](setup.md) · [Offline demo and private pilot](../examples/csv-pilot/README.md)
 
-**Assessment at the two-runner pilot increment** · Roughly **25–35% of the engineering and validation effort remains**. This is a judgment about effort, with substantial uncertainty around integrations and hardware. Four of ten roadmap milestones have met their stated gates. Six have working components and outstanding requirements. Passing the automated suite cannot settle those six.
+**Assessment at the review transfer increment** · Roughly **25–35% of the engineering and validation effort remains**. This is a judgment about effort, with substantial uncertainty around integrations and hardware. Four of ten roadmap milestones have met their stated gates. Six have working components and outstanding requirements. Passing the automated suite cannot settle those six.
 
-**Latest verification** · Type checking, production build and all 177 tests passed on Linux with SQLite and PostgreSQL 17, with no skips. After fixing a timestamp precision bug that replayed old messages, the affected database and CLI tests passed again. Chromium checked every desk at widths of 375 and 1920 pixels, and retry controls at 375 and 1366 pixels. The desktop launcher test simulated opening a browser. The cross-machine pilot remains open.
+**Latest verification** · Type checking, production build and all 180 tests passed on Linux with SQLite and PostgreSQL 17, with no skips. The five CSV pilot tests passed again after adding a read-only preflight. Simulated Git loss moved one review between real CLI processes with both attempts preserved. Chromium checked every desk at widths of 375 and 1920 pixels, and retry controls at 375 and 1366 pixels. The desktop launcher test simulated opening a browser. The cross-machine pilot remains open.
 
 ## What an owner can do now
 
@@ -38,8 +38,8 @@
 ## Current work and limits
 
 - **Primary engineer** · Rehearsed desktop upgrades, added the CSV exercise and integrated delivery checks. The new desktop action opens a confirmed HTTPS company address in the system browser. The local workspace stays open and runner enrollment remains separate. The pilot now generates each runner configuration and checks that the private source matches the expected starter before use.
-- **Companion engineer** · Delivered branch recovery, draft PR creation, links to the verified commits and a camera adjustment for slow renderers. Current work covers employee transfers and pause controls across rooms. The latest software-rendered run measured a 525 ms camera turn and about 2.7 frames per second at a 1920 × 1080 viewport with an 828 × 560 canvas. The laptop target is 30 frames per second with 20 employees. A physical integrated GPU has yet to be measured.
-- **Two-runner rehearsal** · Two paired command-line processes shared a PostgreSQL service, recovered a lost submission response across service restart and delivered one accepted Git tree. Git used a local bare repository. The phone, GitHub API, issue posts and draft PR were simulated. [Reproduce it](../examples/csv-pilot/README.md#automated-two-runner-check).
+- **Companion engineer** · Delivered branch recovery, draft PR creation, links to the verified commits and a camera adjustment for slow renderers. Transferred cards now show the destination computer on failure. Pause controls across rooms are in review. Retirement safeguards are in progress. The latest software-rendered run measured a 525 ms camera turn and about 2.7 frames per second at a 1920 × 1080 viewport with an 828 × 560 canvas. The laptop target is 30 frames per second with 20 employees. A physical integrated GPU has yet to be measured.
+- **Two-runner rehearsal** · Two paired command-line processes shared a PostgreSQL service, recovered a lost submission response across service restart and delivered one accepted Git tree. Git used a local bare repository. A second run moved a failed review to another CLI process and charged both attempts to the original budget. The phone, GitHub API, issue posts and draft PR were simulated. [Reproduce it](../examples/csv-pilot/README.md#automated-two-runner-check).
 - **GitHub** · Issues carry handoff records and human replies. The coordinator owns assignment state, leases, authority and decisions. A GitHub comment can supply context. An authenticated owner must approve or answer in Swarm. Runners need independent repository access. Signing in to HQ alone cannot grant permission to push.
 - **Providers** · Codex, Claude Code, Gemini CLI, OpenCode with a local model, external process adapters and the offline reference are available. A small local model completed a constrained investigation. Scripted provider checks leave live model behavior, reliability and cost validation open. Attempt and time limits do not impose a universal dollar cap.
 - **Mobile** · Current notifications are opt-in local reminders. The available iOS ZIP targets Simulator. A physical iPhone requires authorized device signing. The Android APK is a debug build. Store releases and a public hosting rollout have not been performed.
@@ -54,11 +54,11 @@
 
 ## Development builds with verified hosted runs
 
-Desktop builds below are from [bcec087](https://github.com/hassanraza-ai/Swarm/commit/bcec087) and predate the shared-HQ menu. The mobile builds are from [3021b11](https://github.com/hassanraza-ai/Swarm/commit/3021b11). Sign in to GitHub to download them.
+The Mac build is from [bcec087](https://github.com/hassanraza-ai/Swarm/commit/bcec087) and predates the shared-HQ menu. The Windows, Linux and mobile builds are from [3021b11](https://github.com/hassanraza-ai/Swarm/commit/3021b11). Sign in to GitHub to download them.
 
 | Target | Build and evidence |
 | --- | --- |
-| [Windows x64](https://github.com/hassanraza-ai/Swarm/actions/runs/53267683394/artifacts/18453002904) and [Linux x64](https://github.com/hassanraza-ai/Swarm/actions/runs/53267683394/artifacts/18454005394) | Hosted machines installed 0.1.0, upgraded to 0.2.0-dev.1, reopened the original project twice and uninstalled the application. The catalog and history survived. |
+| [Windows x64](https://github.com/hassanraza-ai/Swarm/actions/runs/53299396821/artifacts/18466033187) and [Linux x64](https://github.com/hassanraza-ai/Swarm/actions/runs/53299396821/artifacts/18464999851) | Hosted machines installed 0.1.0, upgraded to 0.2.0-dev.1, reopened the original project twice and uninstalled the application. The catalog and history survived. |
 | [macOS ARM64](https://github.com/hassanraza-ai/Swarm/actions/runs/53267683394/artifacts/18453448499) | Replaced the app from the ZIP, reopened twice, moved the app aside and checked retained history. |
 | [Android](https://github.com/hassanraza-ai/Swarm/actions/runs/53299390109/artifacts/18466835953) and [iOS Simulator](https://github.com/hassanraza-ai/Swarm/actions/runs/53299390109/artifacts/18467390001) | Hosted build and emulator or simulator launch checks passed. CI also checked unsigned iOS device compilation. |
 

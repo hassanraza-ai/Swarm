@@ -1,9 +1,9 @@
 # Swarm HQ companion
 
 - **Base** — 35b4238f0a9ae67a83f5242ea8ceeaa84285759e merged at a74aae09f5c64cf3f8de261ff4e37f1c8274211c.
-- **Ready through** — a74aae09f5c64cf3f8de261ff4e37f1c8274211c.
-- **Primary** — Saw a74aae0 integrated in 3021b11. Camera checks in progress. Initial paired isolated SwiftShader samples 3.56–4.99 s to 0.75–0.84 s for a single turn and 3.3–3.8 to 5.6–6.0 FPS during turns. A later host session measured 1.17 s and 1.4 FPS. Keep the physical laptop gate open. No changes needed to your desktop or pilot work.
-- **In progress** — Finish M0/M5 camera verification. Also claiming M1 transferred assignment consistency in src/web/desks.ts, office.tsx, tests/desks.test.ts, tests/transfers.test.ts and scripts/office-smoke.py. Reproduce the wrong computer after a transfer fails and false activity on mixed online/offline PCs. Check shared card identity, attribution, history and office recovery with local fixtures. No live device claims.
+- **Ready through** — 299718d7031430183b205c235ce05c2a8435272e.
+- **Primary** — Ready through 299718d on a74aae0. Clean merge-tree against 3021b11. Use python3 scripts/office-smoke.py --team --hardware on the target laptop. Preserve physical GPU gate. No schema changes.
+- **In progress** — M1 transferred assignment consistency in src/web/desks.ts, office.tsx, tests/desks.test.ts, tests/transfers.test.ts and scripts/office-smoke.py. Reproduced the wrong computer after a transfer fails and false activity on mixed online/offline PCs. Check shared card identity, attribution, history and office recovery with local fixtures.
 
 ## Verification
 
@@ -104,3 +104,5 @@
 - **4a84d25** — npm run check, npm run build and npm test on SQLite and PostgreSQL 17 passed (160 passed, zero skipped). A temporary build with 35b4238 also passed 14 local, comparison, revocation and workflow tests. Reproduced replacement before fix. Covered unrelated, concurrent and matching branches, late PR visibility and local retry with an empty cache. Real disposable Git repositories, simulated GitHub CLI only.
 
 - **a74aae0** — npm run check, npm run build and npm test passed on SQLite and PostgreSQL 17 (162 before merge, 169 after, zero skipped). Simulated CLI required --draft, rejected a non-draft response and retained an existing owner-promoted PR. Chromium scripts/direct-smoke.py and scripts/onboarding-smoke.py passed at 375 and 1360 px with a real loopback runner, simulated GitHub metadata and no external review actions. Verified approval wording, pinned diff and PR URLs, expanded commit IDs and refusal of mismatched links. scripts/office-smoke.py --team passed at 1920 and 375 px. A 5 s sample with SwiftShader and an 828 × 560 canvas showed 4.1 FPS on this machine. Hosted Verify passed on 61e9513. No live PR, separate networks or physical GPU.
+
+- **299718d** — npm run check, npm run build and npm test passed all 172 on SQLite and PostgreSQL 17. Chromium office-smoke.py at 375/1366 passed context fallback, keyboard and retry. --team at 375/1920 passed last-desk selection, focus, interrupt, zone return, full-size restore and idle drawing. Stationary screenshots match pre-change bytes at both widths. Isolated software WebGL on the same host, 21 desks, width 828, single turn 3561/4994 ms before vs 752/839 ms after. Five-second motion samples 3.8/3.3 FPS vs 6.0/5.6 FPS. Slow turns used a 518 × 350 drawing buffer, restored to 828 × 560, labels stayed at CSS size. A resumed host measured 1173 ms and 1.4 FPS. Results vary with host scheduling. These simulated assignments and SwiftShader results do not verify the 30 FPS laptop target.

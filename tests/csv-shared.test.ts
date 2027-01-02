@@ -18,7 +18,9 @@ import { ingestReply } from '../src/server/github-replies.js';
 import { flushPublication } from '../src/server/mailbox.js';
 import { resumeAfterPublication } from '../src/server/workflow.js';
 import { completionSchemas } from '../src/shared/protocol.js';
-import type { ProjectView } from '../src/shared/views.js';
+import { roomCards, summarizeCard, type CardSummary } from '../src/shared/cards.js';
+import type { TransferOptions } from '../src/shared/protocol.js';
+import type { ProjectView, RunUsage } from '../src/shared/views.js';
 
 const connectionString = process.env.SWARM_TEST_DATABASE_URL;
 const cli = resolve('dist/runner/index.js');
@@ -37,7 +39,9 @@ async function until<T>(probe: () => Promise<T | undefined>, reason: string) {
   throw Error('Timed out waiting for ' + reason);
 }
 
-test('two CLI runners deliver the CSV pilot through restart, duplicate reply, phone decision and revocation', {
+for (const transfer of [false, true]) test(transfer
+  ? 'a reviewer moves from a disconnected Git source to a second CLI without duplicating work'
+  : 'two CLI runners deliver the CSV pilot through restart, duplicate reply, phone decision and revocation', {
   skip: !connectionString || process.platform === 'win32', timeout: 150000,
 }, async t => {
   const root = await mkdtemp(join(tmpdir(), 'csv-shared-'));
@@ -91,12 +95,19 @@ test('two CLI runners deliver the CSV pilot through restart, duplicate reply, ph
     await git(['clone', '--bare', seed, remote]);
     await git(['config', '--global', 'url.' + remote + '.insteadOf', 'https://github.com/fixture/reports.git']);
 
-    const check = (expected: string, extra: NodeJS.ProcessEnv = {}) => checked(process.execPath,
-      [resolve('examples/csv-pilot/check-source.mjs'), 'https://github.com/fixture/reports'], 'Source check',
+    const check = (expected: string, extra: NodeJS.ProcessEnv = {}, ...args: string[]) => checked(process.execPath,
+      [resolve('examples/csv-pilot/check-source.mjs'), 'https://github.com/fixture/reports', ...args], 'Source check',
       { env: { ...env, SWARM_TEST_CSV_BASE: expected, ...extra } });
     assert.match(await check(base), new RegExp(base));
     await assert.rejects(check(base, { SWARM_TEST_PUBLIC: '1' }), /Source check failed/);
     await assert.rejects(check('0'.repeat(40)), /Source check failed/);
+    if (transfer) {
+      const readOnly = { SWARM_TEST_NO_PUSH: '1' };
+      await assert.rejects(check(base, readOnly), /Source check failed/);
+      assert.match(await check(base, readOnly, '--review-only'), /Checked read access only/);
+      await assert.rejects(check(base, { SWARM_TEST_NO_READ: '1' }, '--review-only'), /Source check failed/);
+      await assert.rejects(check(base, readOnly, '--review-only', '--unexpected'), /Source check failed/);
+    }
 
     // A replacement verification command must be rejected without executing it.
     const changed = join(root, 'changed');
@@ -127,9 +138,11 @@ test('two CLI runners deliver the CSV pilot through restart, duplicate reply, ph
     const login = await request('/login', { password });
     assert.equal(login.status, 200);
     cookie = login.headers.get('set-cookie')!.split(';')[0];
-    async function pair(role: 'builder' | 'reviewer') {
+    async function pair(role: 'builder' | 'reviewer' | 'review-only') {
       const config = join(root, role, 'runner.json');
-      const own = role === 'reviewer' ? { ...env, SWARM_TEST_CSV_DRAFT: draft } : env;
+      // C can reach HQ but has no mapping to the file-only Git remote.
+      const own = role === 'review-only' ? { ...env, GIT_CONFIG_GLOBAL: join(root, 'offline') }
+        : role === 'reviewer' ? { ...env, SWARM_TEST_CSV_DRAFT: draft } : env;
       await checked(process.execPath, [configure, role, address, config], 'Pilot setup', { env: own });
       const launch = (action: string) => {
         const child = spawn(process.execPath, [cli, action, config], {
@@ -158,7 +171,9 @@ test('two CLI runners deliver the CSV pilot through restart, duplicate reply, ph
       return { id: credentials.id as string, token: credentials.token as string, runner };
     }
     const [a, b] = await Promise.all([pair('builder'), pair('reviewer')]);
-    assert.notEqual(a.id, b.id);
+    const initial = transfer ? await pair('review-only') : b;
+    const roster = transfer ? [a, b, initial] : [a, b];
+    assert.equal(new Set(roster.map(r => r.id)).size, roster.length);
     const { code } = await ok('/phones/code', {});
     const { credential } = await ok('/phone/connect', { code, name: 'Simulated Android' });
     const [phone] = await ok('/phones');
@@ -167,13 +182,12 @@ test('two CLI runners deliver the CSV pilot through restart, duplicate reply, ph
     const { id } = await ok('/projects', {
       name: 'Reports', objective: 'Add CSV export to the reports page', constraints: '',
       repository: 'https://github.com/fixture/reports', branch: 'main', limits: { attempts: 16, minutes: 2 },
-      lead: { runnerId: a.id, adapter: 'csv-builder' }, publisherId: b.id, runnerIds: [a.id, b.id],
+      lead: { runnerId: a.id, adapter: 'csv-builder' }, publisherId: b.id, runnerIds: roster.map(r => r.id),
     });
     const path = '/projects/' + id;
     const view = (): Promise<ProjectView> => ok(path);
     const waitFor = (matches: (v: ProjectView) => boolean, reason: string) => until(async () => {
-      assert.equal(a.runner.exitCode, null);
-      assert.equal(b.runner.exitCode, null);
+      for (const r of roster) assert.equal(r.runner.exitCode, null);
       const v = await view();
       assert.notEqual(v.project.phase, 'blocked', v.jobs.find(j => j.status === 'failed')?.error || 'Blocked');
       return matches(v) ? v : undefined;
@@ -186,10 +200,10 @@ test('two CLI runners deliver the CSV pilot through restart, duplicate reply, ph
     const revision = proposal.revisions[0];
     assert.deepEqual(revision.plan.checks, [{ executable: 'node', args: ['verify.cjs'] }]);
     assert.equal(revision.plan.roles[0].agent.runnerId, a.id);
-    const control = '/runners/' + b.id + '/control';
+    const control = '/runners/' + initial.id + '/control';
     await ok(control, { paused: true, version: 0 });
     await ok(path + '/approve', { revisionId: revision.id, mailbox: destination,
-      review: { employeeId: reviewer.id, runnerId: b.id, adapter: 'csv-review' },
+      review: { employeeId: reviewer.id, runnerId: initial.id, adapter: 'csv-review' },
       people: [{ roleId: 'developer', employeeId: developer.id }] });
 
     // The remote accepts one submission, then the response is lost. Recovery
@@ -240,10 +254,48 @@ test('two CLI runners deliver the CSV pilot through restart, duplicate reply, ph
     assert.ok(await flush());
     assert.equal(await flush(), false);
     const held = await view();
-    assert.deepEqual(held.jobs.filter(j => j.mode === 'review').map(j => [j.runnerId, j.status]), [[b.id, 'queued']]);
-    assert.equal(await ok('/runner/claim', {}, b.token), null);
+    assert.deepEqual(held.jobs.filter(j => j.mode === 'review').map(j => [j.runnerId, j.status]), [[initial.id, 'queued']]);
+    assert.equal(await ok('/runner/claim', {}, initial.token), null);
     await ok(control, { paused: false, version: 1 });
-    await waitFor(v => v.jobs.some(j => j.mode === 'review' && j.status === 'done'), 'independent review');
+    const reviewJob = held.jobs.find(j => j.mode === 'review')!;
+    if (transfer) {
+      const failed = await until(async () => {
+        const v = await view();
+        return v.project.phase === 'blocked' ? v : undefined;
+      }, 'failed Git lookup on C');
+      const [card] = roomCards(failed);
+      assert.equal(card.key, revision.id + '/export');
+      assert.equal(card.employeeId, reviewer.id);
+      assert.equal(card.runnerId, initial.id);
+      assert.equal(card.state, 'failed');
+      assert.match(card.job?.error ?? '', /Look up refs\/heads\/main failed/);
+      const board: CardSummary[] = await ok('/board');
+      assert.deepEqual(board, [{ ...summarizeCard(card), generation: failed.project.generation }]);
+      assert.equal(failed.project.budget!.used, held.project.budget!.used + 1);
+      const source = { jobId: reviewJob.id, attempt: 1, revisionId: revision.id, status: 'failed',
+        from: { runnerId: initial.id, adapter: 'csv-review' } };
+      const route = path + '/transfer';
+      const { version, destinations }: TransferOptions = await ok(route + '/options', source);
+      assert.deepEqual(destinations.map(d => d.runnerId), [b.id]);
+      const { runnerId, adapter, manifest } = destinations[0];
+      const choice = { ...source, version, to: { runnerId, adapter, manifest }, confirmed: true };
+      assert.equal((await request(route, choice, initial.token)).status, 401);
+      assert.equal((await request('/phone' + route, choice, credential)).status, 403);
+      assert.deepEqual(await ok(route, choice), { version: 1 });
+      assert.equal((await request(route, choice)).status, 409);
+      assert.equal(await ok('/runner/claim', {}, initial.token), null);
+    }
+    const reviewed = await waitFor(v => v.jobs.some(j => j.mode === 'review' && j.status === 'done'), 'independent review');
+    assert.equal(reviewed.revisions[0].id, revision.id);
+    assert.deepEqual(reviewed.reviewer, held.reviewer);
+    assert.equal(reviewed.project.budget!.attempts, 16);
+    assert.equal(reviewed.project.budget!.used, held.project.budget!.used + (transfer ? 2 : 1));
+    assert.equal(reviewed.events.filter(e => e.message.startsWith('Owner transferred')).length, transfer ? 1 : 0);
+    const usage: RunUsage = await ok(path + '/usage?generation=1');
+    const reviews = usage.attempts.filter(a => a.mode === 'review');
+    assert.deepEqual(reviews.map(r => [r.jobId, r.employee, r.runnerId, r.attempt]), transfer
+      ? [[reviewJob.id, 'Quinn', b.id, 2], [reviewJob.id, 'Quinn', initial.id, 1]]
+      : [[reviewJob.id, 'Quinn', b.id, 1]]);
     assert.ok(await flush());
     const delivered = await waitFor(v => v.project.phase === 'delivered', 'draft publication');
     assert.equal(await flush(), false);
@@ -253,7 +305,7 @@ test('two CLI runners deliver the CSV pilot through restart, duplicate reply, ph
     assert.equal(delivered.discussion.filter(post => post.text.includes('Exclude internal IDs')).length, 1);
     const jobs = delivered.jobs.filter(j => ['implement', 'review', 'deliver'].includes(j.mode));
     assert.deepEqual(jobs.map(j => [j.mode, j.runnerId, j.attempt]), [
-      ['implement', a.id, 1], ['review', b.id, 1], ['deliver', b.id, 1],
+      ['implement', a.id, 1], ['review', b.id, transfer ? 2 : 1], ['deliver', b.id, 1],
     ]);
     const submission = completionSchemas.implement.parse(jobs[0].result);
     const review = completionSchemas.review.parse(jobs[1].result);
@@ -273,7 +325,7 @@ test('two CLI runners deliver the CSV pilot through restart, duplicate reply, ph
     assert.deepEqual(result.checks, ['node verify.cjs']);
     await ok('/phones/' + phone.id + '/revoke', {});
     assert.equal((await request('/phone' + path + '/answer', answer, credential)).status, 401);
-    const { preview } = await ok(control);
+    const { preview } = await ok('/runners/' + b.id + '/control');
     await ok('/runners/' + b.id + '/revoke', { preview });
     assert.equal((await request('/runner/claim', {}, b.token)).status, 401);
   } finally {

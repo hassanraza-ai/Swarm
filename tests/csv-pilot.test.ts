@@ -82,5 +82,11 @@ test('pilot setup limits publishing to the reviewer and protects existing enroll
     assert.equal(reviewer.publisher, true);
     assert.deepEqual(reviewer.adapters[0].modes, ['review']);
     assert.notEqual(builder.workRoot, reviewer.workRoot);
+    const third = config + '.third';
+    assert.equal((await setup('review-only', origin, third)).code, 0);
+    const restricted = JSON.parse(await readFile(third, 'utf8'));
+    assert.equal(restricted.publisher, false);
+    assert.deepEqual(restricted.adapters, reviewer.adapters);
+    assert.notEqual(restricted.name, reviewer.name);
   } finally { await rm(root, { recursive: true, force: true, maxRetries: 3 }); }
 });

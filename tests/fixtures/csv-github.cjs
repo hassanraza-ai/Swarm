@@ -8,7 +8,8 @@ const value = option => args[args.indexOf(option) + 1];
 if (operation === 'api') {
   if (action !== '--hostname' || args[0] !== 'github.com' || value('--method') !== 'GET') process.exit(4);
   if (args.includes('repos/fixture/reports')) console.log(JSON.stringify({
-    full_name: 'fixture/reports', private: !process.env.SWARM_TEST_PUBLIC, archived: false, disabled: false, push: true,
+    full_name: 'fixture/reports', private: !process.env.SWARM_TEST_PUBLIC, archived: false, disabled: false,
+    pull: !process.env.SWARM_TEST_NO_READ, push: !process.env.SWARM_TEST_NO_PUSH,
   }));
   else if (args.includes('repos/fixture/reports/commits/main')) console.log(process.env.SWARM_TEST_CSV_BASE);
   else process.exit(5);

@@ -7,8 +7,9 @@ import { checked, execute } from '../../dist/runner/process.js';
 import { repository, sha } from '../../dist/shared/protocol.js';
 
 async function checkSource(source, ...extra) {
-  if (extra.length || !repository.safeParse(source).success || source.endsWith('.git')) {
-    throw Error('Provide one GitHub HTTPS repository URL without a path suffix, credentials or query.');
+  const reviewOnly = extra.length === 1 && extra[0] === '--review-only';
+  if ((extra.length && !reviewOnly) || !repository.safeParse(source).success || source.endsWith('.git')) {
+    throw Error('Provide one GitHub HTTPS repository URL without a path suffix, credentials or query. Only --review-only is optional.');
   }
   const slug = source.slice('https://github.com/'.length);
   const cwd = await mkdtemp(join(tmpdir(), 'swarm-source-check-'));
@@ -18,11 +19,12 @@ async function checkSource(source, ...extra) {
   const api = (path, filter) => checked('gh', ['api', '--hostname', 'github.com', '--method', 'GET',
     'repos/' + slug + path, '--jq', filter], 'Read pilot source with GitHub CLI', options);
   try {
-    const info = await api('', '{full_name, private, archived, disabled, push: .permissions.push}')
+    const info = await api('', '{full_name, private, archived, disabled, pull: .permissions.pull, push: .permissions.push}')
       .then(value => JSON.parse(value)).catch(() => null);
     if (typeof info?.full_name !== 'string' || info.full_name.toLowerCase() !== slug.toLowerCase() ||
-      info.private !== true || info.archived !== false || info.disabled !== false || info.push !== true) {
-      throw Error('Check GitHub CLI sign-in, the exact private source repository and your write access.');
+      info.private !== true || info.archived !== false || info.disabled !== false || info.pull !== true || (!reviewOnly && info.push !== true)) {
+      throw Error('Check GitHub CLI sign-in, the exact private source repository and your ' +
+        (reviewOnly ? 'read' : 'read and write') + ' access.');
     }
     const expected = await api('/commits/main', '.sha');
     if (!sha.safeParse(expected).success) throw Error('Could not identify main on GitHub.');
@@ -45,7 +47,8 @@ async function checkSource(source, ...extra) {
       }
     }
     console.log('Private source and all three starter files matched at ' + expected);
-    console.log('No write attempted. Confirm draft support and branch permissions separately.');
+    console.log(reviewOnly ? 'Checked read access only. Use this computer for review only.'
+      : 'No write attempted. Confirm draft support and branch permissions separately.');
   } finally { await rm(cwd, { recursive: true, force: true, maxRetries: 3 }); }
 }
 

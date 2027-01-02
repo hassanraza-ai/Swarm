@@ -306,11 +306,20 @@ def check(browser, width):
     control.update(version=3, active=0, queued=1)
     sync()
     expect(desk).to_contain_text('Room paused')
+    # A transferred job fails on a different computer. The desk and the
+    # existing task link must agree on the destination and the last attempt.
     job.update(original)
+    job.update(runnerId='studio', adapter='backup')
+    api['board'][0].update(runnerId='studio')
+    api['runners'].append(dict(api['runners'][0], id='studio', name='Studio PC',
+                               lastSeen=datetime.now(timezone.utc).isoformat()))
     project.update(phase='blocked')
     del api['workspace']['control']
     sync()
     expect(desk).to_contain_text('Blocked')
+    personal = page.get_by_label('Personal board')
+    expect(personal).to_contain_text('backup · Studio PC')
+    expect(personal).to_contain_text('Last attempt 2')
     assert not writes
 
     if width == 375:
@@ -326,6 +335,7 @@ def check(browser, width):
 
     dialog = page.get_by_role('dialog', name='Check columns')
     expect(dialog).to_be_visible()
+    expect(dialog).to_contain_text('Engineer · Studio PC · Attempt 2')
     assert page.url.endswith('#task/plan/csv')
     if width != 375:
         page.locator('canvas').evaluate("""canvas =>

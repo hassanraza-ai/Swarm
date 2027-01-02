@@ -5,18 +5,19 @@ import { fileURLToPath } from 'node:url';
 import { configSchema } from '../../dist/runner/config.js';
 
 async function configure(role, server, destination, ...extra) {
-  if (!['builder', 'reviewer'].includes(role) || !server || !destination || extra.length) {
-    throw Error('Usage: node examples/csv-pilot/configure.mjs builder|reviewer SERVER NEW_CONFIG');
+  if (!['builder', 'reviewer', 'review-only'].includes(role) || !server || !destination || extra.length) {
+    throw Error('Usage: node examples/csv-pilot/configure.mjs builder|reviewer|review-only SERVER NEW_CONFIG');
   }
+  const review = role !== 'builder';
   const publisher = role === 'reviewer';
   const path = resolve(destination);
   const adapter = fileURLToPath(new URL('adapter.mjs', import.meta.url));
   const config = configSchema.safeParse({
-    name: publisher ? 'Reports B · review and publish' : 'Reports A · plan and build',
+    name: publisher ? 'Reports B · review and publish' : review ? 'Reports C · review only' : 'Reports A · plan and build',
     publisher, server, slots: 1, workRoot: path + '.work',
     adapters: [{
-      name: publisher ? 'csv-review' : 'csv-builder', command: process.execPath, args: [adapter],
-      modes: publisher ? ['review'] : ['delegate', 'investigate', 'draft', 'critique', 'revise', 'implement'],
+      name: review ? 'csv-review' : 'csv-builder', command: process.execPath, args: [adapter],
+      modes: review ? ['review'] : ['delegate', 'investigate', 'draft', 'critique', 'revise', 'implement'],
     }],
   });
   if (!config.success) throw Error('Use a plain HTTPS workspace origin or an HTTP loopback address.');

@@ -67,11 +67,29 @@ node dist/runner/index.js start .runner/pilot.json
 
 Restrict these adapters to this exercise. For a real provider test, use a new source copy and separate registrations with approved providers and budgets. Give the providers the starter contract. The offline reviewer only recognizes this example’s solution.
 
+### Move a reviewer between PCs
+
+Run a second private exercise with a fresh room and source. Keep the original A and B roles. Add **Reports C · review only** on a third trusted computer or as a separate runner on PC A. To demonstrate a physical transfer, C and B must be on different machines. If C shares PC A, record that fact. Separate runner configurations on one OS account share that account’s permissions.
+
+Check C with a GitHub account that can read the private pilot source. The optional flag checks for read permission. It neither removes write access nor changes account settings. The generated configuration offers only review jobs and disables publishing in Swarm. Use a separate read-only OS and GitHub account if the exercise requires a hard permission boundary.
+
+```sh
+node examples/csv-pilot/check-source.mjs https://github.com/OWNER/REPO --review-only
+node examples/csv-pilot/configure.mjs review-only https://hq.example.com .runner/observer.json
+node dist/runner/index.js pair .runner/observer.json
+node dist/runner/index.js start .runner/observer.json
+```
+
+1. Include A, B and C in the project. Keep B as publisher. Assign the independent reviewer to C and allow this employee to review on both C and B. Pause C before approval. Leave B online.
+2. After the submission reaches the issue, open the queued review on the room board. Record the card link, employee ID, approved revision, submission SHA, source computer and remaining attempts. Verify the company board opens the same task.
+3. In the owner browser [transfer the assignment](../../docs/setup.md#transfer-a-task-to-another-provider) to B with `csv-review`. Confirm the computer ID and the access being granted. Resume C after the move. Verify B reviewed the same submission exactly once, the task link still works, the approval is unchanged and the history records one transfer. The card returns to the developer after acceptance.
+4. A queued move should cost one review attempt on B. If C actually attempted the review and lost Git access, the failed attempt stays in history and the successful retry on B costs another attempt. Verify both entries under the same reviewer and compare the total against the original limit. Check there is still one accepted result and one draft.
+
 ### Automated two-runner check
 
 After building, point `SWARM_TEST_DATABASE_URL` at an isolated PostgreSQL test instance on Linux or macOS. Run `node --import tsx --test tests/csv-shared.test.ts`. A missing database skips the check.
 
-The test pairs two CLI processes over loopback, submits one owner decision through a simulated Android client and restarts the HTTP service and database pool with a review waiting. It replays a signed comment, reconciles a lost submission response, checks one accepted Git tree and one draft, and rejects revoked credentials. Git uses a file-only remote. GitHub API responses, issue writes and the PR are fixtures. This test never connects physical devices or authorizes a live pilot.
+The first test pairs two CLI processes over loopback, submits one owner decision through a simulated Android client and restarts the HTTP service and database pool with a review waiting. It replays a signed comment, reconciles a lost submission response, checks one accepted Git tree and one draft, and rejects revoked credentials. Git uses a file-only remote. GitHub API responses, issue writes and the PR are fixtures. A second test pairs C with access to HQ but no access to the file-only remote. It checks the failed card and a transfer to B, rejects stale, runner and phone requests, and counts both attempts against the same budget. Neither test connects physical devices or authorizes a live pilot.
 
 ## Record evidence privately
 
@@ -80,6 +98,7 @@ The test pairs two CLI processes over loopback, submits one owner decision throu
 | Environment | Commit, coordinator build, OS, anonymized device and repository IDs, network separation, permission prompts |
 | First use | Independent operator, minutes to first assignment, seconds to locate blocker and decision |
 | Recovery | Approval revision, elapsed handoff times, restart point, one imported reply after replay, number of issues and submission and acceptance comments |
+| Transfer | Task link, reviewer ID, computer IDs before and after, failed and successful attempts, budget remaining |
 | Delivery | Accepted task SHA, reviewed SHA, target SHA, PR head SHA, PR count, check result and CSV result |
 | Control | Phone OS, stale request rejected, revoked runner denied, all work stopped, any remaining external requests |
 
