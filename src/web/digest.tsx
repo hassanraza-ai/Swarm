@@ -1,3 +1,4 @@
+import './digest.css';
 import { useState } from 'react';
 import type { DailyDigest, DigestRoom } from '../shared/digest.js';
 import { api } from './mobile.js';
@@ -36,9 +37,10 @@ function Totals({ report }: { report: DailyDigest }) {
   </>;
 }
 
-function Room({ room, open }: { room: DigestRoom; open: (id: string) => void }) {
+function Room({ room, open }: { room: DigestRoom; open?: (id: string) => void }) {
   return <li>
-    <button className="text-link" type="button" onClick={() => open(room.id)}>{room.name}</button>
+    {open ? <button className="text-link" type="button" onClick={() => open(room.id)}>{room.name}</button>
+      : <strong>{room.name}</strong>}
     <small>Current run {room.generation} · {room.id.slice(0, 8)}</small>
     {room.decision && <strong>{decisions[room.decision]}</strong>}
     <span>Delivered · {room.deliveries} · Accepted · {room.accepted}</span>
@@ -51,7 +53,7 @@ function Room({ room, open }: { room: DigestRoom; open: (id: string) => void }) 
   </li>;
 }
 
-export function DigestView({ open }: { open: (id: string) => void }) {
+export function DigestView({ open }: { open?: (id: string) => void }) {
   const [report, update] = useState<DailyDigest>();
   const path = '/company/digest';
   const { stale, refresh } = usePoll(path, 60000, signal => api<DailyDigest>(path, undefined, signal), update);

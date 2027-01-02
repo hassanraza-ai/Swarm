@@ -163,6 +163,10 @@ async function start() {
       })
     `, true);
     if (!ready) throw new Error('Town Hall and the project handoff tools did not render in the desktop window.');
+    // GUI executables on Windows may have no stdout. Record only the project
+    // route in the throwaway workspace after the rendered checks succeed.
+    require('node:fs').writeFileSync(join(process.env.SWARM_HOME, 'smoke-receipt'),
+      new URL(window.webContents.getURL()).pathname, { flag: 'wx' });
     console.log('Desktop smoke passed');
     app.quit();
   }

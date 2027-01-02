@@ -6,6 +6,8 @@ The desktop window uses the same workspace and built-in runner as the browser da
 
 Desktop builds are available as workflow artifacts for Ubuntu and Debian (`.deb`), Windows (installer), and macOS (app ZIP). These development builds are unsigned. The app includes its own runtime. Install Git and sign in to the Codex CLI separately for live agent work. [Desktop builds](https://github.com/hassanraza-ai/Swarm/actions/workflows/desktop.yml)
 
+The [Desktop workflow](../.github/workflows/desktop.yml) checks the Debian and Windows installers on disposable machines and opens the Mac app from its ZIP. It launches twice with a temporary workspace and an offline adapter. Each launch must open the expected project, render Town Hall and handoff tools, keep existing history and stop its local service on quit. The installer checks also remove the installed app. These checks leave signing prompts, system upgrades, file associations and real user data recovery for a separate device pilot.
+
 To run the desktop launcher from source after building the app:
 
 ```sh
@@ -58,14 +60,22 @@ An initial build downloads the container images and locked npm dependencies. Lat
 
 ## Sign in with GitHub
 
-A self-hosted workspace can use a GitHub App to authenticate its owner. Use a separate GitHub App for development, grant it no repository write permissions, and configure the callback to match the externally visible origin exactly. See [GitHub's web application flow](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-user-access-token-for-a-github-app).
+A self-hosted workspace can use a GitHub App to authenticate its owner and optional report viewers. Use a separate GitHub App for development, grant it no repository write permissions, and configure the callback to match the externally visible origin exactly. See [GitHub's web application flow](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-user-access-token-for-a-github-app).
 
 1. For a deployment at `https://office.example`, register `https://office.example/api/v1/auth/github/callback` as the callback. Configure `SWARM_ORIGIN` with the origin only. Compose derives it from `SWARM_DOMAIN`.
 2. Verify the owner's account using `gh api user --jq '[.login, .id]'`. Set `SWARM_GITHUB_OWNER_ID` to that **numeric account ID**. Set `SWARM_GITHUB_CLIENT_ID` and `SWARM_GITHUB_CLIENT_SECRET` on the coordinator only. Keep secrets out of source control, screenshots, runner configs and project packages.
-3. Restart the service. On a second computer or phone open the HTTPS workspace in the system browser and choose **Sign in with GitHub**. Verify the account shown in the sidebar and test sign-out. If the password is also configured, either method grants owner access. After verifying recovery access, leave `SWARM_OWNER_PASSWORD` blank for GitHub-only login.
-4. For an account change, update the configured numeric ID and restart. Swarm checks the active ID on every authenticated request. To permanently invalidate all browser sessions, clear the sessions table during maintenance. Do this too if a secret is compromised.
+3. Restart the service. On a second computer or phone open the HTTPS workspace in the system browser and choose **Sign in with GitHub**. Verify the account shown in the sidebar and test sign-out. The configured owner account and the owner password both grant full access. After verifying recovery access, leave `SWARM_OWNER_PASSWORD` blank for GitHub-only login.
+4. For an account change, update the configured numeric ID and restart. Swarm checks the active ID on every authenticated request. To permanently invalidate all browser sessions, clear both the `sessions` and `report_sessions` tables during maintenance. Do this too if a secret is compromised.
 
 The coordinator binds a one-time, ten-minute state to the initiating browser with PKCE. It uses the GitHub token to fetch identity and discards it. A separate Swarm session lasts up to twelve hours. Removing GitHub authorization alone does not immediately end that session. Repository access, issue synchronization and runner credentials are separate from owner login. Keep the local-only desktop experience on loopback. Open the shared HTTPS dashboard in the system browser for this sign-in flow.
+
+### Give someone read-only report access
+
+Leave `SWARM_GITHUB_REPORT_VIEWER_IDS` empty for an owner-only workspace. To share the [daily digest](#read-the-daily-digest), verify the intended readers’ numeric GitHub account IDs. Enter them as a comma-separated list on the coordinator and restart all instances with the same configuration. Exclude the owner. The service rejects duplicate entries, invalid IDs and partial GitHub settings.
+
+Readers sign in with GitHub from their browser. They can see all room names and identifiers, current phases, decisions required, delivery totals, blocked time and reported usage. Only grant access if those details are appropriate for every reader. The report has no project links for this role. The server denies access to project details, assignments, discussion, the directory, wikis, devices and owner actions. Never share the owner password or pair the reader’s phone as an owner device.
+
+To revoke access, remove the ID and restart every instance. Startup deletes viewer sessions for removed IDs. An old viewer session cannot become an owner session. Recheck the browser after revocation. Already viewed information cannot be recalled. When restoring an older database, invalidate restored sessions before reopening access.
 
 ## Private GitHub task handoffs
 

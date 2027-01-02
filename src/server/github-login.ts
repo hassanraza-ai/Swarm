@@ -8,19 +8,32 @@ export interface GitHubLogin {
   clientId: string;
   clientSecret: string;
   ownerId: string;
+  reportViewerIds?: readonly string[];
   request?: typeof fetch;
 }
 
 export function githubSettings(env: NodeJS.ProcessEnv): GitHubLogin | undefined {
   const { SWARM_GITHUB_CLIENT_ID: clientId, SWARM_GITHUB_CLIENT_SECRET: clientSecret, SWARM_GITHUB_OWNER_ID: ownerId } = env;
-  if (!clientId && !clientSecret && !ownerId) return;
+  const viewers = env.SWARM_GITHUB_REPORT_VIEWER_IDS?.trim();
+  if (!clientId && !clientSecret && !ownerId && !viewers) return;
   if (!clientId?.trim() || !clientSecret?.trim() || !ownerId || !/^[1-9]\d*$/.test(ownerId)) {
     throw new Error('GitHub sign-in needs SWARM_GITHUB_CLIENT_ID, SWARM_GITHUB_CLIENT_SECRET and a numeric SWARM_GITHUB_OWNER_ID.');
   }
-  return { clientId, clientSecret, ownerId };
+  if (!viewers) return { clientId, clientSecret, ownerId };
+  const reportViewerIds = viewers.split(',').map(value => value.trim());
+  if (!reportViewerIds.every(value => /^[1-9]\d*$/.test(value) && Number.isSafeInteger(Number(value))) ||
+      new Set(reportViewerIds).size !== reportViewerIds.length || reportViewerIds.includes(ownerId)) {
+    throw new Error('SWARM_GITHUB_REPORT_VIEWER_IDS must list distinct numeric GitHub IDs other than the owner.');
+  }
+  return { clientId, clientSecret, ownerId, reportViewerIds };
 }
 
+// Store viewer sessions outside the owner session table. Reconfiguring an
+// owner, enabling password login or rolling back cannot promote a viewer.
 export const loginSchema = `
+  CREATE TABLE IF NOT EXISTS report_sessions (
+    token_hash text PRIMARY KEY, user_id text NOT NULL, login text NOT NULL, expires_at timestamptz NOT NULL
+  );
   CREATE TABLE IF NOT EXISTS github_challenges (
     state_hash text PRIMARY KEY, verifier_hash text NOT NULL, expires_at timestamptz NOT NULL
   );
@@ -29,6 +42,18 @@ export const loginSchema = `
     user_id text NOT NULL, login text NOT NULL
   );
 `;
+
+// Run before listening so removing and later restoring a viewer cannot
+// reactivate the previous session. Keep authorized viewers across restarts.
+export async function pruneReportSessions(db: Database, config?: GitHubLogin) {
+  const ids = config?.reportViewerIds ?? [];
+  if (!ids.length) {
+    await db.query('DELETE FROM report_sessions');
+    return;
+  }
+  const slots = ids.map((_, i) => '$' + (i + 1)).join(',');
+  await db.query(`DELETE FROM report_sessions WHERE expires_at<=now() OR user_id NOT IN (${slots})`, [...ids]);
+}
 
 type Transaction = <T>(work: (db: Database) => Promise<T>) => Promise<T>;
 export type Identity = { userId: string; login: string };
@@ -91,7 +116,7 @@ export function mountGitHubLogin(router: Router, origin: string, config: GitHubL
     if (!code.success) return fail();
     // Never log the provider response, verifier or access token.
     const identity = await identify(config, callback, code.data, verifier.data).catch(() => null);
-    if (!identity || identity.userId !== config.ownerId) return fail();
+    if (!identity || (identity.userId !== config.ownerId && !config.reportViewerIds?.includes(identity.userId))) return fail();
     await startSession(req, res, identity);
     res.redirect(303, '/');
   });
