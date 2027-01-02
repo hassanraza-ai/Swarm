@@ -74,6 +74,21 @@ def exercise_compare(browser, url, api, runner, worker, reviewer):
             expect(page.get_by_label("Workflow")).to_have_value("compare")
             expect(page.get_by_label("First employee")).to_have_value(worker)
             expect(page.get_by_label("Second employee")).to_have_value(second)
+        page.get_by_role("button", name="Activity", exact=True).press("Enter")
+        report = page.get_by_role("region", name="Run outcomes")
+        assert report.locator("h2").evaluate("h => h.clientHeight < 40")
+        expect(report.locator("dd")).to_have_text(["2 / 2", {"Tie": "2", "Neither": "0", "One": "1"}[case],
+            {"Tie": "100%", "Neither": "0%", "One": "50%"}[case], "0%"])
+        if case == "One":
+            expect(report).to_contain_text(commit)
+        else:
+            expect(report).to_contain_text("No verified delivery")
+        report.locator("summary").first.press("Enter")
+        expect(report.locator("article")).to_have_count(2)
+        for task in report.locator("article").all():
+            task.locator("summary").press("Enter")
+            expect(task.locator("li")).to_contain_text("The report starts with Ready")
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
         print(width, title, "checked four independent attempts, rubric and delivery status")
         assert not errors, errors
         page.close()

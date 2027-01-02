@@ -1,3 +1,4 @@
+import { runOutcomes } from '../src/shared/outcomes.js';
 import type { HistoryPage } from '../src/shared/history.js';
 import { roomCards, summarizeCard, type CardSummary } from '../src/shared/cards.js';
 import assert from 'node:assert/strict';
@@ -352,6 +353,14 @@ test('a .swarm package carries source and planning history to a fresh installati
     assert.equal(delivery.input.reviewedBase, first.project.base);
     const delivered = await view();
     assert.equal(delivered.jobs.filter(job => job.mode === 'review').length, 4);
+    const outcomes = runOutcomes(delivered.revisions[0], delivered.jobs)!;
+    assert.equal(outcomes.reviewed, 3);
+    assert.equal(outcomes.passed, 3);
+    assert.equal(outcomes.firstPass, 2);
+    assert.equal(outcomes.repeated, 1);
+    assert.equal(outcomes.delivery?.sha, delivered.project.delivery?.sha);
+    assert.deepEqual(outcomes.rows.find(row => row.task.id === repair.input.task!.id)?.decisions.map(d => d.sha),
+      [repair.input.repair!.submission.sha, repaired.input.submission!.sha]);
     for (const commit of [repair.input.repair!.submission, repaired.input.submission!]) {
       assert.ok(delivered.discussion.some(post => post.jobId === asking.job.id && post.text.includes(commit.sha.slice(0, 12))));
     }

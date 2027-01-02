@@ -5,6 +5,9 @@ on:
     branches: [main]
     paths: ['.github/workflows/desktop.yml', 'desktop/**', 'package*.json', 'src/**', 'tsconfig*.json', 'vite.config.ts', 'index.html']
 
+permissions:
+  contents: read
+
 jobs:
   package:
     strategy:
@@ -27,8 +30,39 @@ jobs:
         env:
           ELECTRON_SKIP_BINARY_DOWNLOAD: 1
       - run: npm --prefix desktop run package
-      - if: runner.os == 'Linux'
-        run: node desktop/smoke.cjs
+      - name: Install, reopen and remove the Debian package
+        if: runner.os == 'Linux'
+        timeout-minutes: 8
+        run: |
+          package=$(dpkg-deb -f artifacts/*.deb Package)
+          test "$package" = swarm-workspace
+          sudo apt-get update
+          sudo apt-get install -y ./artifacts/*.deb xvfb xauth
+          node desktop/smoke.cjs /opt/Swarm/swarm --installed
+          sudo apt-get remove -y "$package"
+          test ! -e /opt/Swarm/swarm
+      - name: Unpack and reopen the macOS app
+        if: runner.os == 'macOS'
+        timeout-minutes: 5
+        run: |
+          target=$(mktemp -d "$RUNNER_TEMP/swarm-app.XXXXXX")
+          ditto -x -k artifacts/*.zip "$target"
+          node desktop/smoke.cjs "$target/Swarm.app/Contents/MacOS/Swarm"
+      - name: Install, reopen and uninstall on Windows
+        if: runner.os == 'Windows'
+        timeout-minutes: 6
+        shell: pwsh
+        run: |
+          $target = Join-Path $env:RUNNER_TEMP "swarm-install"
+          if (Test-Path $target) { throw 'Test destination already exists' }
+          $installer = Get-Item artifacts/*.exe
+          $setup = Start-Process -FilePath $installer.FullName -ArgumentList '/S',"/D=$target" -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw "Installer returned $($setup.ExitCode)" }
+          $binary = Join-Path $target 'Swarm.exe'
+          node desktop/smoke.cjs $binary
+          if ($LASTEXITCODE -ne 0) { throw 'Windows app launch failed' }
+          $remove = Start-Process -FilePath (Join-Path $target 'Uninstall Swarm.exe') -ArgumentList '/S' -Wait -PassThru
+          if ($remove.ExitCode -ne 0 -or (Test-Path $binary)) { throw 'Uninstall check failed' }
       - uses: actions/upload-artifact@v4
         with:
           name: swarm-desktop-${{ runner.os }}-${{ runner.arch }}

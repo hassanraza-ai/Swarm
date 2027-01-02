@@ -6,6 +6,8 @@ The desktop window uses the same workspace and built-in runner as the browser da
 
 Desktop builds are available as workflow artifacts for Ubuntu and Debian (`.deb`), Windows (installer), and macOS (app ZIP). These development builds are unsigned. The app includes its own runtime. Install Git and sign in to the Codex CLI separately for live agent work. [Desktop builds](https://github.com/hassanraza-ai/Swarm/actions/workflows/desktop.yml)
 
+The [Desktop workflow](../.github/workflows/desktop.yml) checks the Debian and Windows installers on disposable machines and opens the Mac app from its ZIP. It launches twice with a temporary workspace and an offline adapter. Each launch must open the expected project, render Town Hall and handoff tools, keep existing history and stop its local service on quit. The installer checks also remove the installed app. These checks leave signing prompts, system upgrades, file associations and real user data recovery for a separate device pilot.
+
 To run the desktop launcher from source after building the app:
 
 ```sh
@@ -242,6 +244,15 @@ Each invited role can reply once per round from a live implementation or review 
 Review the replies before deciding. Record the decision, dissent (including any absence of objections), evidence and the participant responsible for following up on an approved task. This links the task without changing assignments, acceptance criteria or approval. Request a revised plan for scope changes. The owner can close or cancel after time expires. Starting another project run retires any unfinished meeting from the old run.
 
 Use **Earlier** and **Later** to browse previous records. Local packages include every meeting in `project.json` and the discussion in `town-hall.jsonl`. Treat both as private project data. Meeting posts can reach agents in the project. Keep secrets out. Swarm does not publish these records to GitHub automatically.
+
+### Read run outcomes
+
+Open **Activity → Run outcomes** and choose an approved run. This report uses the selected revision’s tasks, independent reviews and delivery record. Switching runs changes only the report.
+
+- **Passed review** counts tasks whose latest valid verdict passed every criterion for the submitted commit. A comparison can have two passes and no delivery.
+- **First pass** is the percentage of reviewed tasks that passed on their first verdict. **Reviewed again** is the percentage with more than one recorded verdict. An interruption or computer transfer alone adds no verdict. A rejection awaiting repair counts toward neither percentage.
+- **Task evidence** shows each verdict, commit and criterion. Tasks with missing or inconsistent evidence are excluded from both percentages. A dash means no task has a complete verdict.
+- **Verified delivery** requires a completed delivery job for that run. Check the integration commit and verification results separately from the review verdicts. A verified PR can still be waiting for the owner to merge it.
 
 ### Replay an earlier run
 

@@ -1,3 +1,4 @@
+import { runOutcomes } from '../src/shared/outcomes.js';
 import type { StaffUsage } from '../src/shared/staff-usage.js';
 import type { ControlPreview } from '../src/shared/impact.js';
 import type { HistoryPage } from '../src/shared/history.js';
@@ -786,6 +787,12 @@ test('two runners plan, recover a lease, verify Git work, and retry pull request
         assert.equal(escalated.project.phase, 'blocked');
         assert.equal(escalated.project.budget?.used, 15, '7 planning, 4 implementation and 4 director review attempts');
         assert.match(escalated.jobs.find(item => item.id === inspect.job.id)?.error ?? '', /Two repairs exhausted/);
+        const outcomes = runOutcomes(escalated.revisions[0], escalated.jobs)!;
+        assert.equal(outcomes.delivery, undefined);
+        assert.equal(outcomes.repeated, 1);
+        const exhausted = outcomes.rows.find(row => row.status === 'Repairs exhausted')!;
+        assert.equal(exhausted.passed, false);
+        assert.equal(exhausted.decisions.length, 3);
         assert.equal((await request(path + '/retry', { jobId: inspect.job.id })).status, 409);
         assert.equal((await board()).find(item => item.key === revisionId + '/handoff')?.state, 'held');
         assert.equal(await claim(alpha), null);

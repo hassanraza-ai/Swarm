@@ -410,6 +410,10 @@ def exercise(page, url, api, width, paths, runner, worker, reviewer, meetings):
     assert [job["mode"] for job in view["jobs"]] == modes
     assert view["assignments"][0]["id"] == worker
     page.get_by_role("button", name="Activity", exact=True).press("Enter")
+    report = page.get_by_role("region", name="Run outcomes")
+    expect(report).to_contain_text(project["delivery"]["sha"])
+    expect(report.locator("dd")).to_have_text(
+        ["1 / 1", "1", "100%", "0%"] if independent else ["0 / 1", "0", "—", "—"])
     replay = page.get_by_role("button", name="Replay history")
     replay.press("Enter")
     snapshot = dialog.get_by_role("region", name="Recorded state")
@@ -716,6 +720,19 @@ def exercise_revisions(browser, url, api, runner, worker, reviewer):
             assert approved.value.ok, approved.value.text()
             assert approved.value.request.post_data_json == dict(revisionId=revisions[0]["id"], people=people)
             assert [row["approved"] for row in wait_for("delivered")] == [True, False, False, True]
+            page.get_by_role("button", name="Activity", exact=True).press("Enter")
+            report = page.get_by_role("region", name="Run outcomes")
+            runs = report.get_by_label("Approved run")
+            expect(runs.locator("option")).to_have_count(2)
+            sha = api(path)["project"]["delivery"]["sha"]
+            expect(report).to_contain_text(sha)
+            runs.select_option(first["id"])
+            expect(report).to_contain_text("Showing an earlier approved run")
+            expect(report).not_to_contain_text(sha)
+            expect(report).to_contain_text("No verified delivery")
+            runs.select_option(revisions[0]["id"])
+            expect(report).to_contain_text(sha)
+            assert api(path)["project"]["phase"] == "delivered"
         assert not errors, errors
         print(width, "last approval, draft comparison and baseline reset passed")
         page.close()
