@@ -13,6 +13,8 @@ export type TeamTemplate = TeamDraft & { id: string };
 export const teamMapping = z.strictObject({
   templateId: id, revisionId: id,
   people: staffing.element.strict().array().min(1).max(24),
+  // Omitting this field retains the complete-roster check for older clients.
+  unassigned: z.array(id).min(1).max(23).optional(),
 });
 export type TeamMapping = z.infer<typeof teamMapping>;
 export type TeamPreview = Pick<TeamMapping, 'revisionId' | 'people'> & Pick<TeamDraft, 'reviewerId'>;
