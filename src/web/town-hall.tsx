@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { unreadPosts } from './reading.js';
+import { useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import type { Plan, TownHallMessage } from '../shared/protocol.js';
 import type { ProjectView, RunnerView } from '../shared/views.js';
 
@@ -49,11 +50,54 @@ export function TownHall({ view, plan, runners, onPost, onTeam, room, updateRoom
   const [error, setError] = useState('');
   const feed = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
-  const followsLatest = useRef(true);
-  const newest = discussion.at(-1)?.id;
-  useEffect(() => {
-    if (followsLatest.current && feed.current) feed.current.scrollTop = feed.current.scrollHeight;
+  const unread = unreadPosts(discussion, room.readThrough);
+  const newest = discussion.at(-1)?.id ?? null;
+  const mounted = useRef(false);
+  const followsLatest = useRef(!unread && !room.readingAt);
+  const restoredTop = useRef<number | undefined>(undefined);
+  function jumpLatest() {
+    const node = feed.current;
+    if (!node) return;
+    followsLatest.current = true;
+    restoredTop.current = undefined;
+    node.scrollTop = node.scrollHeight;
+    if (room.readThrough !== newest || room.readingAt) updateRoom({ readThrough: newest, readingAt: undefined });
+  }
+  useLayoutEffect(() => {
+    const node = feed.current;
+    if (!node) return;
+    if (!mounted.current) {
+      mounted.current = true;
+      const anchor = (room.readingAt && discussion.some(post => post.id === room.readingAt) && room.readingAt) || unread?.first;
+      if (anchor) {
+        const item = document.getElementById('post-' + anchor);
+        if (item && node.contains(item)) {
+          node.scrollTop += item.getBoundingClientRect().top - node.getBoundingClientRect().top;
+          restoredTop.current = node.scrollTop;
+        }
+        return;
+      }
+      jumpLatest();
+      return;
+    }
+    const bounds = node.getBoundingClientRect();
+    if (document.hidden || bounds.top >= window.innerHeight || bounds.bottom <= 0) followsLatest.current = false;
+    if (followsLatest.current) jumpLatest();
   }, [newest]);
+
+  function rememberPosition(node: HTMLDivElement) {
+    if (restoredTop.current === node.scrollTop) return;
+    restoredTop.current = undefined;
+    followsLatest.current = node.scrollHeight - node.clientHeight - node.scrollTop < 4;
+    if (followsLatest.current) {
+      jumpLatest();
+      return;
+    }
+    const top = node.getBoundingClientRect().top;
+    const items = node.querySelectorAll('.hall-message');
+    const readingAt = discussion.find((_, i) => items[i]?.getBoundingClientRect().bottom > top + 1)?.id;
+    if (readingAt !== room.readingAt) updateRoom({ readingAt });
+  }
 
   const messages = new Map(discussion.map(post => [post.id, post]));
   const replied = reply ? messages.get(reply) : undefined;
@@ -69,8 +113,6 @@ export function TownHall({ view, plan, runners, onPost, onTeam, room, updateRoom
     try {
       await onPost({ text: text.trim(), replyTo: reply });
       updateRoom({ draft: '', reply: null });
-      followsLatest.current = true;
-      if (feed.current) feed.current.scrollTop = feed.current.scrollHeight;
     } catch (problem) {
       setError(problem instanceof Error ? problem.message : 'Message could not be sent');
     } finally { setSending(false); }
@@ -83,17 +125,24 @@ export function TownHall({ view, plan, runners, onPost, onTeam, room, updateRoom
         <div><h2 id="town-hall-heading">Town Hall</h2><p>Project discussion and agent updates</p></div>
         <span className="hall-count">{discussion.length} {discussion.length === 1 ? 'post' : 'posts'}</span>
       </header>
-      <div className="hall-feed" ref={feed} onScroll={event => {
-        const node = event.currentTarget;
-        followsLatest.current = node.scrollHeight - node.clientHeight - node.scrollTop < 76;
-      }}>
+      {unread && <div className="hall-unread">
+        <span role="status">{unread.gap ? 'Earlier posts may be outside this view. ' : ''}
+          {unread.gap && 'At least '}{unread.count} unread {unread.count === 1 ? 'post' : 'posts'}</span>
+        <button type="button" className="button secondary" onClick={() => {
+          jumpLatest();
+          feed.current?.focus();
+        }}>Catch up</button>
+      </div>}
+      <div className="hall-feed" ref={feed} tabIndex={0} aria-label="Project discussion" role="region"
+        onScroll={event => rememberPosition(event.currentTarget)}>
         {!discussion.length ? <div className="hall-empty"><strong>Start the discussion</strong>
           <p>{isolated ? 'Record a note here. Comparison assignments do not receive Town Hall messages.'
             : 'Post a question or update for the next agent to read when it picks up work.'}</p></div> :
           <ol className="hall-messages" aria-label="Town Hall messages">
             {discussion.map(post => {
               const parent = post.replyTo ? messages.get(post.replyTo) : undefined;
-              return <li key={post.id} id={'post-' + post.id} className={'hall-message ' + post.kind}>
+              return <li key={post.id} id={'post-' + post.id} className={'hall-message ' + post.kind}
+                data-unread={post.id === unread?.first || undefined}>
                 <span className="hall-avatar" aria-hidden="true">{initials(post.author)}</span>
                 <div className="hall-message-content">
                   <div className="hall-byline"><strong>{post.author}</strong>

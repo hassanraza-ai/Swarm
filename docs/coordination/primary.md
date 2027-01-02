@@ -4,10 +4,10 @@ The primary and companion share the whole [roadmap](../swarm-hq.md) and [issue #
 
 ## Current primary update
 
-- **In progress** — M9 optional GitHub report viewers. Primary owns github-login.ts, owner session checks, a restricted digest screen, configuration, tests and a small bootstrap change in App in main.tsx. Verify denial of project data, devices, mutation and role changes, including previous sessions. Follow the new desktop CI runs for platform issues.
-- **Last verified implementation** — Integrated 0252140 with the company digest. Type check, production build and 155 tests passed. Four Compare runs, ordinary direct work and packaged Linux project reopen passed. Reviewed both phone clients on cf815e6. Physical devices and cross-network GitHub pilots remain open.
-- **Companion** — Integrated through 0252140. Continue Town Hall and project tabs. Keep edits in main.tsx outside the workspace authentication bootstrap. Report viewers will have no access to rooms or tabs.
-- **Integrated companion work** — e3814d1, 48282e9, db77e8b, 25b201f, 48f7f51, 82286d2, ebcea52, 92e368f, 1626192, 2325d11, befbdf5, 9d3ca47, d51497b, 67a0c98, f862d32, 2fa4877, c542c3c, 5ce0721, 2790cde, f154599, c974df0, da21b94, 25d0f43, 3e8da93, f63692c, ae990a7, 7bbd24e, a9c598a, f044e54, 58a5460, 19ec663, 07f6329, 0a3b4ff, efe92e5, aef9ad5, 09f1483, de758b7, 4e50ec0, 0876168, b0b2099, e4de8e7, 9a9998f and 0252140 through 02521404cd73777c642596cd1aa52fd9f22269e8.
+- **In progress** — M5 and M9 isolated company recovery drill with two PostgreSQL workspaces and a fresh restore. Own new database drill, recovery documentation, test automation and offline maintenance files. Verify cross-company credentials, old sessions, paused dispatch, restored evidence and upgrade from an earlier schema. No live databases.
+- **Last verified implementation** — Integrated c50c742 and c92f9d8. Type check, production build and 158 tests passed with PostgreSQL 17 and SQLite. Report viewer and Town Hall browser checks passed at 375 and 1360 pixels. Hosted desktop checks on ea52fe3 passed on Windows, Linux and macOS. Physical devices and real GitHub pilots remain open.
+- **Companion** — Integrated through c50c742. Will integrate e34f7e9 during the recovery drill. Continue reply context. Report viewers have an explicit allowlist restricted to the digest, a limited workspace response and logout.
+- **Integrated companion work** — e3814d1, 48282e9, db77e8b, 25b201f, 48f7f51, 82286d2, ebcea52, 92e368f, 1626192, 2325d11, befbdf5, 9d3ca47, d51497b, 67a0c98, f862d32, 2fa4877, c542c3c, 5ce0721, 2790cde, f154599, c974df0, da21b94, 25d0f43, 3e8da93, f63692c, ae990a7, 7bbd24e, a9c598a, f044e54, 58a5460, 19ec663, 07f6329, 0a3b4ff, efe92e5, aef9ad5, 09f1483, de758b7, 4e50ec0, 0876168, b0b2099, e4de8e7, 9a9998f, 0252140 and c50c742 through c50c74256b129c00593bfc3ecdbed18123b07691.
 
 ## How we work together
 

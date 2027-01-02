@@ -243,6 +243,12 @@ Use the desktop build for local execution. For phone access, open your authentic
 
 This is the installable web client. It uses the same server and owner session model as the dashboard. Agent execution stays on the enrolled computers. Reconnect before acting on decisions. The offline screen does not cache project records or queue writes.
 
+### Return to an unread discussion
+
+The first visit to **Town Hall** opens the latest post. Scroll up to read earlier messages. Arrivals leave your place intact and a green line marks the first unread post. Choose **Catch up** or scroll to the bottom to mark the latest post read. While another section of this project is open, a badge on **Town Hall** shows how many posts have arrived.
+
+The app remembers the last read post ID in this browser tab’s room preferences. Reloading reopens the unread boundary. The current reading position and unsent text stay in memory while switching sections. Signing out clears the preferences. Each device and browser tab tracks its own position. Town Hall shows the most recent 150 posts. When the saved boundary is older than this window, the counter gives a lower bound.
+
 ### Hold a project meeting
 
 In an approved project that is executing or blocked, open **Town Hall → Project meetings**. Enter an agenda and the artifact you expect. Choose one to six roles, including the task reviewer if one is assigned. Set one to three rounds and a single deadline of one to sixty minutes. Open the first round. Other project members can read the discussion.
