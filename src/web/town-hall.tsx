@@ -1,3 +1,5 @@
+import { DiscussionHistory } from './discussion-history.js';
+import { native } from './mobile.js';
 import { unreadPosts } from './reading.js';
 import { useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import type { Plan, TownHallMessage } from '../shared/protocol.js';
@@ -50,6 +52,7 @@ export function TownHall({ view, plan, runners, onPost, onTeam, room, updateRoom
   const [error, setError] = useState('');
   const feed = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
+  const [history, showHistory] = useState(false);
   const unread = unreadPosts(discussion, room.readThrough);
   const newest = discussion.at(-1)?.id ?? null;
   const mounted = useRef(false);
@@ -81,7 +84,7 @@ export function TownHall({ view, plan, runners, onPost, onTeam, room, updateRoom
       return;
     }
     const bounds = node.getBoundingClientRect();
-    if (document.hidden || bounds.top >= window.innerHeight || bounds.bottom <= 0) followsLatest.current = false;
+    if (history || document.hidden || bounds.top >= window.innerHeight || bounds.bottom <= 0) followsLatest.current = false;
     if (followsLatest.current) jumpLatest();
   }, [newest]);
 
@@ -123,8 +126,12 @@ export function TownHall({ view, plan, runners, onPost, onTeam, room, updateRoom
       <header className="hall-room-header">
         <span className="hall-symbol" aria-hidden="true">#</span>
         <div><h2 id="town-hall-heading">Town Hall</h2><p>Project discussion and agent updates</p></div>
-        <span className="hall-count">{discussion.length} {discussion.length === 1 ? 'post' : 'posts'}</span>
+        <div className="hall-count">{discussion.length} {discussion.length === 1 ? 'post' : 'posts'}
+          {!native && !!discussion.length && <button type="button" className="text-link" aria-haspopup="dialog"
+            onClick={() => showHistory(true)}>History</button>}
+        </div>
       </header>
+      {history && <DiscussionHistory project={view.project.id} posts={discussion} close={() => showHistory(false)}/>}
       {unread && <div className="hall-unread">
         <span role="status">{unread.gap ? 'Earlier posts may be outside this view. ' : ''}
           {unread.gap && 'At least '}{unread.count} unread {unread.count === 1 ? 'post' : 'posts'}</span>

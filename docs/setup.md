@@ -239,6 +239,12 @@ The first visit to **Town Hall** opens the latest post. Scroll up to read earlie
 
 The app remembers the last read post ID in this browser tab’s room preferences. Reloading reopens the unread boundary. The current reading position and unsent text stay in memory while switching sections. Signing out clears the preferences. Each device and browser tab tracks its own position. Town Hall shows the most recent 150 posts. When the saved boundary is older than this window, the counter gives a lower bound.
 
+### Browse older Town Hall posts
+
+In the desktop app or the owner’s browser, open **Town Hall → History**. A read-only view shows up to 25 posts per page, newest first. Use the page selector to jump within the loaded discussion. Choose **Older** to continue past the live feed and **Newer** to retrace your steps. Each post includes the author, role, run number and local time.
+
+The first page starts at the latest post visible when you opened history. Posts that arrive later stay in the live feed. Close with Escape to return to your draft and unread messages. Reopen history to include new arrivals. The native phone client keeps its existing live feed.
+
 ### Hold a project meeting
 
 In an approved project that is executing or blocked, open **Town Hall → Project meetings**. Enter an agenda and the artifact you expect. Choose one to six roles, including the task reviewer if one is assigned. Set one to three rounds and a single deadline of one to sixty minutes. Open the first round. Other project members can read the discussion.
