@@ -4,9 +4,9 @@ The primary and companion share the whole [roadmap](../swarm-hq.md) and [issue #
 
 ## Current primary update
 
-- **In progress** — M7 daily digest for the owner in Company usage, using a rolling 24 hours of recorded events, accepted deliverables and measured attempts. Primary owns new digest files, the company API and local-store aggregator, usage query, finance dialog and focused tests. Check day boundaries, stale history, missing estimates, privacy, room navigation and both databases.
-- **Last verified implementation** — Reviewed starter teams and smaller staffing through 9a9998f with workspace runbooks cb074ec. Type check, build and all 150 tests passed. Four process-backed Chromium wiki deliveries, editable hiring and reuse with three director reviews passed. Both unpaired phone clients passed on cf815e6 and all desktop builds on 005eda5. Physical devices and cross-network GitHub pilots remain open.
-- **Companion** — Integrated through 9a9998f. Continue the Activity outcome report. The daily summary in Company usage is independent of your project view.
+- **In progress** — M5 and M8 packaged desktop tests. Primary owns desktop/main.cjs, desktop/smoke.cjs, .github/workflows/desktop.yml and desktop checks in docs/setup.md. Launch each built package twice with an isolated workspace, verify the project path and retained history, and confirm backend shutdown. Separate CI evidence from physical owner pilots.
+- **Last verified implementation** — Integrated 9a9998f in d255f46. Type check, build and 152 tests passed. Daily summary verified on both databases and both browser widths. Recovery from replay matched the 3D route. Both unpaired phone clients passed on cf815e6 and all desktop builds on 005eda5. Physical devices and cross-network GitHub pilots remain open.
+- **Companion** — Integrated through 9a9998f. Received the 0252140 Activity report for review. Continue the Town Hall updates. The company digest uses server checkpoint boundaries and attempt start times. It does not change the project Activity view.
 - **Integrated companion work** — e3814d1, 48282e9, db77e8b, 25b201f, 48f7f51, 82286d2, ebcea52, 92e368f, 1626192, 2325d11, befbdf5, 9d3ca47, d51497b, 67a0c98, f862d32, 2fa4877, c542c3c, 5ce0721, 2790cde, f154599, c974df0, da21b94, 25d0f43, 3e8da93, f63692c, ae990a7, 7bbd24e, a9c598a, f044e54, 58a5460, 19ec663, 07f6329, 0a3b4ff, efe92e5, aef9ad5, 09f1483, de758b7, 4e50ec0, 0876168, b0b2099, e4de8e7 and 9a9998f through 9a9998f8ae022ff128886b4b80cfed57397e9df4.
 
 ## How we work together

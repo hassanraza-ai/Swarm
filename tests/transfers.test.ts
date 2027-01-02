@@ -316,6 +316,17 @@ test('one reviewer spans five rooms, loses a lease and switches providers withou
     const finance: CompanyUsage = await send('company/usage', undefined);
     assert.deepEqual(await send('phone/company/usage', undefined, 200, mobile), finance);
     await send('phone/company/usage', {}, 403, mobile);
+    await send('company/digest', undefined, 401, auth(target));
+    const daily = await send('company/digest', undefined);
+    assert.equal(daily.used, 42);
+    assert.equal(daily.repeats, 1);
+    assert.equal(daily.rooms.length, 5);
+    assert.deepEqual(daily.metrics, finance.metrics);
+    assert.doesNotMatch(JSON.stringify(daily), /Room boundary|Review CSV|Columns verified|manifest|lease|fixture|adapter|Workspace marker/);
+    const handheld = await send('phone/company/digest', undefined, 200, mobile);
+    assert.equal(handheld.used, daily.used);
+    assert.deepEqual(handheld.metrics, daily.metrics);
+    await send('phone/company/digest', {}, 403, mobile);
     assert.equal(finance.used, 42);
     assert.equal(finance.repeats, 1);
     assert.deepEqual(finance.rooms.map(room => room.used), [10, 8, 8, 8, 8]);
@@ -327,6 +338,7 @@ test('one reviewer spans five rooms, loses a lease and switches providers withou
     await send('phones/' + paired.id + '/revoke', {});
     await send('phone/' + usage, undefined, 401, { ...phone, Authorization: 'Bearer ' + credential });
     await send('phone/company/usage', undefined, 401, mobile);
+    await send('phone/company/digest', undefined, 401, mobile);
     assert.equal(report.total, 10);
     assert.equal(report.pages, 2);
     assert.equal(report.attempts.length, 8);
