@@ -2,7 +2,7 @@ import { prepareSharedRoutines, reportMaintenance } from './maintenance.js';
 import { ingestReply, scanReplies } from './github-replies.js';
 import { githubIssues, issueSettings } from './github-issues.js';
 import { flushPublication } from './mailbox.js';
-import { githubSettings } from './github-login.js';
+import { githubSettings, pruneReportSessions } from './github-login.js';
 import express from 'express';
 import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
@@ -45,7 +45,11 @@ if (issueConfig && storage !== 'postgres') throw new Error('GitHub issue handoff
 const mailbox = issueConfig && githubIssues(issueConfig);
 const home = resolve(process.env.SWARM_HOME ?? join(homedir(), 'Swarm'));
 const local = storage === 'local' ? await LocalStore.open(home) : undefined;
-if (!local) await migrate(pool);
+if (local) await local.transaction('catalog', db => pruneReportSessions(db, github));
+else {
+  await migrate(pool);
+  await transaction(pool, db => pruneReportSessions(db, github));
+}
 const app = createApp(local ?? pool, { ownerPassword, github, origin, mailbox, webhook });
 const web = resolve('dist/web');
 app.use(express.static(web, { index: false, dotfiles: 'deny' }));

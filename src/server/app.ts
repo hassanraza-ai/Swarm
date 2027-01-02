@@ -175,13 +175,26 @@ export function createApp(db: Pool | LocalStore, options: Options) {
     }
     next();
   });
+  async function endSession(db: Database, secret: string) {
+    const hash = workflow.hash(secret);
+    await db.query('DELETE FROM sessions WHERE token_hash=$1', [hash]);
+    await db.query('DELETE FROM report_sessions WHERE token_hash=$1', [hash]);
+  }
   async function startSession(req: Request, res: Response, identity?: Identity) {
     const existing = cookieSecret(req);
     const value = workflow.token();
     await act(async db => {
-      if (existing.success) await db.query('DELETE FROM sessions WHERE token_hash=$1', [workflow.hash(existing.data)]);
+      if (existing.success) await endSession(db, existing.data);
+      const expires = new Date(Date.now() + 12 * 60 * 60 * 1000).toISOString();
+      await db.query('DELETE FROM report_sessions WHERE expires_at<=now()');
+      if (identity && identity.userId !== options.github?.ownerId) {
+        requireCondition(options.github?.reportViewerIds?.includes(identity.userId), 'Sign-in is no longer available.', 403);
+        await db.query('INSERT INTO report_sessions(token_hash,user_id,login,expires_at) VALUES($1,$2,$3,$4)',
+          [workflow.hash(value), identity.userId, identity.login, expires]);
+        return;
+      }
       await db.query('DELETE FROM sessions WHERE expires_at<=now()');
-      await db.query('INSERT INTO sessions VALUES($1,$2)', [workflow.hash(value), new Date(Date.now() + 12 * 60 * 60 * 1000).toISOString()]);
+      await db.query('INSERT INTO sessions VALUES($1,$2)', [workflow.hash(value), expires]);
       if (identity) await db.query('INSERT INTO github_sessions(token_hash,user_id,login) VALUES($1,$2,$3)',
         [workflow.hash(value), identity.userId, identity.login]);
     });
@@ -210,19 +223,34 @@ export function createApp(db: Pool | LocalStore, options: Options) {
     if (!signIn || _res.locals.phone) return next();
     const credential = cookieSecret(req);
     requireCondition(credential.success, 'Sign in to Swarm', 401);
-    const { rows: [session] } = await act(db => db.query<{ user_id: string | null; login: string | null }>(
-      'SELECT g.user_id,g.login FROM sessions s LEFT JOIN github_sessions g ON g.token_hash=s.token_hash WHERE s.token_hash=$1 AND s.expires_at>now()',
-      [workflow.hash(credential.data)]));
+    const hash = workflow.hash(credential.data);
+    const { rows: [session] } = await act(db => db.query<{
+      user_id: string | null; login: string | null; kind: string;
+    }>(`SELECT g.user_id,g.login,'owner' AS kind FROM sessions s
+        LEFT JOIN github_sessions g ON g.token_hash=s.token_hash WHERE s.token_hash=$1 AND s.expires_at>now()
+        UNION ALL SELECT user_id,login,'viewer' AS kind FROM report_sessions WHERE token_hash=$1 AND expires_at>now()`,
+    [hash]));
+    if (session?.kind === 'viewer') {
+      requireCondition(session.user_id && session.user_id !== options.github?.ownerId &&
+        options.github?.reportViewerIds?.includes(session.user_id), 'Report access ended. Sign in again.', 401);
+      if (req.method === 'GET' && req.path === '/workspace') {
+        _res.json({ role: 'report-viewer', signIn: true, local: false, githubLogin: session.login });
+        return;
+      }
+      requireCondition((req.method === 'GET' && req.path === '/company/digest') ||
+        (req.method === 'POST' && req.path === '/logout'), 'This account can only read the daily digest.', 403);
+      return next();
+    }
     requireCondition(session && (session.user_id ? session.user_id === options.github?.ownerId : ownerPassword),
       'Session expired. Sign in to Swarm.', 401);
-    _res.locals.session = workflow.hash(credential.data);
+    _res.locals.session = hash;
     _res.locals.githubLogin = session.login;
     next();
   });
   if (phonePool) managePhones(owner, phonePool);
   owner.post('/logout', async (req, res) => {
     const credential = cookieSecret(req);
-    if (credential.success) await act(db => db.query('DELETE FROM sessions WHERE token_hash=$1', [workflow.hash(credential.data)]));
+    if (credential.success) await act(db => endSession(db, credential.data));
     res.clearCookie(cookieName, cookie).json({ ok: true });
   });
   owner.get('/company/digest', async (_req, res) => {

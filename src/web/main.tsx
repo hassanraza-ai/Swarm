@@ -19,6 +19,7 @@ import type { CardSummary } from '../shared/cards.js';
 import { GitHubHold, type Hold } from './github-hold.js';
 import { Handoffs } from './handoffs.js';
 import { AdapterDetails, ProviderNotice } from './adapter-details.js';
+import { DigestView } from './digest.js';
 import { CompanyReport } from './finance.js';
 import { DispatchControl } from './control.js';
 import { BudgetFields, RunBudget } from './budget.js';
@@ -41,6 +42,7 @@ import { desksFor } from './desks.js';
 import './styles.css';
 
 interface WorkspaceSettings {
+  role?: 'report-viewer';
   activity?: string;
   control?: CompanyControl;
   local: boolean;
@@ -101,7 +103,7 @@ function Login({ onLogin }: { onLogin: () => void }) {
     <h1>Sign in to Swarm</h1>
     <p>Open your private workspace for coding agents.</p>
     <ErrorNotice>{error || (new URLSearchParams(location.search).get('signin') === 'failed' &&
-      'GitHub sign-in failed. Use the configured owner account and try again.')}</ErrorNotice>
+      'GitHub sign-in failed. Use a GitHub account authorized for this workspace.')}</ErrorNotice>
     {methods?.github && <a className="button" href="/api/v1/auth/github">Sign in with GitHub</a>}
     {methods?.password && <form className="form" onSubmit={submit}>
       <label>Owner password<input type="password" autoComplete="current-password" required value={password}
@@ -502,7 +504,7 @@ function ProjectPage({ view, runners, workspace, refresh, room, updateRoom, empl
 
 function App() {
   const incoming = usePhoneTask();
-  const [auth, setAuth] = useState<'loading' | 'in' | 'out'>('loading');
+  const [auth, setAuth] = useState<'loading' | 'in' | 'out' | 'report'>('loading');
   const [employees, setEmployees] = useState<Employee[]>([]);
   const { tabs, sync: syncTabs, clear: clearTabs, forget, pin, arrangeRoom, updateRoom } = useRoomTabs();
   const [path, setPath] = useState(location.pathname);
@@ -547,10 +549,20 @@ function App() {
     else setError(errorText(error));
   }
   const { refresh, stale: workspaceStale } = usePoll(auth === 'out' ? undefined : 'workspace', 5000,
-    signal => Promise.all([
-      api<ProjectSummary[]>('/projects', undefined, signal), api<RunnerView[]>('/runners', undefined, signal),
-      api<WorkspaceSettings>('/workspace', undefined, signal), api<Employee[]>('/employees', undefined, signal),
-    ]), ([projects, runners, workspace, employees]) => {
+    async signal => {
+      const workspace = await api<WorkspaceSettings>('/workspace', undefined, signal);
+      if (workspace.role === 'report-viewer') return { workspace, projects: [], runners: [], employees: [] };
+      const [projects, runners, employees] = await Promise.all([
+        api<ProjectSummary[]>('/projects', undefined, signal), api<RunnerView[]>('/runners', undefined, signal),
+        api<Employee[]>('/employees', undefined, signal),
+      ]);
+      return { workspace, projects, runners, employees };
+    }, ({ projects, runners, workspace, employees }) => {
+      if (workspace.role === 'report-viewer') {
+        clearTabs(); setProjects([]); setEmployees([]); setRunners([]); setView(null);
+        setWorkspace(workspace); setAuth('report');
+        return;
+      }
       syncTabs(workspace.githubLogin ? 'github/' + workspace.githubLogin : workspace.local ? 'local' : 'owner', projects);
       setEmployees(employees); setProjects(projects); setRunners(runners); setWorkspace(workspace); setAuth('in');
       acceptReminder();
@@ -582,6 +594,16 @@ function App() {
     </div></main>;
   if (auth === 'out' && native) return <PhoneLogin linked={!!incoming.task} connected={() => { incoming.clear(); navigate('/'); setAuth('loading'); }}/>;
   if (auth === 'out') return <Login onLogin={() => { setError(''); setAuth('loading'); }}/>;
+  if (auth === 'report') return <main className="report-reader">
+    <header className="section-head wrap">
+      <div><div className="login-brand"><Mark/><strong>Swarm</strong></div><h1>Daily digest</h1></div>
+      <Button secondary onClick={() => void api('/logout', {}).then(signOut, handle)}>Sign out</Button>
+    </header>
+    <p>@{workspace.githubLogin} · Report viewer · Read only</p>
+    <ErrorNotice>{error}</ErrorNotice>
+    {workspaceStale ? <p role="alert">Unable to confirm report access. Retrying…</p>
+      : <section className="panel attempt-report finance"><DigestView/></section>}
+  </main>;
   return <div className="shell">
     <aside className="sidebar"><div className="brand"><Mark/><span>Swarm<small>Agent workspace</small></span></div>
       <button className={'nav-link ' + (path === '/' ? 'current' : '')} onClick={() => navigate('/')}><span aria-hidden="true">▦</span> HQ</button>
