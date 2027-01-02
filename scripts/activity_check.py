@@ -63,3 +63,62 @@ def exercise_activity(browser, url, api, runner, worker):
     assert delay < 2 and api(room)["project"]["phase"] == "cancelled"
     assert not errors, errors
     print("Fallback, offline recovery, unique posts and unsent draft passed")
+
+    # Exercise both widths against a long, real discussion. Make the current
+    # position explicit before injecting arrivals from another owner client.
+    reader.goto(url + "/" + room)
+    for page in (reader, writer):
+        hall = page.get_by_role("button", name="Town Hall", exact=True)
+        hall.click()
+        feed = page.locator(".hall-feed")
+        expect(feed).to_be_visible()
+        catch_up = page.get_by_role("button", name="Catch up", exact=True)
+        if catch_up.is_visible():
+            catch_up.click()
+        feed.press("Home")
+        page.wait_for_function("() => document.querySelector('.hall-feed').scrollTop === 0")
+        page.get_by_label("Message to Town Hall").fill("Keep this draft")
+        api(room + "/town-hall", dict(text="While reading " + str(page.viewport_size["width"])))
+        expect(page.locator(".hall-unread")).to_contain_text("1 unread post")
+        assert feed.evaluate("node => node.scrollTop") == 0
+        page.get_by_role("button", name="Activity", exact=True).press("Enter")
+        expect(hall.locator(".hall-badge")).to_have_text("1")
+        api(room + "/town-hall", dict(text="While away"))
+        expect(hall.locator(".hall-badge")).to_have_text("2")
+        hall.press("Enter")
+        expect(page.get_by_label("Message to Town Hall")).to_have_value("Keep this draft")
+        expect(page.locator(".hall-unread")).to_contain_text("2 unread posts")
+        assert feed.evaluate("node => node.scrollTop") == 0
+        assert "Keep this draft" not in page.evaluate("sessionStorage.getItem('swarm-rooms-v1')")
+        page.reload()
+        expect(page.locator(".hall-unread")).to_contain_text("2 unread posts")
+        expect(page.get_by_label("Message to Town Hall")).to_have_value("")
+        expect(page.locator(".hall-message[data-unread]")).to_contain_text("While reading")
+        assert feed.evaluate("node => node.scrollHeight - node.scrollTop - node.clientHeight < 5")
+        catch_up.press("Enter")
+        expect(feed).to_be_focused()
+        expect(page.locator(".hall-unread")).to_have_count(0)
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+        print(page.viewport_size["width"], "preserved reader position, restored unread boundary and cleared via keyboard")
+    assert not errors, errors
+
+    if reader.locator(".hall-unread").is_visible():
+        reader.get_by_role("button", name="Catch up", exact=True).click()
+    other = "projects/" + api("projects", {**setup, "name": "New room"})["id"]
+    tabs = reader.get_by_role("navigation", name="Project tabs")
+    draft.fill("First room only")
+    tabs.get_by_role("button", name="New room", exact=True).click()
+    expect(reader.get_by_role("heading", level=1, name="New room")).to_be_visible()
+    reader.get_by_role("button", name="Town Hall", exact=True).click()
+    expect(draft).to_have_value("")
+    api(room + "/town-hall", dict(text="Catch up after switching rooms"))
+    api(other + "/town-hall", dict(text="Second room only"))
+    expect(reader.get_by_text("Second room only", exact=True)).to_be_visible()
+    expect(reader.get_by_text("Catch up after switching rooms", exact=True)).to_have_count(0)
+    tabs.get_by_role("button", name="Dispatch", exact=True).click()
+    expect(draft).to_have_value("First room only")
+    expect(reader.get_by_text("Second room only", exact=True)).to_have_count(0)
+    expect(reader.locator(".hall-unread")).to_contain_text("1 unread post")
+    expect(reader.locator(".hall-message[data-unread]")).to_contain_text("Catch up after switching rooms")
+    assert not errors, errors
+    print("Independent room cursors and drafts passed")

@@ -1,3 +1,4 @@
+import { id } from '../shared/protocol.js';
 import { arrange, validFinish, type Finish, type Placement } from './layout.js';
 import { useEffect, useRef, useState } from 'react';
 import type { ProjectSummary } from '../shared/views.js';
@@ -14,6 +15,7 @@ function preferences(room?: Partial<RoomState>) {
     ? value : undefined;
   return {
     section: room?.section && sections.includes(room.section) ? room.section : emptyRoom.section,
+    ...(room?.readThrough === null || (typeof room?.readThrough === 'string' && id.safeParse(room.readThrough).success) ? { readThrough: room?.readThrough } : {}),
     desk: role(room?.desk), filter: role(room?.filter),
     zoomed: room?.zoomed === true, angle: room?.angle === 0 || room?.angle === 2 ? room.angle : 1,
     traceKey: typeof room?.traceKey === 'string' && /^[\w-]{1,64}\/[a-z][a-z0-9-]{0,39}$/.test(room.traceKey)

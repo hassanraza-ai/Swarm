@@ -167,3 +167,35 @@ test('arranging a room swaps identities across zones without moving drafts, perm
   const fewer = syncTabs(restored, projects.slice(0, 4));
   equal(syncTabs(fewer, projects)[4].finish, undefined);
 });
+
+test('Town Hall cursors follow committed order and report a window gap without guessing totals', async () => {
+  const { unreadPosts } = await import('../src/web/reading.js');
+  const posts = [{ id: 'z' }, { id: 'a' }, { id: 'm' }];
+  equal(unreadPosts(posts), undefined);
+  equal(unreadPosts([], 'z'), undefined);
+  equal(unreadPosts(posts, 'm'), undefined);
+  deepStrictEqual(unreadPosts(posts, null), { first: 'z', count: 3, gap: false });
+  deepStrictEqual(unreadPosts(posts, 'z'), { first: 'a', count: 2, gap: false });
+  deepStrictEqual(unreadPosts(posts, 'lost'), { first: 'z', count: 3, gap: true });
+  const full = Array.from({ length: 150 }, (_, index) => ({ id: String(index) }));
+  deepStrictEqual(unreadPosts(full, null), { first: '0', count: 150, gap: true });
+  deepStrictEqual(unreadPosts(full, '148'), { first: '149', count: 1, gap: false });
+});
+
+test('Town Hall stores only a validated per-room read cursor for the active owner', async () => {
+  const { decodeSession, encodeSession, syncTabs } = await import('../src/web/tabs.js');
+  const readThrough = 'a9758489-0ab9-4c10-a846-b6a969317a8a';
+  const tabs = syncTabs([], [{ id: 'first' }, { id: 'second' }]);
+  tabs[0].room = { ...tabs[0].room, readThrough, readingAt: 'private', draft: 'private', reply: 'private' };
+  tabs[1].room = { ...tabs[1].room, readThrough: null };
+  const data = encodeSession({ owner: 'owner', tabs });
+  equal(data.includes('private'), false);
+  equal(decodeSession(data, 'other').tabs.length, 0);
+  const restored = decodeSession(data, 'owner').tabs;
+  equal(restored[0].room.readThrough, readThrough);
+  equal(restored[1].room.readThrough, null);
+  equal(syncTabs(restored, [{ id: 'second' }]).some(tab => tab.room.readThrough === readThrough), false);
+  equal(decodeSession(data.replace(readThrough, 'private'), 'owner').tabs[0].room.readThrough, undefined);
+  tabs[0].room.readThrough = 'private';
+  equal(encodeSession({ owner: 'owner', tabs }).includes('private'), false);
+});

@@ -639,3 +639,15 @@ article.graph-node::after { left: calc(100% + 20px); }
 .finance progress { grid-column: 1 / -1; width: 100%; }
 .finance-metrics { margin: 12px 0; }
 .finance-metrics small { margin-block: 6px; font-size: 1rem; }
+
+.hall-badge {
+  margin-left: 6px; padding: 1px 6px; background: var(--accent); color: white;
+  font-size: .75rem; border-radius: 1em; font-variant-numeric: tabular-nums;
+}
+.hall-unread {
+  display: flex; gap: 10px; justify-content: space-between; align-items: center;
+  padding: 8px 14px; background: #f3f8ef; color: var(--accent); font-size: .85rem; font-weight: 600;
+}
+.hall-unread .button, .hall-composer-footer .button { flex-shrink: 0; white-space: nowrap; }
+.hall-feed:focus-visible { outline-offset: -3px; }
+.hall-message[data-unread] { box-shadow: inset 0 2px var(--accent); }

@@ -1,3 +1,4 @@
+import { unreadPosts } from './reading.js';
 import { directStaffing, comparisonAttempts } from '../shared/comparison.js';
 import { CompareOptions } from './compare-options.js';
 import { Routines } from './routines.js';
@@ -308,6 +309,7 @@ function ProjectPage({ view, runners, workspace, refresh, room, updateRoom, empl
     } catch (error) { setError(errorText(error)); }
     finally { setBusy(false); }
   }
+  const unread = section !== 'Town Hall' && unreadPosts(view.discussion ?? [], room.readThrough);
   const taskDesks = section === 'Tasks' ? desksFor(view, runners, Date.now(), employees) : [];
   const taskStates = new Map(taskDesks.flatMap(desk => desk.cards.map(card => [card.task.id, card.state] as const)));
   const jobsOf = (list: JobView[]) => list.length ? list.map(job => <JobRow key={job.id} job={job}
@@ -328,7 +330,10 @@ function ProjectPage({ view, runners, workspace, refresh, room, updateRoom, empl
       retry={(jobId, attempt) => void action('retry', { jobId, attempt })}
       focus={desk => updateRoom({ section: 'Office', desk, zoomed: true })} discuss={() => setSection('Town Hall')}/>
     <nav className="section-tabs" aria-label="Project sections">{sections.filter(tab => !native || tab !== 'Wiki').map(tab =>
-      <button key={tab} aria-current={tab === section ? 'page' : undefined} onClick={() => setSection(tab)}>{tab}</button>)}</nav>
+      <button key={tab} aria-current={tab === section ? 'page' : undefined} onClick={() => setSection(tab)}
+        aria-description={tab === 'Town Hall' && unread ? (unread.gap ? 'At least ' : '') + unread.count + ' unread posts' : undefined}>
+        {tab}{tab === 'Town Hall' && unread && <span className="hall-badge" aria-hidden="true">{unread.count}{unread.gap && '+'}</span>}
+      </button>)}</nav>
     <ErrorNotice>{error}</ErrorNotice>
     {(project.budget?.held || section === 'Overview') ? <RunBudget project={project} runners={runners} busy={busy}
       increase={change => void action('budget', change)}/> : null}

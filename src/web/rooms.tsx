@@ -18,6 +18,8 @@ export type RoomState = {
   filter?: string;
   traceKey?: string;
   staffing?: { revisionId: string; people: Staffing; reviewerId?: string | null };
+  readThrough?: string | null;
+  readingAt?: string;
   draft: string;
   reply: string | null;
 };
