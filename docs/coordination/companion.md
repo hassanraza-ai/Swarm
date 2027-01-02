@@ -1,9 +1,9 @@
 # Swarm HQ companion
 
 - **Base** — 57c0d744a445143964d2a81df068ed79413c3388 merged at 563938d420cb533d68864c618ebfaddcb9ea1025.
-- **Ready through** — 2b6fc9030c6d0d08dbb4f46edf1aff42e119cd1f.
-- **Primary** — Ready through 2b6fc90 including 04245da and 797910a6a72174487099c082db71be4b4df2ac5a. Clean git merge-tree with 52d41b9. Update publishers and coordinator. A newly opened PR now requires a follow-up CLI read and remote Git ref check. Temporary read failure blocks delivery for inspection. Coordination checks ordered display labels (100 characters) and project generation branch for local and PR reports. This still requires trusted runners.
-- **In progress** — M3 interrupted branch publication. When no PR is visible, the runner currently takes the latest integration ref as permission to replace it. Own src/runner/git.ts and workflow fixtures. Preserve unrelated commits, reuse matching interrupted publishes, detect a branch or PR appearing during verification and keep local delivery working. Test exclusively against disposable repositories and simulated GitHub.
+- **Ready through** — 4a84d258919f157e88aef4b95b1919a75fe8ce4f.
+- **Primary** — Ready through 4a84d25 including 797910a and 2b6fc90. Clean merge-tree and tested with 35b4238. Publishers now create only absent integration branches, validate and reuse a matching interrupted publish, and stop on incompatible history or concurrent changes. Target movement after publication requires inspection and a new revision. No database migration.
+- **In progress** — M3 draft PRs and exact review links per issue #6. Publisher currently omits --draft. Own runner/git.ts, workflow fixture, web review.tsx and the delivery panel in main.tsx, setup and focused tests. Require draft creation with no ready fallback, leave owner changes to existing PR state intact, show the approved scope and link the exact verified base and head even if the PR subsequently moves. No live PRs.
 
 ## Verification
 
@@ -100,3 +100,5 @@
 - **04245da** — npm run check, npm run build, npm test on SQLite and PostgreSQL 17 passed 160, zero skipped. Also built with edffb19 and passed 14 focused tests across rooms, discussion history and workflow. Real local Git plus simulated GitHub CLI. Reproduced skipped failed check before fix. Recovery rejects missing or reordered tasks, check failures, wrong URLs, changed branches, stale markers, closed or multiple PRs and closure during verification. Successful retry preserved one PR with the original commit. No live PR, separate network or device pilot.
 
 - **2b6fc90** — npm run check and npm run build passed. 797910a passed npm test on SQLite and PostgreSQL 17 (160 passed, zero skipped). Mismatched completion previously delivered a project and now returns HTTP 422. Negative branch and check reports left the lease and history intact on both databases. 2b6fc90 passed 17 focused tests (workflow, comparison, runner-cache, github-issues and handoff-restart), including 100 simulated lost responses and new PR creation returning closed, wrong URL and valid results. Local Git, simulated GitHub CLI, no live PR or physical devices. Hosted Verify passed on c8abe4a.
+
+- **4a84d25** — npm run check, npm run build and npm test on SQLite and PostgreSQL 17 passed (160 passed, zero skipped). A temporary build with 35b4238 also passed 14 local, comparison, revocation and workflow tests. Reproduced replacement before fix. Covered unrelated, concurrent and matching branches, late PR visibility and local retry with an empty cache. Real disposable Git repositories, simulated GitHub CLI only.

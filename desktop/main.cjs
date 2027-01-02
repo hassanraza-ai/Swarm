@@ -1,4 +1,7 @@
-const { app, BrowserWindow, dialog, Menu, shell } = require('electron');
+const { once } = require('node:events');
+const { pathToFileURL } = require('node:url');
+const { companyOrigin } = require('./company.cjs');
+const { app, BrowserWindow, dialog, Menu, shell, ipcMain } = require('electron');
 const { join, resolve } = require('node:path');
 const { openProject, projectArgument, startBackend, quitGuard } = require('./backend.cjs');
 
@@ -97,6 +100,88 @@ function showProject(path) {
   return opening;
 }
 
+const companyPage = pathToFileURL(join(__dirname, 'company.html')).href;
+let companyWindow;
+let smokeDestination;
+
+ipcMain.handle('swarm:join', async (event, address) => {
+  const child = companyWindow;
+  if (!child || child.isDestroyed() || event.sender !== child.webContents ||
+    event.senderFrame !== child.webContents.mainFrame || child.webContents.getURL() !== companyPage) return 'failed';
+  const origin = companyOrigin(address);
+  if (!origin) return 'invalid';
+  if (smoke) {
+    smokeDestination = origin;
+    return 'opened';
+  }
+  const { response } = await dialog.showMessageBox(child, {
+    type: 'question', message: 'Open this company in your browser?', detail: origin,
+    buttons: ['Cancel', 'Open workspace'], defaultId: 0, cancelId: 0, noLink: true,
+  });
+  if (response !== 1 || child.isDestroyed() || child !== companyWindow || quitting) return 'cancelled';
+  try {
+    await shell.openExternal(origin);
+    return 'opened';
+  } catch { return 'failed'; }
+});
+
+async function joinCompany() {
+  if (!window || window.isDestroyed()) await showProject(null);
+  if (companyWindow && !companyWindow.isDestroyed()) {
+    companyWindow.focus();
+    return companyWindow;
+  }
+  const child = new BrowserWindow({
+    parent: makeWindow(), modal: true, show: false, width: 480, height: 390, useContentSize: true,
+    minWidth: 370, minHeight: 360, backgroundColor: '#f3f5ef', autoHideMenuBar: true,
+    webPreferences: {
+      sandbox: true, nodeIntegration: false, contextIsolation: true, partition: 'swarm-company-dialog',
+      preload: join(__dirname, 'company-preload.cjs'),
+    },
+  });
+  companyWindow = child;
+  child.on('closed', () => { if (companyWindow === child) companyWindow = undefined; });
+  child.webContents.on('will-navigate', event => event.preventDefault());
+  child.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  if (process.platform !== 'darwin') child.setMenu(null);
+  try {
+    await child.loadURL(companyPage);
+    if (!smoke && !child.isDestroyed()) child.show();
+    return child;
+  } catch (error) {
+    if (!child.isDestroyed()) child.destroy();
+    throw error;
+  }
+}
+
+async function checkCompanyDialog() {
+  const before = window.webContents.getURL();
+  const dialog = await joinCompany();
+  const invalid = await dialog.webContents.executeJavaScript(`
+    new Promise(resolve => {
+      const output = document.querySelector('output');
+      const observer = new MutationObserver(() => {
+        if (output.textContent) { observer.disconnect(); resolve(output.textContent); }
+      });
+      observer.observe(output, { childList: true });
+      document.querySelector('input').value = 'https://hq.example.test/?code=sample';
+      document.querySelector('form').requestSubmit();
+      setTimeout(() => resolve('timeout'), 5000);
+    })
+  `);
+  if (!invalid.includes('HTTPS') || smokeDestination) throw new Error('Company dialog accepted a callback URL');
+  const closed = once(dialog, 'closed', { signal: AbortSignal.timeout(5000) });
+  await dialog.webContents.executeJavaScript(`
+    document.querySelector('input').value = 'https://hq.example.test/';
+    document.querySelector('form').requestSubmit();
+  `);
+  await closed;
+  if (smokeDestination !== 'https://hq.example.test' || window.webContents.getURL() !== before) {
+    throw new Error('Company dialog did not preserve the local project');
+  }
+  console.log('Company dialog preserved the project and handed off only the HTTPS origin');
+}
+
 function installMenu() {
   const file = {
     label: 'File',
@@ -110,6 +195,7 @@ function installMenu() {
         const path = result.filePaths[0];
         if (!result.canceled && path) await showProject(path);
       } },
+      { label: 'Join Shared HQ…', click: () => { void joinCompany().catch(showError); } },
       { label: 'Open in Browser', click: () => {
         const address = window?.webContents.getURL();
         void shell.openExternal(address && new URL(address).origin === backend.origin ? address : backend.origin).catch(showError);
@@ -163,6 +249,7 @@ async function start() {
       })
     `, true);
     if (!ready) throw new Error('Town Hall and the project handoff tools did not render in the desktop window.');
+    await checkCompanyDialog();
     // GUI executables on Windows may have no stdout. Record only the project
     // route in the throwaway workspace after the rendered checks succeed.
     require('node:fs').writeFileSync(join(process.env.SWARM_HOME, 'smoke-receipt'),

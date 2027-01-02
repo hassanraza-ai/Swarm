@@ -245,6 +245,7 @@ def exercise(page, url, api, width, paths, runner, worker, reviewer, meetings):
     assert assignee.is_disabled() and assignee.input_value() == worker
     view = api(path)
     assert view["project"]["phase"] == "review" and view["project"]["budget"]["used"] == 0
+    proposal = view
     # A second owner tab reviews the queue while the first tab approves work.
     owner = page.context.browser.new_page(viewport=page.viewport_size, reduced_motion="reduce")
     owner.set_default_timeout(15000)
@@ -445,6 +446,8 @@ def exercise(page, url, api, width, paths, runner, worker, reviewer, meetings):
         page.get_by_role("dialog", name=f"Direct demo {size}").wait_for()
         dialog.get_by_role("button", name="Close", exact=True).click()
     if not meetings:
+        from delivery_check import exercise_delivery
+        exercise_delivery(page.context.browser, url, width, proposal, view)
         exercise_board_sync(page, url, api, title)
     exercise_finance(page, url, api, width, title, meetings)
     exercise_department(page, url, api, width, worker, reviewer)

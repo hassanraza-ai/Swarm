@@ -12,7 +12,7 @@ async function main() {
   rmSync(staging, { recursive: true, force: true });
   mkdirSync(join(staging, 'desktop'), { recursive: true });
   cpSync(join(root, 'dist'), join(staging, 'dist'), { recursive: true });
-  for (const asset of ['main.cjs', 'backend.cjs', 'icon.png']) {
+  for (const asset of ['main.cjs', 'backend.cjs', 'company.cjs', 'company.html', 'company-preload.cjs', 'icon.png']) {
     cpSync(join(__dirname, asset), join(staging, 'desktop', asset));
   }
   cpSync(join(root, 'package-lock.json'), join(staging, 'package-lock.json'));

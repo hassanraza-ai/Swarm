@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<title>Join shared HQ</title>
+<style>
+  * {box-sizing: border-box}
+  body {background: #f3f5ef; color: #193b36; font: 15px/1.5 system-ui; padding: 24px; margin: 0}
+  h1 {font-size: 24px; letter-spacing: -.04em; margin: 0 0 8px}
+  p {margin: 0 0 18px}
+  label {display: block; font-weight: 600; margin-bottom: 5px}
+  input, button {font: inherit; padding: 10px 12px; border-radius: 7px; border: 1px solid #84958c}
+  input {background: white; color: inherit; width: 100%}
+  :focus-visible {outline: 3px solid #20705a; outline-offset: 2px}
+  output {display: block; font-size: 14px; margin: 7px 0; min-height: 42px; color: #853b25}
+  footer {display: flex; justify-content: flex-end; gap: 10px}
+  button {font-weight: 600; color: inherit; cursor: pointer; background: transparent}
+  button[type=submit] {background: #165e4b; color: white}
+</style>
+<h1>Join shared HQ</h1>
+<p>Use the address your company gave you. Sign in with your browser. Your local projects and runner stay on this PC.</p>
+<form>
+  <label for="address">Workspace address</label>
+  <input id="address" placeholder="https://hq.example.com" inputmode="url" autocomplete="off" spellcheck="false" aria-describedby="error" required autofocus>
+  <output id="error" for="address" role="alert"></output>
+  <footer><button type="button">Cancel</button><button type="submit">Continue in browser</button></footer>
+</form>
+</html>

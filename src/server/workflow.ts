@@ -1,3 +1,4 @@
+import { projectPullRequest } from '../shared/delivery.js';
 import { takeWikiGrant } from './wiki-grants.js';
 import { runnerPaused, runnerState, type RunnerControl } from './runner-control.js';
 import type { DepartmentApproval } from '../shared/departments.js';
@@ -445,7 +446,7 @@ async function dispatchTasks(db: Database, p: Project, revision: Revision) {
   }
   if (p.phase === 'executing' && completed.size === selected.length) {
     await setPhase(db, p, 'verifying');
-    await enqueue(db, p, 'deliver', p.setup.repository === 'local' ? 'Integrate and verify local branch' : 'Integrate, verify, and open pull request', p.setup.publisherId, null,
+    await enqueue(db, p, 'deliver', p.setup.repository === 'local' ? 'Integrate and verify local branch' : 'Integrate, verify, and open draft pull request', p.setup.publisherId, null,
       { plan: p.setup.direct?.compare ? candidatePlan(plan, selected[0].id) : plan,
         ...(reviewer && p.base ? { reviewedBase: p.base } : {}), commits: selected.map(task => completed.get(task.id)!) });
   }
@@ -897,12 +898,10 @@ export async function complete(db: Database, runner: Runner, jobId: string, leas
     if (p.setup.repository === 'local') {
       requireCondition(delivery.url === null, 'Local delivery cannot publish a pull request', 422);
     } else {
-      const prefix = p.setup.repository.replace(/\.git$/, '') + '/pull/';
-      requireCondition(delivery.url?.toLowerCase().startsWith(prefix.toLowerCase()) &&
-        /^\d+$/.test(delivery.url.slice(prefix.length)), 'Pull request is outside the project repository', 422);
+      requireCondition(projectPullRequest(p.setup.repository, delivery.url), 'Pull request is outside the project repository', 422);
     }
     await db.query('UPDATE projects SET delivery=$2 WHERE id=$1', [p.id, delivery]);
     await setPhase(db, p, 'delivered');
-    await activity(db, p, delivery.url ? 'Verified pull request is ready' : 'Verified local branch is ready');
+    await activity(db, p, delivery.url ? 'Recorded verified pull request' : 'Verified local branch is ready');
   }
 }

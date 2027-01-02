@@ -4,10 +4,10 @@ The primary and companion share the whole [roadmap](../swarm-hq.md) and [issue #
 
 ## Current primary update
 
-- **In progress** — M5/M8 desktop upgrades and joining a shared company from the PC app. Own desktop files and desktop tests. Verify OS-specific workflows and preserve the local workspace while handing a confirmed HTTPS workspace to the system browser for sign-in.
-- **Last verified implementation** — Integrated 4a84d25. Type check, production build and 168 tests passed with PostgreSQL 17 and SQLite. Rechecked types and both pilot tests after adding a separate review execution. Chromium matched exact download bytes at 375 and 1360 pixels. Real phones and private GitHub remain open.
-- **Companion** — Integrated through 4a84d25. Next review a74aae0 with desktop work. Continue all-desks camera measurements.
-- **Integrated companion work** — e3814d1, 48282e9, db77e8b, 25b201f, 48f7f51, 82286d2, ebcea52, 92e368f, 1626192, 2325d11, befbdf5, 9d3ca47, d51497b, 67a0c98, f862d32, 2fa4877, c542c3c, 5ce0721, 2790cde, f154599, c974df0, da21b94, 25d0f43, 3e8da93, f63692c, ae990a7, 7bbd24e, a9c598a, f044e54, 58a5460, 19ec663, 07f6329, 0a3b4ff, efe92e5, aef9ad5, 09f1483, de758b7, 4e50ec0, 0876168, b0b2099, e4de8e7, 9a9998f, 0252140, c50c742, e34f7e9, dcd23b2, 563938d, 830a115, 04245da, 797910a, 2b6fc90 and 4a84d25 through 4a84d258919f157e88aef4b95b1919a75fe8ce4f.
+- **In progress** — M0/M3 shared GitHub pilot preparation. Next verify the actual two-runner roles and offline pilot preconditions, the integrated desktop builds and remaining device dependencies. Scope includes examples/csv-pilot, launch and setup checks.
+- **Last verified implementation** — Integrated a74aae0. Type check, production build and 172 tests passed with PostgreSQL 17 and SQLite. Chromium checked draft approval and verified diff links at 375 and 1360 pixels. Hosted upgrades on bcec087 passed for Windows, macOS and Linux. The new desktop handoff uses a simulated browser in local tests.
+- **Companion** — Integrated through a74aae0 including fbd15f4. Continue camera measurements and preserve the stationary scene and keyboard fallback.
+- **Integrated companion work** — e3814d1, 48282e9, db77e8b, 25b201f, 48f7f51, 82286d2, ebcea52, 92e368f, 1626192, 2325d11, befbdf5, 9d3ca47, d51497b, 67a0c98, f862d32, 2fa4877, c542c3c, 5ce0721, 2790cde, f154599, c974df0, da21b94, 25d0f43, 3e8da93, f63692c, ae990a7, 7bbd24e, a9c598a, f044e54, 58a5460, 19ec663, 07f6329, 0a3b4ff, efe92e5, aef9ad5, 09f1483, de758b7, 4e50ec0, 0876168, b0b2099, e4de8e7, 9a9998f, 0252140, c50c742, e34f7e9, dcd23b2, 563938d, 830a115, 04245da, 797910a, 2b6fc90, 4a84d25, fbd15f4 and a74aae0 through a74aae09f5c64cf3f8de261ff4e37f1c8274211c.
 
 ## How we work together
 

@@ -127,3 +127,16 @@ test('closing during active work offers one decision, respects cancel and waits 
     server.close();
   }
 });
+
+test('the company launcher accepts only HTTPS origins and never forwards pasted sign-in data', () => {
+  const { companyOrigin } = createRequire(import.meta.url)('../desktop/company.cjs');
+  assert.equal(companyOrigin(' HTTPS://HQ.Example.com:443/ '), 'https://hq.example.com');
+  assert.equal(companyOrigin('https://team.example:8443'), 'https://team.example:8443');
+  assert.equal(companyOrigin('https://[::1]:9443'), 'https://[::1]:9443');
+  for (const value of [null, 1, {}, '', 'https://', 'http://hq.test', 'https://user:pass@hq.test', 'file:///secret',
+    'https://hq.test/?code=secret', 'https://hq.test/#private', 'https://hq.test/a/..', 'https://hq.test//',
+    'https://hq.test%40other.test', 'https://hq.test\\other.test', 'https://hq.test:99999', 'https://127.1',
+    'https://hq.test\nother', 'https://hq..test', 'https://-hq.test', 'https://hq.test:0', 'x'.repeat(500)]) {
+    assert.equal(companyOrigin(value), null);
+  }
+});

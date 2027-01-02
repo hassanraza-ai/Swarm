@@ -4,6 +4,8 @@
 
 The desktop window uses the same workspace and built-in runner as the browser dashboard. Choose **File → Open .swarm Project** to open an existing package from a native picker. On macOS the app registers `.swarm` project folders for Finder. On Linux and Windows, you can also open a project by passing the folder path to the launcher. **File → Open in Browser** opens the same workspace in your default browser.
 
+To use a company on another computer, choose **File → Join Shared HQ…**. Enter only the HTTPS workspace address, such as `https://hq.example.com`. Check the address before choosing **Open workspace**. Your system browser opens the shared dashboard and handles GitHub or password sign-in. The desktop app keeps your local project open. This action does not upload projects, transfer credentials or enroll this PC. To share computing capacity, [pair the runner separately](#pair-from-a-second-pc).
+
 Desktop builds are available as workflow artifacts for Ubuntu and Debian (`.deb`), Windows (installer), and macOS (app ZIP). These development builds are unsigned. The app includes its own runtime. Install Git and sign in to the Codex CLI separately for live agent work. [Desktop builds](https://github.com/hassanraza-ai/Swarm/actions/workflows/desktop.yml)
 
 Before upgrading, stop all work, quit Swarm and back up your workspace and any external `.swarm` folders while closed. Test on a disposable copy first. Run the new installer over the previous Windows or Debian install, or replace the unzipped Mac app. Open the same project, compare its history and quit and reopen it. If recovery is needed, restore the untouched backup with its matching app version. Keep the original backup separate from any migrated copy.
@@ -158,7 +160,7 @@ npm run runner -- init .runner/config.json https://<your-domain>
 
 The generated config uses the built-in Codex adapter and one concurrent job slot. Sign in to Codex on each Codex runner. Set `CODEX_EXECUTABLE` to an executable path if the native CLI is outside `PATH`. On Windows, use the native executable path if the installation exposes only a shell shim.
 
-Set `"publisher": true` in the config of the computer that should verify the integration and open the pull request. Authenticate that computer using `gh auth login`. Enable Git access to the target repository on each runner. For GitHub HTTPS credentials managed by the GitHub CLI, run `gh auth setup-git`. Set up both capabilities before enrollment. Runners make outbound connections to Swarm and the tools they use. A runner keeps downloaded Git objects under its configured work root and creates a fresh worktree for each job.
+Set `"publisher": true` in the config of the computer that should verify the integration and open a draft pull request. Confirm the repository allows drafts before starting. Authenticate that computer using `gh auth login`. Enable Git access to the target repository on each runner. For GitHub HTTPS credentials managed by the GitHub CLI, run `gh auth setup-git`. Set up both capabilities before enrollment. Runners make outbound connections to Swarm and the tools they use. A runner keeps downloaded Git objects under its configured work root and creates a fresh worktree for each job.
 
 The runner keys its Git cache by the full repository address, including the case of local paths. The first job after this upgrade downloads the required objects again. Earlier caches remain on disk. If a job reports a mismatched cached Git remote, stop the runner, verify the assigned repository and inspect the runner’s Git configuration. After resolving any unexpected changes, move the `repositories` directory under the runner’s work root aside and restart to rebuild it. Keep the project package and its `repository` directory intact.
 
@@ -185,11 +187,17 @@ Use trusted repositories, installed adapters, and verification commands on trust
 
 ## Run a project
 
-For a **Managed project**, choose its repository, target branch, objective, and constraints, and pick a lead and publishing runner. Use the **Overview** to read findings and respond to questions, **Plan** to inspect the proposed teams and acceptance criteria, and **Tasks** to follow implementation. Approval authorizes the displayed tasks and verification commands, including publishing Swarm branches and opening the pull request. Swarm uses the `swarm/<project-id>/<run>/` branch namespace. The owner reviews and merges on GitHub.
+For a **Managed project**, choose its repository, target branch, objective, and constraints, and pick a lead and publishing runner. Use the **Overview** to read findings and respond to questions, **Plan** to inspect the proposed teams and acceptance criteria, and **Tasks** to follow implementation. Approval authorizes the displayed tasks and verification commands, including publishing Swarm branches and opening one draft pull request per run. Swarm uses the `swarm/<project-id>/<run>/` branch namespace. The owner reviews and merges on GitHub.
 
 For a deterministic demonstration in a disposable repository, initialize a runner with `--reference` after the server URL. When the lead asks whether it can add demonstration files, answer **Yes**. The reference adapter produces two independent tasks, a dependent handoff, and a verification command. Using two reference runners exercises cross-machine scheduling.
 
 The coordinator checks that the publisher reports this run’s integration branch and the approved verification labels in order. Each label displays up to 100 characters. These checks catch inconsistent reports. You still need to trust the computer that executes the commands and review the exact commit on GitHub before merging.
+
+### Review a GitHub delivery
+
+New publishers open draft pull requests only. If GitHub refuses draft creation, inspect the integration branch and repository settings before retrying. Swarm never promotes or merges the pull request. Recovery also respects an existing pull request that a person already marked ready for review.
+
+In **Overview** or **Tasks**, choose **View verified diff** to compare the exact base and integration commits on GitHub. Choose **Review pull request** to open the live discussion. Check that the latest PR commit still matches the verified commit before marking it ready or merging. Later edits to the branch do not change the recorded comparison.
 
 ### Recover an interrupted pull request
 

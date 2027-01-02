@@ -1,3 +1,4 @@
+import { projectPullRequest } from '../shared/delivery.js';
 import type { Progress } from '../shared/metering.js';
 import { createHash } from 'node:crypto';
 import { access, mkdir, mkdtemp, rename, rm } from 'node:fs/promises';
@@ -13,7 +14,7 @@ import { checked, commandError, execute, isolatedEnvironment } from './process.j
 const recoveryLimit = 100;
 const pullRequests = z.array(z.object({
   url: z.url(), headRefName: z.string(), headRefOid: sha, baseRefName: z.string(), body: z.string(),
-  isCrossRepository: z.boolean(), state: z.enum(['OPEN', 'CLOSED', 'MERGED']),
+  isCrossRepository: z.boolean(), isDraft: z.boolean(), state: z.enum(['OPEN', 'CLOSED', 'MERGED']),
 }));
 
 function existingDelivery(output: string, repository: string, head: string, branch: string, base: string) {
@@ -24,8 +25,7 @@ function existingDelivery(output: string, repository: string, head: string, bran
   if (rows.length >= recoveryLimit || matches.length > 1) throw new Error('Multiple pull requests may exist. Inspect the integration branch.');
   const [pr] = matches;
   if (!pr) return;
-  const prefix = 'https://github.com/' + repository.toLowerCase() + '/pull/';
-  if (!pr.url.toLowerCase().startsWith(prefix) || !/^\d+$/.test(pr.url.slice(prefix.length)) || pr.headRefName !== head) {
+  if (!projectPullRequest(repository, pr.url) || pr.headRefName !== head) {
     throw new Error('Unexpected pull request repository or branch.');
   }
   if (pr.state !== 'OPEN') throw new Error('Recovery requires an open pull request. Inspect the integration branch.');
@@ -153,9 +153,9 @@ export async function perform(job: RunnerJob, config: Config, options: RunOption
       // must not create a second PR or replace an existing one.
       const list = async (targetSha: string) => {
         const output = await gh(['pr', 'list', '--repo', githubSlug, '--head', head,
-          '--state', 'all', '--limit', String(recoveryLimit), '--json', 'url,headRefName,headRefOid,baseRefName,body,isCrossRepository,state'],
+          '--state', 'all', '--limit', String(recoveryLimit), '--json', 'url,headRefName,headRefOid,baseRefName,body,isCrossRepository,isDraft,state'],
           'Look up existing pull request');
-        return existingDelivery(output, githubSlug, head, project.branch, targetSha);
+        return existingDelivery(output, project.repository, head, project.branch, targetSha);
       };
       await confirmLease();
       const existing = isLocal ? undefined : await list(base);
@@ -178,12 +178,14 @@ export async function perform(job: RunnerJob, config: Config, options: RunOption
       const prior = initial.integration;
       if (existing && prior !== existing.headRefOid) throw new Error(changed);
       if ((prior || input.reviewedBase) && initial.target !== base) throw new Error(moved);
-      const confirmDelivery = async (url: string, integrated: string, targetSha: string) => {
+      const confirmDelivery = async (url: string, integrated: string, targetSha: string, created = false) => {
         await confirmLease();
         const current = await list(targetSha);
         if (current?.url !== url || current.headRefOid !== integrated) {
           throw new Error('Could not confirm the verified pull request. Inspect the integration branch.');
         }
+        // An owner may have promoted an earlier draft. Recovery never changes its status.
+        if (created && !current.isDraft) throw new Error('Expected a draft pull request. Inspect its status on GitHub.');
         await confirmRefs(integrated, targetSha);
         return completionSchemas.deliver.parse({ url, branch: head, sha: integrated, base: targetSha, checks: checkNames });
       };
@@ -252,9 +254,9 @@ export async function perform(job: RunnerJob, config: Config, options: RunOption
           '## Verification', 'Verified commit `' + integrated + '` against target revision `' + candidate + '`.',
           checkNames.map(check => '- Passed · ' + check.replaceAll('`', '')).join('\n'),
         ].join('\n\n');
-        const url = await gh(['pr', 'create', '--repo', githubSlug, '--head', head, '--base', project.branch,
-          '--title', 'Swarm: ' + project.name, '--body-file', '-'], 'Open verified pull request', body);
-        return await confirmDelivery(url.split(/\r?\n/).at(-1)!, integrated, candidate);
+        const url = await gh(['pr', 'create', '--draft', '--repo', githubSlug, '--head', head, '--base', project.branch,
+          '--title', 'Swarm: ' + project.name, '--body-file', '-'], 'Open draft pull request', body);
+        return await confirmDelivery(url.split(/\r?\n/).at(-1)!, integrated, candidate, true);
       }
       throw new Error('Target branch kept moving during verification. Retry delivery.');
     }
