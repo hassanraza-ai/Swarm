@@ -164,6 +164,14 @@ For a **Managed project**, choose its repository, target branch, objective, and 
 
 For a deterministic demonstration in a disposable repository, initialize a runner with `--reference` after the server URL. When the lead asks whether it can add demonstration files, answer **Yes**. The reference adapter produces two independent tasks, a dependent handoff, and a verification command. Using two reference runners exercises cross-machine scheduling.
 
+### Recover an interrupted pull request
+
+If the publishing runner lost the response while opening a pull request, check the integration branch on GitHub before retrying delivery. Keep the task branches and the first line of the pull request description intact. Retry runs the approved verification commands again. Review their side effects before retrying.
+
+When a pull request exists, the updated runner requires one open pull request in the project repository for that integration branch. It rebuilds the approved changes in order from the current target, compares each intermediate Git tree, reruns checks on the pull request commit and confirms both branches again. Recovery leaves the existing pull request and branch untouched.
+
+If the target moved, a task branch disappeared or the pull request changed, inspect the original work before requesting a new revision. Check GitHub directly for closed or merged work. Swarm cannot infer a successful delivery from a closed pull request.
+
 ### Compare a revised plan
 
 Open **Plan → Review and start**. Swarm compares the proposal with the latest approved revision, even if you requested changes several times. Until the first approval, the most recent earlier draft is the baseline. Use **Compare against** to inspect a different draft or approval. Reopening the dialog restores the default.
