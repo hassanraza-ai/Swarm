@@ -9,6 +9,38 @@ import { runAdapter } from './adapter.js';
 import type { Config } from './config.js';
 import { checked, commandError, execute, isolatedEnvironment } from './process.js';
 
+const recoveryLimit = 100;
+const pullRequests = z.array(z.object({
+  url: z.url(), headRefName: z.string(), headRefOid: sha, baseRefName: z.string(), body: z.string(),
+  isCrossRepository: z.boolean(), state: z.enum(['OPEN', 'CLOSED', 'MERGED']),
+}));
+
+function existingDelivery(output: string, repository: string, head: string, branch: string, base: string) {
+  let rows: z.infer<typeof pullRequests>;
+  try { rows = pullRequests.parse(JSON.parse(output)); }
+  catch { throw new Error('Invalid pull request response. Check the GitHub CLI on the publishing runner.'); }
+  const matches = rows.filter(pr => !pr.isCrossRepository);
+  if (rows.length >= recoveryLimit || matches.length > 1) throw new Error('Multiple pull requests may exist. Inspect the integration branch.');
+  const [pr] = matches;
+  if (!pr) return;
+  const prefix = 'https://github.com/' + repository.toLowerCase() + '/pull/';
+  if (!pr.url.toLowerCase().startsWith(prefix) || !/^\d+$/.test(pr.url.slice(prefix.length)) || pr.headRefName !== head) {
+    throw new Error('Unexpected pull request repository or branch.');
+  }
+  if (pr.state !== 'OPEN') throw new Error('Recovery requires an open pull request. Inspect the integration branch.');
+  if (pr.baseRefName !== branch) throw new Error('Pull request target branch changed.');
+  const marker = '<!-- swarm-verification: ' + pr.headRefOid + ' ' + base + ' -->';
+  if (pr.body.split(/\r?\n/, 1)[0] !== marker) throw new Error('Existing pull request has no matching Swarm verification record');
+  return pr;
+}
+
+function matchesIntegration(expected: string, actual: string, count: number, base: string) {
+  const trees = expected.split('\n').map(line => line.split(' ')[0]);
+  const steps = actual.split('\n').map(line => line.split(' '));
+  return count > 0 && steps.length === count && trees.length === count && steps.at(-1)?.[1] === base &&
+    steps.every((step, i) => step.length === 2 && step[0] === trees[i]);
+}
+
 interface RunOptions {
   signal: AbortSignal;
   confirmLease: () => Promise<void>;
@@ -115,21 +147,23 @@ export async function perform(job: RunnerJob, config: Config, options: RunOption
       if (!plan) throw new Error('Delivery requires an approved plan');
       const head = prefix + '/integration';
       const destination = 'refs/heads/' + head;
-      const proof = /<!-- swarm-verification: ([a-f0-9]{40}) ([a-f0-9]{40}) -->/;
-      const prSchema = z.array(z.object({ url: z.url(), headRefOid: sha, body: z.string(), isCrossRepository: z.boolean() }));
-      const list = () => gh(['pr', 'list', '--repo', githubSlug, '--head', head, '--base', project.branch,
-        '--state', 'all', '--json', 'url,headRefOid,body,isCrossRepository'], 'Look up existing pull request');
       const checkNames = plan.checks.map(check => [check.executable, ...check.args].join(' ').slice(0, 100).trim());
+      // Look up the whole branch, including closed and retargeted PRs. A retry
+      // must not create a second PR or replace an existing one.
+      const list = async () => {
+        const output = await gh(['pr', 'list', '--repo', githubSlug, '--head', head,
+          '--state', 'all', '--limit', String(recoveryLimit), '--json', 'url,headRefName,headRefOid,baseRefName,body,isCrossRepository,state'],
+          'Look up existing pull request');
+        return existingDelivery(output, githubSlug, head, project.branch, base);
+      };
       await confirmLease();
-      const existing = isLocal ? undefined : await list().then(output => {
-        try { return prSchema.parse(JSON.parse(output)).find(pr => !pr.isCrossRepository); }
-        catch { throw new Error('Invalid pull request response. Check the GitHub CLI on the publishing runner.'); }
-      });
-      if (existing) {
-        const verified = proof.exec(existing.body);
-        if (verified?.[1] !== existing.headRefOid) throw new Error('Existing pull request has no matching Swarm verification record');
-        return completionSchemas.deliver.parse({ url: existing.url, branch: head, sha: verified[1], base: verified[2], checks: checkNames });
-      }
+      const existing = isLocal ? undefined : await list();
+      const confirmRefs = async (expected: string) => {
+        const refs = (await git(['ls-remote', '--refs', origin, target, destination], 'Check pull request branches')).split(/\r?\n/);
+        if (!refs.includes(expected + '\t' + destination)) throw new Error('Integration branch changed. Inspect the pull request.');
+        if (!refs.includes(base + '\t' + target)) throw new Error('Pull request target changed. Request a new revision.');
+      };
+      if (existing) await confirmRefs(existing.headRefOid);
 
       let candidate = base;
       for (let pass = 0; pass < 3; pass++) {
@@ -137,7 +171,21 @@ export async function perform(job: RunnerJob, config: Config, options: RunOption
         await work(['reset', '--hard', candidate], 'Reset integration worktree');
         await work(['clean', '-ffdx'], 'Clean integration worktree');
         await apply(input.commits);
-        const integrated = sha.parse(await work(['rev-parse', 'HEAD'], 'Resolve integration commit'));
+        let integrated = sha.parse(await work(['rev-parse', 'HEAD'], 'Resolve integration commit'));
+        if (existing) {
+          // Cherry-picks can differ in committer timestamp. Compare the tree at
+          // every step and require one linear path from the same base.
+          await download(existing.headRefOid);
+          const history = (revision: string) => work(['log', '--first-parent', '--no-show-signature', '--no-notes',
+            '--format=%T %P', '--max-count=' + input.commits.length, revision], 'Inspect integration history');
+          const expected = await history(integrated);
+          const actual = await history(existing.headRefOid);
+          if (!matchesIntegration(expected, actual, input.commits.length, candidate)) {
+            throw new Error('Pull request does not match the approved integration. Request a new revision.');
+          }
+          integrated = existing.headRefOid;
+          await work(['reset', '--hard', integrated], 'Check out recovered pull request');
+        }
         for (const [index, check] of plan.checks.entries()) {
           progress('Running check ' + (index + 1) + ' · ' + check.executable);
           await checked(check.executable, check.args, 'Verification check ' + (index + 1), {
@@ -147,6 +195,15 @@ export async function perform(job: RunnerJob, config: Config, options: RunOption
         const dirty = await work(['status', '--porcelain', '--untracked-files=no'], 'Check tracked verification changes');
         if (dirty || integrated !== await work(['rev-parse', 'HEAD'], 'Confirm verified commit')) {
           throw new Error('Verification changed tracked files or the integration commit');
+        }
+        if (existing) {
+          await confirmLease();
+          const current = await list();
+          if (current?.url !== existing.url || current.headRefOid !== integrated) {
+            throw new Error('Pull request changed during verification. Inspect the pull request.');
+          }
+          await confirmRefs(integrated);
+          return completionSchemas.deliver.parse({ url: existing.url, branch: head, sha: integrated, base: candidate, checks: checkNames });
         }
         const afterChecks = await lookup(target);
         if (afterChecks !== candidate) {

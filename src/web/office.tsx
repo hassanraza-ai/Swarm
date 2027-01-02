@@ -14,6 +14,8 @@ export function Office({ desks, selected, select, tasks, discuss, zoomed, angle,
   desks: Desk[]; selected?: string; select: (id: string, zoomed?: boolean) => void; tasks: () => void; discuss: () => void;
 }) {
   const display = useOfficeMode();
+  const [wide, showAll] = useState(false);
+  const overview = wide && desks.length > 3 && display.showScene && !zoomed;
   const [wallOpen, setWallOpen] = useState(false);
   const wall = teamWall(desks);
   const showWall = () => setWallOpen(true);
@@ -35,8 +37,11 @@ export function Office({ desks, selected, select, tasks, discuss, zoomed, angle,
     {wallOpen && <WallPanel wall={wall} onClose={() => setWallOpen(false)} focus={id => select(id, true)}/>}
     <section className="room-stage">
       <header className="section-head">
-        <h2>Zone {zone + 1} of {Math.ceil(desks.length / 3)}</h2>
+        <h2>{overview ? 'All desks · ' + desks.length : 'Zone ' + (zone + 1) + ' of ' + Math.ceil(desks.length / 3)}</h2>
         <div className="inline wrap">
+          {display.ready && !zoomed && desks.length > 3 && <button className="button secondary" aria-pressed={overview}
+            onClick={() => { showAll(!overview); if (zoomed) camera({ zoomed: false }); }}>
+            {overview ? 'Show zone' : 'All desks'}</button>}
           <button className="button wall-open" aria-haspopup="dialog" onClick={showWall}>
             Team wall {wall.stale ? '· Last known' : wall.counts.Blocked > 0 && <span>{wall.counts.Blocked} blocked</span>}
           </button>
@@ -44,11 +49,11 @@ export function Office({ desks, selected, select, tasks, discuss, zoomed, angle,
         </div>
       </header>
       <ViewControls display={display}/>
-      {display.showScene && <SceneBoundary angle={angle} zoomed={zoomed} desks={visible} selected={active.id}
+      {display.showScene && <SceneBoundary overview={overview} angle={angle} zoomed={zoomed} desks={overview ? desks : visible} selected={active.id}
         select={select} wall={wall} showWall={showWall} fail={display.fail} ready={() => display.setReady(true)}/>}
       {display.ready && <div className="camera-controls" role="group" aria-label="Office camera">
         <button aria-label="Rotate left" disabled={angle === 0} onClick={() => camera({ angle: angle - 1 })}>↶</button>
-        <button onClick={() => camera({ zoomed: !zoomed })}>{zoomed ? 'Show room' : 'Focus desk'}</button>
+        <button onClick={() => camera({ zoomed: !zoomed })}>{zoomed ? wide && desks.length > 3 ? 'All desks' : 'Show room' : 'Focus desk'}</button>
         <button aria-label="Rotate right" disabled={angle === 2} onClick={() => camera({ angle: angle + 1 })}>↷</button>
       </div>}
       <nav className="desk-picker" aria-label="Project desks">

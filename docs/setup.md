@@ -187,6 +187,14 @@ For a **Managed project**, choose its repository, target branch, objective, and 
 
 For a deterministic demonstration in a disposable repository, initialize a runner with `--reference` after the server URL. When the lead asks whether it can add demonstration files, answer **Yes**. The reference adapter produces two independent tasks, a dependent handoff, and a verification command. Using two reference runners exercises cross-machine scheduling.
 
+### Recover an interrupted pull request
+
+If the publishing runner lost the response while opening a pull request, check the integration branch on GitHub before retrying delivery. Keep the task branches and the first line of the pull request description intact. Retry runs the approved verification commands again. Review their side effects before retrying.
+
+When a pull request exists, the updated runner requires one open pull request in the project repository for that integration branch. It rebuilds the approved changes in order from the current target, compares each intermediate Git tree, reruns checks on the pull request commit and confirms both branches again. Recovery leaves the existing pull request and branch untouched.
+
+If the target moved, a task branch disappeared or the pull request changed, inspect the original work before requesting a new revision. Check GitHub directly for closed or merged work. Swarm cannot infer a successful delivery from a closed pull request.
+
 ### Compare a revised plan
 
 Open **Plan → Review and start**. Swarm compares the proposal with the latest approved revision, even if you requested changes several times. Until the first approval, the most recent earlier draft is the baseline. Use **Compare against** to inspect a different draft or approval. Reopening the dialog restores the default.
@@ -322,6 +330,10 @@ Use **Resume project** to return to the last section, **Open office** to go stra
 Select a project in HQ and choose **Arrange room**. Pick another position to swap two rooms, including across zones. Choose Sage, Lake, Clay or Iris to keep the room’s colors as it moves. **By position** restores the default for the slot. Review the destination and select **Apply layout**, or press Escape to discard. The floor, 2D list and tab order update together. Pinned tabs still appear first. These preferences last through a reload in this session and stay on this device. Signing out clears them. No jobs move between computers. [Phone layout example](assets/hq-arrange.png)
 
 Open a project and select **Office**. Managed projects start with the lead desk and add role desks when the plan arrives. Direct assignments start with one assignee desk. Select a person in the room or use the named desk buttons underneath. Every three desks form a zone. The panel shows current work, the computer and assigned acceptance criteria. During implementation a seated worker moves only while the assigned job is running and the runner is online. Reduced motion disables typing.
+
+In a room with four or more desks, choose **All desks** in 3D to see the entire project. Click a station or use its numbered button below to open the matching personal board. Choose **Focus desk** for a close-up and **All desks** to return. **Show zone** restores the three-desk section containing the selected employee. Numbered labels replace long names on narrow screens. The desk buttons show full names and current states in either view. [Example with 20 employees and a lead](assets/hq-team.png)
+
+To measure the overview, build the app and run `python3 scripts/office-smoke.py --team --hardware` with Playwright on the target laptop. This uses a simulated roster. Record the renderer string, laptop model, display resolution, browser version, power setting, reported canvas dimensions and frame count. The sample counts browser frames with a team draw during five seconds of camera changes in a 1920 × 1080 viewport. A software renderer or a remote session cannot verify the laptop GPU target. Omit `--hardware` for the software check.
 
 During a company pause, **Stop requested** means the last update still showed a running job. Check the computer to confirm the process stopped. Once the coordinator requeues the job, the desk shows **Room paused**. The team wall counts interrupted assignments and jobs with lost contact under **Pending**. Check **Last contact** on the personal board before acting. A selective pause follows the project and run number, including when the same employee works across rooms.
 

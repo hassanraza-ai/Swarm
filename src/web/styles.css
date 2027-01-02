@@ -377,6 +377,12 @@ ul { padding-left: 1.2rem; }
 .nameplate { pointer-events: none; position: absolute; top: 0; left: 0; background: #fffefaed;
   border-radius: 6px; max-width: 19%; padding: 4px 7px; color: #263c31; font-size: clamp(.65rem, 1vw, .78rem);
   white-space: nowrap; text-overflow: ellipsis; overflow: hidden; font-weight: 650; box-shadow: 0 2px 6px #25432a21; }
+.seat-label { padding: 2px 5px; font-size: .7rem; }
+.seat-label b { margin-right: .3em; }
+@media (max-width: 760px), (min-width: 1001px) and (max-width: 1240px) {
+  .seat-label span { display: none; }
+  .seat-label b { margin: 0; }
+}
 .nameplate[data-active=true] { color: white; background: var(--accent); }
 .camera-controls { display: flex; justify-content: center; gap: 3px; }
 .camera-controls button { min-height: 44px; min-width: 44px; padding: 0 14px; color: var(--accent);
@@ -385,6 +391,7 @@ ul { padding-left: 1.2rem; }
 .camera-controls button:last-child { border-radius: 0 24px 24px 0; }
 .camera-controls button:hover:enabled { background: #f5faed; }
 @media (max-width: 575px) { .nameplate { padding: 2px 4px; } }
+@media (max-width: 575px) { .nameplate.seat-label { font-size: 9px; line-height: 1.1; padding: 1px 2px; } }
 
 .dispatch-control .section-head { flex-wrap: wrap; gap: 10px; }
 .dispatch-control p { margin: 10px 0 0; overflow-wrap: anywhere; }

@@ -71,6 +71,7 @@ test('two runners plan, recover a lease, verify Git work, and retry pull request
       "const remote = child.execFileSync('git',['ls-remote','origin','refs/heads/'+head],{encoding:'utf8'});",
       "const body = fs.readFileSync(0,'utf8');",
       "fs.writeFileSync(path,JSON.stringify([{ url:'https://github.com/fixture/swarm/pull/1',",
+      "  state:'OPEN', headRefName:head, baseRefName:args[args.indexOf('--base')+1],",
       "  headRefOid:remote.trim().split(/\\s/)[0], body, isCrossRepository:false }]));",
       "console.error('Simulated lost GitHub response after creation'); process.exit(1);",
     ].join('\n') + '\n');
@@ -682,12 +683,47 @@ test('two runners plan, recover a lease, verify Git work, and retry pull request
     assert.equal((await request(path + '/retry', { jobId: delivery.job.id, attempt: 0 })).status, 409);
     const blocked = (await ok<{ id: string; blocker?: { label: string } }[]>('/projects')).find(row => row.id === id);
     assert.equal(blocked?.blocker?.label, delivery.job.label);
+    // Reading the PR after an ambiguous create must not turn skipped checks into a pass.
+    const savedPr = await readFile(pr, 'utf8');
+    const [opened] = JSON.parse(savedPr);
+    const recover = (job = delivery.job, confirmLease = async () => {}) =>
+      perform(job, alpha.config, { signal: AbortSignal.timeout(10_000), progress: () => {}, confirmLease });
+    await assert.rejects(recover(failedCheck), { message: 'Verification check 1 failed (exit 17)' });
+    const incomplete = structuredClone(delivery.job);
+    incomplete.input.commits.pop();
+    await assert.rejects(recover(incomplete), /approved integration/);
+    // Swapping independent tasks leaves the final tree unchanged but gives a different history.
+    const reordered = structuredClone(delivery.job);
+    const commits = reordered.input.commits;
+    [commits[0], commits[1]] = [commits[1], commits[0]];
+    await assert.rejects(recover(reordered), /approved integration/);
+    const changePr = (...rows: object[]) => writeFile(pr, JSON.stringify(rows.map(row => ({ ...opened, ...row }))));
+    await changePr({ url: 'https://github.com/other/swarm/pull/1' });
+    await assert.rejects(recover(), /repository or branch/);
+    await changePr({ state: 'CLOSED' });
+    await assert.rejects(recover(), /open pull request/);
+    await changePr({ baseRefName: 'other' });
+    await assert.rejects(recover(), /target branch/);
+    await changePr({}, { url: 'https://github.com/fixture/swarm/pull/2' });
+    await assert.rejects(recover(), /multiple pull requests/i);
+    await changePr({ body: opened.body.replace(advanced, initial) });
+    await assert.rejects(recover(), /verification record/);
+    await changePr({ headRefOid: initial, body: opened.body.replace(opened.headRefOid, initial) });
+    await assert.rejects(recover(), /integration branch changed/i);
+    await writeFile(pr, savedPr);
+    let confirmations = 0;
+    await assert.rejects(recover(delivery.job, async () => {
+      if (++confirmations === 2) await changePr({ state: 'CLOSED' });
+    }), /open pull request/);
+    await writeFile(pr, savedPr);
     await ok(path + '/retry', { jobId: delivery.job.id, attempt: delivery.job.attempt });
     await run(alpha, 'deliver');
     const delivered = await view();
     assert.equal(delivered.project.phase, 'delivered');
     assert.equal(delivered.project.delivery?.url, 'https://github.com/fixture/swarm/pull/1');
     assert.equal(delivered.project.delivery?.base, advanced);
+    assert.equal(delivered.project.delivery?.sha, opened.headRefOid);
+    assert.equal(await readFile(pr, 'utf8'), savedPr);
     assert.equal(delivered.project.budget?.used, 12, 'count the lost lease but exclude repository inspection and delivery');
     assert.equal(JSON.parse(await readFile(pr, 'utf8')).length, 1);
     const integrationRef = 'refs/heads/swarm/' + id + '/1/integration';
