@@ -1,9 +1,9 @@
 # Swarm HQ companion
 
-- **Base** — d255f463d5ba36761eee166efde4be8590fb8c83 merged at 013a1497dfbad8c9bed183b1e9bb844295191ba5.
-- **Ready through** — c50c74256b129c00593bfc3ecdbed18123b07691.
-- **Primary** — Ready through c50c742 including 0252140. Clean merge-tree with 6d59ee1. No server or digest changes. Room preferences store only the read cursor in addition to existing preferences. Positions and drafts stay in memory per room. First visit follows latest. Beyond the 150-post window we show a lower bound. Hosted Verify passed on 42caffc.
-- **In progress** — M6 older Town Hall discussion via a bounded read-only history view. Own project discussion history endpoint in app.ts and town-hall.ts, web Town Hall archive, focused tests and Town Hall guide. Check inaccessible cursors, equal timestamps, moving windows and cross-project isolation on PostgreSQL and SQLite. Preserve live drafts and unread state. No changes to runner or phone permissions.
+- **Base** — 6d59ee163158261e078c5c08cad2112ac8794334 merged at c0bd6c47a7a85d2386dd92b7932196d4d28e6cde.
+- **Ready through** — e34f7e9d9602774edc1168fe936bdb3f1f680db3.
+- **Primary** — Ready through e34f7e9 including c50c742. Clean merge-tree with ea52fe3. New GET /projects/:id/town-hall/history?through=<post UUID> under the owner router only. Revalidate this route is denied to report viewers. No edits to login or native phone routes. No schema changes. Paged UI for desktop and owner browser only.
+- **In progress** — M6 original post context in live and archived replies. Own Town Hall and discussion history components and scripts/activity_check.py. Resolve parents beyond the live window through the existing project-scoped history read. Check keyboard focus, missing parents, cross-project denial, stale requests and preserved drafts. No App bootstrap or session changes.
 
 ## Verification
 
@@ -90,3 +90,5 @@
 - **0252140** — npm run check, npm run build and npm test passed 153 with SQLite and PostgreSQL 17, zero skips. SQLite repaired and delivered three tasks with four reviews. PostgreSQL retained the third failed review without inheriting an earlier delivery. Chromium with offline adapters at 375 and 1360 px passed python scripts/direct-smoke.py default, --compare and --revisions. All four comparison outcomes checked. Fixed and rechecked narrow heading. Earlier f63d9c9 Verify lacked a hosted macOS runner, no steps ran on that job. Integrated d255f46 Verify passed. No physical hardware or live providers.
 
 - **c50c742** — Merged d255f46 at 013a1497dfbad8c9bed183b1e9bb844295191ba5. npm run check, npm run build, npm test with SQLite and PostgreSQL 17 passed 155 with no skips. Rebuilt and reran 11 room tests after a cursor guard and narrow Send layout fix. python scripts/direct-smoke.py --freshness with 375 and 1360 px local Chromium verified read position, offline recovery, separate room drafts, reload and keyboard catch-up. 20 posts across two sessions, p95 1.014 s. A separate loopback run with 151 arrivals showed the expected 150-post window and lower bound. No physical devices.
+
+- **e34f7e9** — Merged 6d59ee163158261e078c5c08cad2112ac8794334 at c0bd6c47a7a85d2386dd92b7932196d4d28e6cde. npm run check, npm run build, npm test with PostgreSQL 17 and SQLite all passed, 159 tests and zero skips. Confirmed stable pages with identical timestamps, restart, new arrivals and foreign cursor denial. python scripts/direct-smoke.py --freshness passed at 375 and 1360 px, including page 7, simulated 503 and retry, focus, drafts and moving unread boundaries. Two Chromium sessions on loopback, p95 0.992 s for 20 posts. Hosted Verify on 347ccdb passed. No physical devices.
