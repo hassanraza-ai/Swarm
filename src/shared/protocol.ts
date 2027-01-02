@@ -143,6 +143,12 @@ export const townHallMessage = z.object({
   text: z.string().trim().min(1).max(4_000), replyTo: id.nullable().optional(),
 });
 export type TownHallMessage = z.infer<typeof townHallMessage>;
+export const ownerMessage = townHallMessage.extend({
+  receipt: z.strictObject({
+    id: z.uuidv4().toLowerCase(), projectId: id, generation: z.number().int().positive(),
+  }).optional(),
+});
+export type OwnerMessage = z.infer<typeof ownerMessage>;
 export const townHallCursor = z.object({ after: id.optional() });
 export const townHallRead = townHallCursor.extend({ waitSeconds: z.number().int().min(0).max(20).optional() });
 export const townHallConnection = z.object({

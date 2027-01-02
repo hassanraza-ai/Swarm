@@ -243,6 +243,12 @@ Use the desktop build for local execution. For phone access, open your authentic
 
 This is the installable web client. It uses the same server and owner session model as the dashboard. Agent execution stays on the enrolled computers. Reconnect before acting on decisions. The offline screen does not cache project records or queue writes.
 
+### Retry a Town Hall message
+
+If you lose the connection after selecting **Send**, leave the draft and its reply target unchanged. Reconnect and select **Send** again. The coordinator checks the original send ID and returns the existing post if it already arrived. If the run changed before the message arrived, review and edit the draft to post it to the current run.
+
+Changing the text or reply target starts a new send. Switching rooms in this window preserves an unfinished send. Reloading or signing out discards it, so check the discussion before retyping. This protection requires an updated coordinator and client.
+
 ### Return to an unread discussion
 
 The first visit to **Town Hall** opens the latest post. Scroll up to read earlier messages. Arrivals leave your place intact and a green line marks the first unread post. Choose **Catch up** or scroll to the bottom to mark the latest post read. While another section of this project is open, a badge on **Town Hall** shows how many posts have arrived.

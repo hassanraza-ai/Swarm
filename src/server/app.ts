@@ -33,7 +33,7 @@ import { createHash, scryptSync, timingSafeEqual } from 'node:crypto';
 import type { Pool } from 'pg';
 import { z } from 'zod';
 import { transferRequest, transferSource } from '../shared/protocol.js';
-import { budgetIncrease, hireProfile, staffAction, staffing, reviewer, id, message, projectSetup, runnerRegistration, townHallCursor, townHallMessage } from '../shared/protocol.js';
+import { budgetIncrease, hireProfile, staffAction, staffing, reviewer, id, message, projectSetup, runnerRegistration, ownerMessage, townHallCursor, townHallMessage } from '../shared/protocol.js';
 import { HttpError, requireCondition } from './errors.js';
 import { transaction, type Database } from './db.js';
 import { archivesSource, LocalStore, localRunnerId } from './local-store.js';
@@ -479,7 +479,7 @@ export function createApp(db: Pool | LocalStore, options: Options) {
   });
   owner.post('/projects/:id/town-hall', async (req, res) => {
     const projectId = id.parse(req.params.id);
-    const message = townHallMessage.parse(req.body);
+    const message = ownerMessage.parse(req.body);
     const postId = await act(db => workflow.postOwnerMessage(db, projectId, message), { project: projectId });
     res.status(201).json({ id: postId });
   });

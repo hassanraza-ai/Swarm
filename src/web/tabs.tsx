@@ -2,7 +2,7 @@ import { id } from '../shared/protocol.js';
 import { arrange, validFinish, type Finish, type Placement } from './layout.js';
 import { useEffect, useRef, useState } from 'react';
 import type { ProjectSummary } from '../shared/views.js';
-import { emptyRoom, sections, type RoomState } from './rooms.js';
+import { emptyRoom, sections, type RoomState, type RoomUpdate } from './rooms.js';
 
 const storageKey = 'swarm-rooms-v1';
 type Tab = Placement & { pinned: boolean; room: RoomState };
@@ -86,8 +86,8 @@ export function useRoomTabs() {
   return {
     tabs: session?.tabs ?? [], clear, sync,
     forget: (id: string) => setSession(current => current && { ...current, tabs: current.tabs.filter(tab => tab.id !== id) }),
-    updateRoom: (id: string, patch: Partial<RoomState>) =>
-      change(id, tab => ({ ...tab, room: { ...tab.room, ...patch } })),
+    updateRoom: (id: string, patch: RoomUpdate) =>
+      change(id, tab => ({ ...tab, room: { ...tab.room, ...(typeof patch === 'function' ? patch(tab.room) : patch) } })),
     arrangeRoom: (room: string, target: string, finish?: Finish) => setSession(current =>
       current && { ...current, tabs: arrange(current.tabs, room, target, finish) }),
     pin: (id: string) => change(id, tab => ({ ...tab, pinned: !tab.pinned })),

@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import pg from 'pg';
-import { hash } from '../src/server/workflow.js';
+import { hash, postOwnerMessage } from '../src/server/workflow.js';
 import { createApp } from '../src/server/app.js';
 import { migrate, transaction, type Database } from '../src/server/db.js';
 import { LocalStore, localRunnerId } from '../src/server/local-store.js';
@@ -45,7 +45,7 @@ async function exercise(run: Run, project: string, foreign: string) {
   return { first, through: ids[0] };
 }
 
-test('discussion pages retain tied timestamps and stable IDs across SQLite package restart', async () => {
+test('SQLite preserves history and owner send receipts across package restart', async () => {
   const root = await mkdtemp(join(tmpdir(), 'swarm-posts-'));
   let store = await LocalStore.open(root);
   try {
@@ -60,10 +60,19 @@ test('discussion pages retain tied timestamps and stable IDs across SQLite packa
       { text: 'Other project', replyTo: null }, foreign, stamp));
     const run: Run = (work, readOnly = false) => store.transaction({ project, readOnly }, work);
     const { first, through } = await exercise(run, project, foreign);
+    const receipt = { id: randomUUID(), projectId: project, generation: 1 };
+    const message = { text: 'Confirmed', replyTo: through, receipt };
+    assert.equal(await run(db => postOwnerMessage(db, project, message)), receipt.id);
+    await assert.rejects(store.transaction({ project: other }, db => postOwnerMessage(db, other,
+      { text: message.text, receipt })), /different post/);
+    const { rows: [job] } = await run(db => db.query('SELECT id FROM jobs WHERE project_id=$1', [project]), true);
+    await assert.rejects(run(db => postOwnerMessage(db, project,
+      { ...message, receipt: { ...receipt, id: job.id } })), /different post/);
     await store.stop();
     store = await LocalStore.open(root);
     const marker = store.activity.current;
     assert.deepEqual(await run(db => discussionPage(db, project, through), true), first);
+    assert.equal(await run(db => postOwnerMessage(db, project, message)), receipt.id);
     assert.equal(store.activity.current, marker);
   } finally {
     await store.stop();
@@ -72,7 +81,7 @@ test('discussion pages retain tied timestamps and stable IDs across SQLite packa
 });
 
 const connectionString = process.env.SWARM_TEST_DATABASE_URL;
-test('PostgreSQL history requires an owner, a single cursor and the matching project', { skip: !connectionString }, async () => {
+test('PostgreSQL scopes owner history and concurrent send receipts to a single project', { skip: !connectionString }, async () => {
   const schema = 'archive_' + randomUUID().replaceAll('-', '');
   const admin = new pg.Pool({ connectionString });
   const pool = new pg.Pool({ connectionString, options: '-c search_path=' + schema });
@@ -115,6 +124,40 @@ test('PostgreSQL history requires an owner, a single cursor and the matching pro
       const response = await fetch(path + cursor, { headers });
       assert.ok([400, 422].includes(response.status));
     }
+
+    const receipt = { id: randomUUID(), projectId: project, generation: 1 };
+    const message = { text: 'Confirm once', replyTo: through, receipt };
+    const send = (payload: unknown, target = project, auth = headers) =>
+      fetch(origin + '/api/v1/projects/' + target + '/town-hall', { method: 'POST',
+        headers: { ...auth, origin, 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+    const deliveries = await Promise.all([send(message), send({ ...message, text: ' Confirm once ' }), send(message)]);
+    for (const response of deliveries) {
+      assert.equal(response.status, 201);
+      assert.deepEqual(await response.json(), { id: receipt.id });
+    }
+    assert.equal((await send(message, project, viewer)).status, 403);
+    assert.equal((await send(message, other)).status, 409);
+    for (const attempt of [
+      { ...message, text: 'Different' }, { ...message, replyTo: null },
+      { ...message, receipt: { ...receipt, generation: 2 } },
+      { ...message, receipt: { ...receipt, id: foreign } },
+    ]) assert.equal((await send(attempt)).status, 409);
+    assert.equal((await send({ ...message, receipt: { id: randomUUID() } })).status, 422);
+    const meeting = randomUUID();
+    await pool.query("INSERT INTO meetings VALUES ($1,$2,1,'{}')", [meeting, project]);
+    await pool.query('INSERT INTO meeting_posts VALUES ($1,$2)', [first.posts[24].id, meeting]);
+    assert.equal((await send({ text: 'Message 24', receipt: {
+      ...receipt, id: first.posts[24].id, generation: 2 } })).status, 409);
+
+    await pool.query('UPDATE projects SET generation=2 WHERE id=$1', [project]);
+    assert.equal((await send(message)).status, 201);
+    assert.equal((await send({ ...message, receipt: { ...receipt, id: randomUUID() } })).status, 409);
+    assert.equal((await pool.query("SELECT id FROM events WHERE project_id=$1", [project])).rowCount, 1);
+    assert.equal((await pool.query("SELECT id FROM town_hall_posts WHERE body='Confirm once'")).rowCount, 1);
+    // An intentional repeat and a legacy client are both independent sends.
+    assert.equal((await send({ ...message, receipt: { ...receipt, id: randomUUID(), generation: 2 } })).status, 201);
+    assert.equal((await send({ text: message.text })).status, 201);
+    assert.equal((await pool.query("SELECT id FROM town_hall_posts WHERE body='Confirm once'")).rowCount, 3);
   } finally {
     server.closeAllConnections();
     server.close();

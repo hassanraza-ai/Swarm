@@ -126,6 +126,68 @@ def exercise_activity(browser, url, api, runner, worker):
     writer.get_by_role("button", name="Overview", exact=True).click()
     exercise_archive(reader, api, room, errors)
     exercise_archive(writer, api, room, errors)
+    for page in (writer, reader):
+        exercise_retry(page, api, room)
+    assert not errors, errors
+
+
+def exercise_retry(page, api, room):
+    width = page.viewport_size["width"]
+    path = "**/api/v1/" + room + "/town-hall"
+    draft = page.get_by_label("Message to Town Hall")
+    submit = page.get_by_role("button", name="Send", exact=True)
+    marker = f"Review column names at {width}"
+    hall = page.get_by_role("button", name="Town Hall", exact=True)
+    overview = page.get_by_role("button", name="Overview", exact=True)
+
+    def matches():
+        return [post for post in api(room)["discussion"] if post["text"] == marker]
+
+    def lose_response(route):
+        assert route.fetch().ok
+        route.abort("failed")
+
+    page.locator(".hall-reply").last.press("Enter")
+    draft.fill(marker)
+    page.route(path, lose_response, times=1)
+    submit.press("Enter")
+    expect(page.locator(".hall-error")).to_be_visible()
+    expect(draft).to_have_value(marker)
+    first, = matches()
+    assert first["replyTo"]
+    overview.press("Enter")
+    hall.press("Enter")
+    expect(page.locator(".hall-composer")).to_contain_text("Send again to retry")
+    assert "receipt" not in page.evaluate("sessionStorage.getItem('swarm-rooms-v1')")
+    submit.press("Enter")
+    expect(draft).to_have_value("")
+    assert matches() == [first]
+
+    # Hold the acknowledgement of an intentional repeat while the owner
+    # switches sections and starts another draft in the same room.
+    held = []
+
+    def delay_response(route):
+        response = route.fetch()
+        assert response.ok
+        held.append((route, response))
+
+    page.route(path, delay_response, times=1)
+    draft.fill(marker)
+    submit.press("Enter")
+    expect(page.get_by_role("button", name="Sending…")).to_be_visible()
+    overview.press("Enter")
+    hall.press("Enter")
+    draft.fill("My newer draft")
+    (route, response), = held
+    with page.expect_response("**/api/v1/" + room):
+        route.fulfill(response=response)
+    expect(page.get_by_text(marker, exact=True)).to_have_count(2)
+    overview.press("Enter")
+    hall.press("Enter")
+    expect(draft).to_have_value("My newer draft")
+    assert len(matches()) == 2
+    print(width, "dropped acknowledgement, reply retry, deliberate repeat and newer draft passed")
 
 
 def exercise_archive(page, api, room, errors):

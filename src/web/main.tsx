@@ -36,7 +36,7 @@ import { People } from './people.js';
 import type { Employee, ProjectSetup } from '../shared/protocol.js';
 import type { CompanyControl, JobView, Phase, ProjectSummary, ProjectView, RunnerView } from '../shared/views.js';
 import { Team, Tools, TownHall } from './town-hall.js';
-import { attention, Inbox, RoomPicker, sections, type RoomState } from './rooms.js';
+import { attention, Inbox, RoomPicker, sections, type RoomState, type RoomUpdate } from './rooms.js';
 import { Office } from './office.js';
 import { TeamBoard } from './board.js';
 import { desksFor } from './desks.js';
@@ -270,7 +270,7 @@ function ProjectPage({ view, runners, workspace, refresh, room, updateRoom, empl
   stale: boolean;
   projects: ProjectSummary[]; open: (card: CardSummary) => void;
   employees: Employee[];
-  room: RoomState; updateRoom: (patch: Partial<RoomState>) => void;
+  room: RoomState; updateRoom: (patch: RoomUpdate) => void;
   view: ProjectView; runners: RunnerView[]; workspace: WorkspaceSettings; refresh: () => Promise<void>;
 }) {
   const { project, revisions } = view;
