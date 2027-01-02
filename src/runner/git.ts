@@ -151,20 +151,29 @@ export async function perform(job: RunnerJob, config: Config, options: RunOption
       const checkNames = verificationLabels(plan);
       // Look up the whole branch, including closed and retargeted PRs. A retry
       // must not create a second PR or replace an existing one.
-      const list = async () => {
+      const list = async (targetSha: string) => {
         const output = await gh(['pr', 'list', '--repo', githubSlug, '--head', head,
           '--state', 'all', '--limit', String(recoveryLimit), '--json', 'url,headRefName,headRefOid,baseRefName,body,isCrossRepository,state'],
           'Look up existing pull request');
-        return existingDelivery(output, githubSlug, head, project.branch, base);
+        return existingDelivery(output, githubSlug, head, project.branch, targetSha);
       };
       await confirmLease();
-      const existing = isLocal ? undefined : await list();
-      const confirmRefs = async (expected: string) => {
+      const existing = isLocal ? undefined : await list(base);
+      const confirmRefs = async (expected: string, targetSha: string) => {
         const refs = (await git(['ls-remote', '--refs', origin, target, destination], 'Check pull request branches')).split(/\r?\n/);
         if (!refs.includes(expected + '\t' + destination)) throw new Error('Integration branch changed. Inspect the pull request.');
-        if (!refs.includes(base + '\t' + target)) throw new Error('Pull request target changed. Request a new revision.');
+        if (!refs.includes(targetSha + '\t' + target)) throw new Error('Pull request target changed. Request a new revision.');
       };
-      if (existing) await confirmRefs(existing.headRefOid);
+      if (existing) await confirmRefs(existing.headRefOid, base);
+      const confirmDelivery = async (url: string, integrated: string, targetSha: string) => {
+        await confirmLease();
+        const current = await list(targetSha);
+        if (current?.url !== url || current.headRefOid !== integrated) {
+          throw new Error('Could not confirm the verified pull request. Inspect the integration branch.');
+        }
+        await confirmRefs(integrated, targetSha);
+        return completionSchemas.deliver.parse({ url, branch: head, sha: integrated, base: targetSha, checks: checkNames });
+      };
 
       let candidate = base;
       for (let pass = 0; pass < 3; pass++) {
@@ -197,15 +206,7 @@ export async function perform(job: RunnerJob, config: Config, options: RunOption
         if (dirty || integrated !== await work(['rev-parse', 'HEAD'], 'Confirm verified commit')) {
           throw new Error('Verification changed tracked files or the integration commit');
         }
-        if (existing) {
-          await confirmLease();
-          const current = await list();
-          if (current?.url !== existing.url || current.headRefOid !== integrated) {
-            throw new Error('Pull request changed during verification. Inspect the pull request.');
-          }
-          await confirmRefs(integrated);
-          return completionSchemas.deliver.parse({ url: existing.url, branch: head, sha: integrated, base: candidate, checks: checkNames });
-        }
+        if (existing) return await confirmDelivery(existing.url, integrated, candidate);
         const afterChecks = await lookup(target);
         if (afterChecks !== candidate) {
           if (input.reviewedBase) throw new Error('Reviewed base changed during checks. Request a new revision.');
@@ -238,7 +239,7 @@ export async function perform(job: RunnerJob, config: Config, options: RunOption
         ].join('\n\n');
         const url = await gh(['pr', 'create', '--repo', githubSlug, '--head', head, '--base', project.branch,
           '--title', 'Swarm: ' + project.name, '--body-file', '-'], 'Open verified pull request', body);
-        return { url: url.split(/\r?\n/).at(-1), branch: head, sha: integrated, base: candidate, checks: checkNames };
+        return await confirmDelivery(url.split(/\r?\n/).at(-1)!, integrated, candidate);
       }
       throw new Error('Target branch kept moving during verification. Retry delivery.');
     }
