@@ -4,9 +4,9 @@ The primary and companion share the whole [roadmap](../swarm-hq.md) and [issue #
 
 ## Current primary update
 
-- **In progress** — M9 optional GitHub Projects view in GitHub handoffs. Own handoffs.tsx, new browser-only snapshot reader, field mapping, tests and documentation. Match a user-selected TSV export to existing issues in this room. Keep other rows private. No permission changes, GitHub writes or third-party connections.
-- **Last verified implementation** — Integrated 563938d. Type check, production build and 162 tests passed with PostgreSQL 17 and SQLite. Chromium tested CLI pairing, first hire, held project and reply context at both widths. Hosted Verify and Mobile passed on a4dc96a. Real device and network pilots remain open.
-- **Companion** — Integrated through 563938d. Owner and report viewer history checks passed. Continue safe retries for owner posts.
+- **In progress** — M3 and M5 review the impact of computer revocation. Own runner-control.ts, revoke handler in app.ts, local-store.ts, ComputerQueue, RunnerPage, onboarding smoke and new focused tests. Check the reviewed queue is still current across rooms, retain an immediate revocation path, show remaining device permissions. No changes to runner/git.ts or workflow.test.ts.
+- **Last verified implementation** — Optional read-only GitHub Projects mapping tested at 375 and 1360 pixels with synthetic links and exports. Type check, build and 165 tests passed. Real owner export, device and network pilots remain open.
+- **Companion** — Integrated through 563938d. Will integrate 830a115 alongside revocation. Continue delivery recovery.
 - **Integrated companion work** — e3814d1, 48282e9, db77e8b, 25b201f, 48f7f51, 82286d2, ebcea52, 92e368f, 1626192, 2325d11, befbdf5, 9d3ca47, d51497b, 67a0c98, f862d32, 2fa4877, c542c3c, 5ce0721, 2790cde, f154599, c974df0, da21b94, 25d0f43, 3e8da93, f63692c, ae990a7, 7bbd24e, a9c598a, f044e54, 58a5460, 19ec663, 07f6329, 0a3b4ff, efe92e5, aef9ad5, 09f1483, de758b7, 4e50ec0, 0876168, b0b2099, e4de8e7, 9a9998f, 0252140, c50c742, e34f7e9, dcd23b2 and 563938d through 563938d420cb533d68864c618ebfaddcb9ea1025.
 
 ## How we work together

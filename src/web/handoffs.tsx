@@ -1,3 +1,5 @@
+import { native } from './mobile.js';
+import { ProjectSnapshot } from './project-snapshot.js';
 import type { ThreadView } from '../shared/views.js';
 
 const progress = {
@@ -16,12 +18,15 @@ export function Handoffs({ threads, busy, recover }: {
   busy: boolean;
   recover: (id: string, recoveryId: string, confirmedAbsent: boolean) => void;
 }) {
+  const linked = threads.filter(t => t.issue);
   const retry = threads.find(thread => thread.retryAt)?.retryAt;
   return <section className="panel">
     <h2>GitHub handoffs</h2>
     {retry && <p role="status">GitHub has limited requests. Automatic sync can resume after{' '}
       <time dateTime={retry}>{new Date(retry).toLocaleString()}</time> (your local time).</p>}
     <p>Review waits for each submission receipt. Dependent tasks wait for the final result.</p>
+    {!native && !!linked.length && <ProjectSnapshot threads={linked}
+      key={JSON.stringify(linked.map(t => [t.id, t.repository, t.issue]))}/>}
     {threads.map(thread => {
       const label = thread.taskId === '$goal' ? 'Objective' : thread.taskId;
       const name = operation(thread);

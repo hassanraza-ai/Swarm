@@ -113,6 +113,17 @@ This opt-in integration runs on the PostgreSQL coordinator. Existing projects an
 
 When GitHub [rate limits the REST API](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api#exceeding-the-rate-limit), coordinators sharing PostgreSQL pause new issue publications, reply imports and recovery scans for that repository. Signed webhooks can still queue replies. Swarm waits at least a minute and honors longer retry and quota reset times. Repeated limits increase the minimum delay up to an hour. The GitHub handoffs panel shows the earliest retry time in your local time zone. Restarting the coordinator preserves the wait. Requests already in progress may finish. If a write was attempted, Swarm checks for its receipt after the wait. Avoid manual resends while recovery is pending.
 
+### Compare a GitHub Projects view
+
+Open a room with at least one linked GitHub issue in an owner browser. This optional comparison uses a file on your computer and requires no extra app permissions.
+
+1. On GitHub, open the project view and choose **View → Export view data**. See [GitHub’s export instructions](https://docs.github.com/en/issues/planning-and-tracking-with-projects/managing-your-project/exporting-your-projects-data). Keep the downloaded TSV private. It may include other teams.
+2. Under **GitHub handoffs**, expand **Compare with GitHub Projects**. Choose the UTF-8 TSV file. Include a column named **URL**, **Issue URL**, **Item URL** or **Title URL** with the complete issue addresses. The reader uses the first of those column names present, in that order. It matches the repository and issue number against this room’s linked issues. PRs, draft items and other rooms are excluded.
+3. Map the status and team selectors to your own columns, for example **Stage** and **Squad**. Only matching issues appear in this comparison. A blank field appears as **Unassigned**. Values longer than 500 characters are shortened for display.
+4. Export again to refresh. Choose **Clear snapshot**, collapse the comparison or leave the room to remove it. A change to the set of linked issues also clears it. The browser sends no file to the coordinator and saves no selection. This does not update Swarm tasks, comments or the project on GitHub.
+
+If the view is too big, filter it in GitHub before exporting. The limits are 2 MiB, 10,000 items and 100 columns. Every column needs a distinct name and every linked issue must occur at most once. An unreadable replacement clears the previous snapshot.
+
 ### Recover GitHub App access
 
 Enable the signed webhook below for [installation and repository events](https://docs.github.com/en/webhooks/webhook-events-and-payloads#installation). When GitHub reports suspension, deletion or removal of the configured repository, Swarm pauses GitHub sync for that repository across projects. A change from all repositories to a selection may omit the removal list, so Swarm also pauses on an ambiguous removal. Other work continues. Use company pause to stop dispatch. The coordination app does not control the runner’s separate Git credentials.

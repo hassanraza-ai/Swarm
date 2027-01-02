@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import secrets
 import subprocess
+import sys
 import tempfile
 
 from playwright.sync_api import expect, sync_playwright
@@ -44,6 +45,55 @@ try {
   await admin.end();
 }
 """
+
+
+def compare_snapshot(page, origin, width):
+    """Add two linked issues to the browser response only. No GitHub requests."""
+    writes = []
+    path = "/api/v1" + page.url[len(origin):]
+
+    def linked(route):
+        response = route.fetch()
+        data = response.json()
+        data["threads"] = [
+            dict(id=str(i), issue=i, repository="fixture/private", state="confirmed", taskId="task-" + str(i))
+            for i in (9, 10)
+        ]
+        route.fulfill(response=response, json=data)
+
+    page.route(origin + path, linked)
+    page.on("request", lambda request: writes.append(request.method) if request.method != "GET"
+            or not request.url.startswith(origin + "/") else None)
+    guide = page.locator(".project-snapshot")
+    toggle = guide.locator("summary")
+    toggle.click(timeout=20000)
+    export = guide.get_by_label("View export")
+    source = "URL\tSquad\tStatus\nhttps://github.com/fixture/private/issues/9\tExport-only\t<em>Review</em>\n"
+    source += "https://github.com/other/private/issues/9\tSecret team\tSecret status\n"
+
+    def choose(data):
+        export.set_input_files({"name": "projects.tsv", "mimeType": "text/tab-separated-values", "buffer": data.encode()})
+
+    choose(source)
+    expect(guide).to_contain_text("Matched 1 of 2")
+    guide.get_by_label("Team column").select_option(label="Squad")
+    expect(guide).to_contain_text("Export-only")
+    expect(guide).to_contain_text("<em>Review</em>")
+    expect(guide.locator("em")).to_have_count(0)
+    assert "Secret" not in guide.inner_text()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+    choose("invalid")
+    expect(guide).to_contain_text("not a consistent")
+    expect(guide).not_to_contain_text("Export-only")
+    choose(source)
+    expect(guide).to_contain_text("Matched 1 of 2")
+    toggle.click()
+    toggle.click()
+    expect(guide).not_to_contain_text("Matched 1 of 2")
+    assert not export.input_value()
+    assert not writes, writes
+    assert page.evaluate("![localStorage, sessionStorage].some(s => JSON.stringify(s).includes('Export-only'))")
+    print(width, "static view mapping, issue isolation, inert text, invalid replacement and clearing passed")
 
 
 def run(browser, folder, width):
@@ -110,6 +160,8 @@ def run(browser, folder, width):
         assert context.request.get(origin + "/api/v1/company/control").json()["paused"]
         click("Start planning")
         page.wait_for_url(re.compile(r"/projects/[0-9a-f-]{36}$"))
+        if "--projects" in sys.argv:
+            compare_snapshot(page, origin, width)
         page.goto(origin)
         expect(page.get_by_role("heading", name="Headquarters")).to_be_visible()
         expect(page.locator(".first-room")).to_have_count(0)
