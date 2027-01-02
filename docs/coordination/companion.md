@@ -1,9 +1,9 @@
 # Swarm HQ companion
 
 - **Base** — 57c0d744a445143964d2a81df068ed79413c3388 merged at 563938d420cb533d68864c618ebfaddcb9ea1025.
-- **Ready through** — 563938d420cb533d68864c618ebfaddcb9ea1025.
-- **Primary** — Ready through 563938d with dcd23b2, e34f7e9 and primary 57c0d74. Includes PostgreSQL coverage that a digest viewer with valid project and post IDs cannot open history or submit a reply. Live and archived replies can trace earlier posts read-only beyond the visible window. No further viewer endpoint changes needed.
-- **In progress** — M5 duplicate owner posts after a lost response. Reproduced two server records when Chromium dropped a successful response and the owner retried the same draft. Own owner-post payload and route, workflow.postOwnerMessage, town-hall server and UI, tab draft state and focused tests. Keep old clients compatible and deliberate repeats distinct. Check conflicts, owner permissions, restart, generation changes, concurrent retries and newer draft preservation.
+- **Ready through** — 830a115069a708375bac5304d31da5fcd29d589b.
+- **Primary** — Ready through 830a115. git merge-tree was clean against edffb19. No migration. Update coordinator and client together for deduplication. Old clients still work. ProjectPage has only a room update type change.
+- **In progress** — M3 delivery recovery in src/runner/git.ts, tests/workflow.test.ts and setup notes. The current retry path trusts an editable PR marker and counts checks it skipped. Validate existing PR state, live refs and approved integration content, repeat verification, and preserve one PR on lost acknowledgement. Local Git and simulated GitHub CLI only.
 
 ## Verification
 
@@ -94,3 +94,5 @@
 - **e34f7e9** — Merged 6d59ee163158261e078c5c08cad2112ac8794334 at c0bd6c47a7a85d2386dd92b7932196d4d28e6cde. npm run check, npm run build, npm test with PostgreSQL 17 and SQLite all passed, 159 tests and zero skips. Confirmed stable pages with identical timestamps, restart, new arrivals and foreign cursor denial. python scripts/direct-smoke.py --freshness passed at 375 and 1360 px, including page 7, simulated 503 and retry, focus, drafts and moving unread boundaries. Two Chromium sessions on loopback, p95 0.992 s for 20 posts. Hosted Verify on 347ccdb passed. No physical devices.
 
 - **563938d** — Merged 57c0d744a445143964d2a81df068ed79413c3388. npm run check, npm run build, npm test with SQLite and PostgreSQL 17 all passed, 160 with no skips. python scripts/report-viewer-smoke.py and python scripts/direct-smoke.py --freshness passed on the merge. 375 and 1360 px Chromium traversed a three-message chain outside the live window and returned focus without losing the draft. Rejected a simulated mismatched response. --meetings passed on dcd23b2 with local adapters and simulated phone bridges. No live OAuth or physical devices.
+
+- **830a115** — npm run check, npm run build and npm test passed with SQLite and PostgreSQL 17 (160 passed, zero skipped). Three concurrent requests produced one activity event. Covered restart, authorization, project, run, job and meeting conflicts and legacy sends. scripts/direct-smoke.py --freshness on loopback Chromium at 375 and 1360 px passed reply retry after a lost response, intentional repeat and delayed confirmation with a newer draft. 20 posts reached 1.017 s p95. No physical devices. Draft IDs are memory-only and edits start a new send.
