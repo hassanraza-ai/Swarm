@@ -51,3 +51,36 @@ test('the pilot reviewer rejects changes and never executes unknown submissions 
     await assert.rejects(readFile(marker), { code: 'ENOENT' });
   } finally { await rm(workspace, { recursive: true, force: true, maxRetries: 3 }); }
 });
+
+test('pilot setup limits publishing to the reviewer and protects existing enrollments', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'csv-config-'));
+  try {
+    const config = join(root, 'pilot file.json');
+    const setup = (role: string, server: string, file = config) =>
+      execute(process.execPath, [join(pilot, 'configure.mjs'), role, server, file]);
+    const origin = 'https://pilot.example.test';
+    for (const value of ['http://public.test', origin + '/?code=private-data', 'https://private-data@pilot.example.test']) {
+      const bad = await setup('builder', value);
+      assert.notEqual(bad.code, 0);
+      assert.doesNotMatch(bad.stdout + bad.stderr, /private-data/);
+    }
+    assert.notEqual((await setup('manager', origin)).code, 0);
+    assert.equal((await setup('builder', origin)).code, 0);
+    assert.notEqual((await setup('reviewer', origin)).code, 0);
+    const builder = JSON.parse(await readFile(config, 'utf8'));
+    assert.equal(builder.publisher, false);
+    assert.equal(builder.adapters.length, 1);
+    assert.equal(builder.adapters[0].name, 'csv-builder');
+    assert.ok(!builder.adapters[0].modes.includes('review'));
+    const orphan = config + '.other';
+    await writeFile(orphan + '.credentials.json', 'private-data');
+    assert.notEqual((await setup('reviewer', origin, orphan)).code, 0);
+    assert.equal(await readFile(orphan + '.credentials.json', 'utf8'), 'private-data');
+    const second = config + '.second';
+    assert.equal((await setup('reviewer', origin, second)).code, 0);
+    const reviewer = JSON.parse(await readFile(second, 'utf8'));
+    assert.equal(reviewer.publisher, true);
+    assert.deepEqual(reviewer.adapters[0].modes, ['review']);
+    assert.notEqual(builder.workRoot, reviewer.workRoot);
+  } finally { await rm(root, { recursive: true, force: true, maxRetries: 3 }); }
+});

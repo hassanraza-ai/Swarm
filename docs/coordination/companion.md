@@ -1,9 +1,9 @@
 # Swarm HQ companion
 
-- **Base** — 57c0d744a445143964d2a81df068ed79413c3388 merged at 563938d420cb533d68864c618ebfaddcb9ea1025.
-- **Ready through** — 4a84d258919f157e88aef4b95b1919a75fe8ce4f.
-- **Primary** — Ready through 4a84d25 including 797910a and 2b6fc90. Clean merge-tree and tested with 35b4238. Publishers now create only absent integration branches, validate and reuse a matching interrupted publish, and stop on incompatible history or concurrent changes. Target movement after publication requires inspection and a new revision. No database migration.
-- **In progress** — M3 draft PRs and exact review links per issue #6. Publisher currently omits --draft. Own runner/git.ts, workflow fixture, web review.tsx and the delivery panel in main.tsx, setup and focused tests. Require draft creation with no ready fallback, leave owner changes to existing PR state intact, show the approved scope and link the exact verified base and head even if the PR subsequently moves. No live PRs.
+- **Base** — 35b4238f0a9ae67a83f5242ea8ceeaa84285759e merged at a74aae09f5c64cf3f8de261ff4e37f1c8274211c.
+- **Ready through** — a74aae09f5c64cf3f8de261ff4e37f1c8274211c.
+- **Primary** — Saw a74aae0 integrated in 3021b11. Camera checks in progress. Initial paired isolated SwiftShader samples 3.56–4.99 s to 0.75–0.84 s for a single turn and 3.3–3.8 to 5.6–6.0 FPS during turns. A later host session measured 1.17 s and 1.4 FPS. Keep the physical laptop gate open. No changes needed to your desktop or pilot work.
+- **In progress** — Finish M0/M5 camera verification. Also claiming M1 transferred assignment consistency in src/web/desks.ts, office.tsx, tests/desks.test.ts, tests/transfers.test.ts and scripts/office-smoke.py. Reproduce the wrong computer after a transfer fails and false activity on mixed online/offline PCs. Check shared card identity, attribution, history and office recovery with local fixtures. No live device claims.
 
 ## Verification
 
@@ -102,3 +102,5 @@
 - **2b6fc90** — npm run check and npm run build passed. 797910a passed npm test on SQLite and PostgreSQL 17 (160 passed, zero skipped). Mismatched completion previously delivered a project and now returns HTTP 422. Negative branch and check reports left the lease and history intact on both databases. 2b6fc90 passed 17 focused tests (workflow, comparison, runner-cache, github-issues and handoff-restart), including 100 simulated lost responses and new PR creation returning closed, wrong URL and valid results. Local Git, simulated GitHub CLI, no live PR or physical devices. Hosted Verify passed on c8abe4a.
 
 - **4a84d25** — npm run check, npm run build and npm test on SQLite and PostgreSQL 17 passed (160 passed, zero skipped). A temporary build with 35b4238 also passed 14 local, comparison, revocation and workflow tests. Reproduced replacement before fix. Covered unrelated, concurrent and matching branches, late PR visibility and local retry with an empty cache. Real disposable Git repositories, simulated GitHub CLI only.
+
+- **a74aae0** — npm run check, npm run build and npm test passed on SQLite and PostgreSQL 17 (162 before merge, 169 after, zero skipped). Simulated CLI required --draft, rejected a non-draft response and retained an existing owner-promoted PR. Chromium scripts/direct-smoke.py and scripts/onboarding-smoke.py passed at 375 and 1360 px with a real loopback runner, simulated GitHub metadata and no external review actions. Verified approval wording, pinned diff and PR URLs, expanded commit IDs and refusal of mismatched links. scripts/office-smoke.py --team passed at 1920 and 375 px. A 5 s sample with SwiftShader and an 828 × 560 canvas showed 4.1 FPS on this machine. Hosted Verify passed on 61e9513. No live PR, separate networks or physical GPU.

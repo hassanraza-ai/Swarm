@@ -1,7 +1,8 @@
+import { CameraMotion } from './camera-motion.js';
 import { TeamScene } from './team-scene.js';
 import { useSceneHost } from './renderer.js';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect, useMemo, useRef } from 'react';
 import { Vector3, type Group } from 'three';
 import type { Wall } from './wall.js';
 import type { Desk } from './desks.js';
@@ -102,15 +103,24 @@ function Camera({ index, angle, zoomed, labels, screen }: Projection & {
   const heading = useRef(azimuth);
   const scale = useRef(zoom);
   const point = useRef(new Vector3());
-  useLayoutEffect(() => { invalidate(); }, [index, angle, zoomed, zoom, invalidate]);
-  useFrame((_, delta) => {
-    const moving = target.current.distanceToSquared(destination) > .00001 ||
-      Math.abs(heading.current - azimuth) > .001 || Math.abs(scale.current - zoom) > .05;
-    const animate = moving && !matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const weight = animate ? 1 - Math.exp(-12 * Math.min(delta, .05)) : 1;
-    target.current.lerp(destination, weight);
-    heading.current += (azimuth - heading.current) * weight;
-    scale.current += (zoom - scale.current) * weight;
+  const motion = useMemo(() => new CameraMotion(), []);
+  useLayoutEffect(() => {
+    motion.restart(performance.now());
+    invalidate();
+  }, [index, angle, zoomed, zoom, motion, invalidate]);
+  useFrame(() => {
+    const weight = motion.step(performance.now(), matchMedia('(prefers-reduced-motion: reduce)').matches);
+    const animate = weight < 1 && (!target.current.equals(destination) ||
+      heading.current !== azimuth || scale.current !== zoom);
+    if (animate) {
+      target.current.lerp(destination, weight);
+      heading.current += (azimuth - heading.current) * weight;
+      scale.current += (zoom - scale.current) * weight;
+    } else {
+      target.current.copy(destination);
+      heading.current = azimuth;
+      scale.current = zoom;
+    }
     camera.position.set(16 * Math.sin(heading.current), 7.55, 16 * Math.cos(heading.current)).add(target.current);
     camera.lookAt(target.current);
     camera.zoom = scale.current;

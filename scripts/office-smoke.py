@@ -2,7 +2,7 @@
 
 Run npm run build, install Python Playwright and its Chromium browser, then
 python scripts/office-smoke.py. Set CHROMIUM to use an existing executable.
-Pass --team for 20 employees, the lead and a five-second camera sample.
+Pass --team for 20 employees, the lead, turn latency and a five-second camera sample.
 Pass --hardware to leave Chromium graphics selection alone. Check the printed
 renderer before interpreting the sample. No provider or network is required.
 """
@@ -24,8 +24,9 @@ def overview(page, press, width, errors, writes):
     press('Open office →')
     press('3D room')
     expect(page.get_by_role('group', name='Office camera')).to_be_visible(timeout=20000)
-    press('All desks')
     stage = page.locator('.scene')
+    zone_size = stage.locator('canvas').evaluate('el => [el.width, el.height]')
+    press('All desks')
     labels = page.locator('.seat-label')
     expect(labels).to_have_count(21)
     expect(labels.last).to_contain_text('Zara')
@@ -53,17 +54,56 @@ def overview(page, press, width, errors, writes):
     expect(page.get_by_role('heading', name='Zone 7 of 7')).to_be_visible()
     press('All desks')
     expect(labels).to_have_count(21)
+    stage.scroll_into_view_if_needed()
+    page.wait_for_function("() => document.querySelector('.seat-label').style.transform")
+    # Use reduced motion as an exact reference for the final projection.
+    page.emulate_media(reduced_motion='reduce')
+    projection = """() => [...document.querySelectorAll('.seat-label')].map(
+        el => el.style.transform + el.style.maxWidth).join('|')"""
+    center = page.evaluate(projection)
+    press('Rotate left')
+    page.wait_for_function(f"center => ({projection})() !== center", arg=center)
+    left = page.evaluate(projection)
+    press('Rotate right')
+    page.wait_for_function(f"center => ({projection})() === center", arg=center)
     if width == 1920:
-        stage.scroll_into_view_if_needed()
+        page.emulate_media(reduced_motion='no-preference')
+        turn = page.evaluate("""async left => {
+          const projection = """ + projection + """
+          const canvas = document.querySelector('.scene canvas')
+          const full = canvas.width
+          let frames = 0, min = full
+          const start = performance.now()
+          document.querySelector('[aria-label="Rotate left"]').click()
+          while (projection() !== left && performance.now() - start < 15000) {
+            await new Promise(requestAnimationFrame)
+            min = Math.min(min, canvas.width)
+            frames++
+          }
+          return {ms: Math.round(performance.now()-start), frames, full, min,
+                  settled: projection() === left && canvas.width === full}
+        }""", left)
+        print('Single turn to exact reduced-motion projection', turn)
+        assert turn['settled']
+        page.emulate_media(reduced_motion='reduce')
+        press('Rotate right')
+        page.wait_for_function(f"center => ({projection})() === center", arg=center)
+        page.emulate_media(reduced_motion='no-preference')
         stats = page.evaluate("""async () => {
           const canvas = document.querySelector('.scene canvas')
           const gl = canvas.getContext('webgl2')
           const ext = gl.getExtension('WEBGL_debug_renderer_info')
           const renderer = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : 'unreported'
           const draw = gl.drawElementsInstanced
-          let draws = 0, frames = 0, last = 0
+          const full = [canvas.width, canvas.height]
+          const css = [canvas.clientWidth, canvas.clientHeight]
+          let draws = 0, frames = 0, last = 0, min = full, resized = false
           gl.drawElementsInstanced = function (...args) {
-            if (args[4] > 300) draws++
+            if (args[4] > 300) {
+              draws++
+              if (canvas.width < min[0]) min = [canvas.width, canvas.height]
+              if (canvas.clientWidth !== css[0] || canvas.clientHeight !== css[1]) resized = true
+            }
             return draw.apply(this, args)
           }
           const started = performance.now()
@@ -78,17 +118,33 @@ def overview(page, press, width, errors, writes):
             if (draws !== last) frames++
             last = draws
           }
+          const fps = (1000 * frames/(performance.now()-started)).toFixed(1)
+          // Demand rendering should stop once the final turn finishes, even
+          // after repeated reversals. Allow an occasional data refresh.
+          let idle = 0
+          const stop = performance.now() + 5000
+          while (idle < 6 && performance.now() < stop) {
+            await new Promise(requestAnimationFrame)
+            idle = last === draws ? idle + 1 : 0
+            last = draws
+          }
           gl.drawElementsInstanced = draw
-          return {renderer, frames, fps: (1000 * frames/(performance.now()-started)).toFixed(1),
-            canvas: [canvas.width, canvas.height]}
+          return {renderer, frames, fps, min, full, resized, idle,
+            restored: canvas.width === full[0] && canvas.height === full[1]}
         }""")
         print('1920x1080 viewport, 20 employees and a lead, camera movement', stats)
-        assert stats['frames'] > 0
-    else:
-        press('Rotate left')
-        press('Rotate right')
+        assert stats['frames'] > 0 and stats['idle'] == 6
+        assert stats['restored'] and not stats['resized']
+        # Interrupt another turn by returning to the three-desk camera.
+        page.evaluate("""() => document.querySelector(
+            '[aria-label="Rotate left"]:enabled, [aria-label="Rotate right"]:enabled').click()""")
+        page.evaluate("() => new Promise(requestAnimationFrame)")
     press('Show zone')
     expect(labels).to_have_count(0)
+    page.wait_for_function('''([width, height]) => {
+        const canvas = document.querySelector('.scene canvas')
+        return canvas && canvas.width === width && canvas.height === height
+    }''', arg=zone_size)
     press('2D desks')
     first = page.get_by_role('button', name=re.compile('Desk 1 .*Project lead'))
     first.press('Enter')

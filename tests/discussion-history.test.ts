@@ -12,7 +12,7 @@ import { hash, postOwnerMessage } from '../src/server/workflow.js';
 import { createApp } from '../src/server/app.js';
 import { migrate, transaction, type Database } from '../src/server/db.js';
 import { LocalStore, localRunnerId } from '../src/server/local-store.js';
-import { discussionPage, ownerActor, savePost } from '../src/server/town-hall.js';
+import { discussionPage, ownerActor, postsAfter, savePost } from '../src/server/town-hall.js';
 import { agentModes } from '../src/shared/protocol.js';
 
 const stamp = new Date('2026-06-01T00:00:00.000Z');
@@ -26,6 +26,14 @@ async function exercise(run: Run, project: string, foreign: string) {
     }
   });
   const read = (through: string) => run(db => discussionPage(db, project, through), true);
+  const after = (cursor: string) => run(db => postsAfter(db, project, cursor), true);
+  const batch = await after(ids[52]);
+  assert.deepEqual(batch.map(post => post.id), ids.slice(28, 52).reverse());
+  const following = await after(batch.at(-1)!.id);
+  assert.deepEqual(following.map(post => post.id), ids.slice(4, 28).reverse());
+  assert.deepEqual(await after(ids[0]), []);
+  await assert.rejects(after(foreign), /outside this project/);
+  await assert.rejects(after(randomUUID()), /outside this project/);
   const first = await read(ids[0]);
   assert.equal(first.posts.length, 25);
   assert.equal(first.older, ids[25]);
@@ -99,6 +107,14 @@ test('PostgreSQL scopes owner history and concurrent send receipts to a single p
       await savePost(db, other, 1, ownerActor, { text: 'Private', replyTo: null }, foreign, stamp);
     });
     const { first, through } = await exercise(run, project, foreign);
+    // Older PostgreSQL rows can have more precision than a JS Date. A read
+    // using a rounded cursor would keep returning the last seen reply.
+    await pool.query("UPDATE town_hall_posts SET created_at=created_at + interval '123 microseconds' WHERE project_id=$1", [project]);
+    const newest = first.posts[0].id;
+    const newer = await run(db => postsAfter(db, project, newest));
+    assert.equal(newer.length, 1);
+    assert.equal(newer[0].text, 'Newer reply');
+    assert.deepEqual(await run(db => postsAfter(db, project, newer[0].id)), []);
     const origin = 'http://127.0.0.1:' + (server.address() as AddressInfo).port;
     const password = randomUUID();
     server.on('request', createApp(pool, { origin, ownerPassword: password,

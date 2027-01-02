@@ -76,15 +76,18 @@ export async function discussionPage(db: Database, project: string, through: str
 
 export async function postsAfter(db: Database, projectId: string, after?: string): Promise<TownHallPost[]> {
   if (!after) return posts(db, projectId, 24);
-  const cursor = await db.query<{ created_at: Date }>(
-    'SELECT created_at FROM town_hall_posts WHERE project_id=$1 AND id=$2', [projectId, after]);
-  requireCondition(cursor.rows[0], 'Town Hall cursor is outside this project', 422);
+  // Keep the cursor at database precision. A JS Date loses PostgreSQL
+  // microseconds and can make an agent read the same page indefinitely.
+  // Include the anchor to distinguish an empty result from a foreign cursor.
   const { rows } = await db.query<StoredPost>(`
     ${discussion}
-      AND (created_at>$2 OR (created_at=$2 AND id>$3))
-    ORDER BY created_at,id LIMIT 24
-  `, [projectId, cursor.rows[0].created_at.toISOString(), after]);
-  return rows.map(viewPost);
+      AND (p.created_at, p.id) >= (
+        SELECT created_at, id FROM town_hall_posts WHERE project_id=$1 AND id=$2
+      )
+    ORDER BY p.created_at, p.id LIMIT 25
+  `, [projectId, after]);
+  requireCondition(rows.length, 'Town Hall cursor is outside this project', 422);
+  return rows.slice(1).map(viewPost);
 }
 
 // Called inside the same serialized write transaction as savePost. A confirmed

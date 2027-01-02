@@ -1,3 +1,4 @@
+import { CameraMotion, OverviewResolution } from './camera-motion.js';
 import { useFrame, useThree } from '@react-three/fiber';
 import { useLayoutEffect, useMemo, useRef } from 'react';
 import { Vector3 } from 'three';
@@ -89,7 +90,7 @@ export function TeamScene({ desks, selected, angle, labels, select }: {
   desks: Desk[]; selected: string; angle: number; labels: (HTMLSpanElement | null)[];
   select: (id: string, zoomed?: boolean) => void;
 }) {
-  const { size, camera, invalidate } = useThree();
+  const { size, camera, invalidate, gl } = useThree();
   const count = desks.length, columns = Math.ceil(Math.sqrt(count * 1.24)), rows = Math.ceil(count / columns);
   const width = columns * 3.15 + .94, depth = rows * 3.34 + 1.8;
   const spots = useMemo<Point[]>(() => Array.from({ length: count }, (_, i) => {
@@ -103,10 +104,20 @@ export function TeamScene({ desks, selected, angle, labels, select }: {
   const goal = (angle-1)*.26 + .09;
   const heading = useRef(goal);
   const point = useMemo(() => new Vector3(), []);
-  useLayoutEffect(() => { invalidate(); }, [goal, spots, size, active, invalidate]);
-  useFrame((_, delta) => {
-    const moving = Math.abs(heading.current - goal) > .001 && !matchMedia('(prefers-reduced-motion: reduce)').matches;
-    heading.current += (goal-heading.current)*(moving ? 1-Math.exp(-10*Math.min(delta,.05)) : 1);
+  const motion = useMemo(() => new CameraMotion(), []);
+  useLayoutEffect(() => { motion.restart(performance.now()); invalidate(); }, [goal, motion, invalidate]);
+  useLayoutEffect(() => { invalidate(); }, [spots, size, active, invalidate]);
+  const resolution = useMemo(() => new OverviewResolution(), []);
+  useLayoutEffect(() => () => {
+    if (gl.getPixelRatio() < 1) gl.setPixelRatio(1);
+  }, [gl]);
+  useFrame(() => {
+    const now = performance.now();
+    const weight = motion.step(now, matchMedia('(prefers-reduced-motion: reduce)').matches);
+    const moving = weight < 1 && heading.current !== goal;
+    // Scale just the drawing buffer. Labels and hit targets stay in CSS pixels.
+    gl.setPixelRatio(resolution.ratio(now, moving, size.width));
+    heading.current = moving ? heading.current + (goal-heading.current)*weight : goal;
     const x = Math.sin(heading.current), z = Math.cos(heading.current);
     camera.position.set(18*x, 31, 18*z);
     camera.lookAt(0,1,0);
