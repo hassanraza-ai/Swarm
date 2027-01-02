@@ -1,3 +1,7 @@
+import { manifest } from '../src/runner/config.js';
+import { changeBook, searchBook } from '../src/server/runbooks.js';
+import { changeSharing, readSharing, sharingChange } from '../src/server/wiki-grants.js';
+import { wikiSearch } from '../src/server/knowledge.js';
 import { staffUsage } from '../src/shared/staff-usage.js';
 import { agentModes } from '../src/shared/protocol.js';
 import assert from 'node:assert/strict';
@@ -10,7 +14,7 @@ import { departmentWork } from '../src/shared/departments.js';
 import { changeDepartment, departmentChange, departments } from '../src/server/departments.js';
 import { directory, hire, manageEmployee } from '../src/server/employees.js';
 import { LocalStore, localRunnerId } from '../src/server/local-store.js';
-import { approve, complete, identifyRunner, raiseBudget } from '../src/server/workflow.js';
+import { claim, approve, complete, identifyRunner, raiseBudget } from '../src/server/workflow.js';
 
 test('department membership requires a distinct roster including its director and accepts no authorization fields', () => {
   const director = randomUUID();
@@ -107,7 +111,7 @@ test('director review waits for the shared run budget after roster retirement an
     const roster = { name: 'Docs', director: director.id, members: [director.id, writer.id, helper.id] };
     const group = await store.transaction('catalog', db => changeDepartment(db, { type: 'create', roster }));
     const registration = { name: 'PC', publisher: true, timed: true as const, slots: 2,
-      adapters: [{ name: 'demo', modes: [...agentModes] }] };
+      adapters: [{ name: 'demo', manifest: manifest({ name: 'demo', builtin: 'reference' }), modes: [...agentModes] }] };
     const token = await store.setLocalRunner(registration);
     const agent = { runnerId: localRunnerId, adapter: 'demo' };
     const limits = { attempts: 1, minutes: 2 };
@@ -132,9 +136,33 @@ test('director review waits for the shared run budget after roster retirement an
     assert.equal((await store.detail(project)).revisions[0].department, undefined);
     await pause(false);
     await start(writer.id);
+    const runbook = 'department-' + group.id;
+    const proposal = { action: 'create' as const, generation: 1, title: 'Group standard', body: 'Department only',
+      source: 'Record', expiresAt: new Date(Date.now() + 3600000).toISOString() };
+    const page = await store.transaction('catalog', db => changeBook(db, runbook, 'Owner', proposal));
+    await store.transaction('catalog', db => changeBook(db, runbook, 'Owner',
+      { action: 'verify', generation: 1, revision: 1, ...page }));
+    const sharing = () => store.transaction({ project }, db => readSharing(db, project, true));
+    const [recipient] = (await sharing()).recipients;
+    assert.equal(recipient.department, runbook);
+    await store.transaction({ project }, db => changeSharing(db, project, true, sharingChange.parse({
+      action: 'share', job: recipient.job, scope: recipient.scope, revision: 2, page: page.id, runbook, confirm: true })));
+    assert.equal((await sharing()).recipients[0].pending?.active, true);
+    await assert.rejects(store.transaction({ project }, async db => {
+      const lease = await claim(db, await identifyRunner(db, token), 1, undefined, true);
+      assert.equal(lease?.job.input.knowledge?.body, proposal.body);
+      throw new Error('test rollback');
+    }), /test rollback/);
     await store.transaction('catalog', db => changeDepartment(db, { type: 'archive', ...group }));
+    assert.equal((await sharing()).recipients[0].pending?.active, false);
+    await assert.rejects(store.transaction('catalog', db => changeBook(db, runbook, 'Owner', proposal)), /archived/);
+    const old = await store.transaction('catalog', db => searchBook(db, runbook, wikiSearch.parse({ includeUnverified: true })));
+    assert.equal(old.pages[0].status, 'outdated');
+    await store.transaction('catalog', db => changeBook(db, runbook, 'Owner',
+      { action: 'delete', generation: 2, revision: 2, ...page }));
     const task = await store.claim(token);
     assert.ok(task && task.job.mode === 'implement');
+    assert.equal(task.job.input.knowledge, undefined);
     await store.transaction({ project }, async db => complete(db, await identifyRunner(db, token), task.job.id,
       task.lease, { ok: true, result: { task: 'write', ref: 'swarm/' + project + '/1/write/1', sha: 'b'.repeat(40),
         summary: 'Done', checks: ['Check'] } }));

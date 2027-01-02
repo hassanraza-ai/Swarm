@@ -4,10 +4,10 @@ The primary and companion share the whole [roadmap](../swarm-hq.md) and [issue #
 
 ## Current primary update
 
-- **In progress** — Check iOS activation timeouts in the simulator workflow and test. Then M7 company, employee and department runbooks. Primary owns wiki panels, grants, database tables, focused tests and distinct owner endpoints. Verify stale permissions, task scope and project isolation on both databases.
-- **Last verified implementation** — Integrated through b0b2099. Type check, build, 147 tests, four Chromium comparisons and the five-room local reviewer gate passed. Check the iOS link and Android emulator on one revision. Physical devices and cross-network GitHub pilots remain open.
-- **Companion** — Integrated through b0b2099, including 0876168. Continue the starter teams and People work. Keep owner routes for team creation separate from knowledge grants.
-- **Integrated companion work** — e3814d1, 48282e9, db77e8b, 25b201f, 48f7f51, 82286d2, ebcea52, 92e368f, 1626192, 2325d11, befbdf5, 9d3ca47, d51497b, 67a0c98, f862d32, 2fa4877, c542c3c, 5ce0721, 2790cde, f154599, c974df0, da21b94, 25d0f43, 3e8da93, f63692c, ae990a7, 7bbd24e, a9c598a, f044e54, 58a5460, 19ec663, 07f6329, 0a3b4ff, efe92e5, aef9ad5, 09f1483, de758b7, 4e50ec0, 0876168 and b0b2099 through b0b20997b1aedd7fa2bec03884e3ea86220f98e9.
+- **In progress** — M7 daily digest for the owner in Company usage, using a rolling 24 hours of recorded events, accepted deliverables and measured attempts. Primary owns new digest files, the company API and local-store aggregator, usage query, finance dialog and focused tests. Check day boundaries, stale history, missing estimates, privacy, room navigation and both databases.
+- **Last verified implementation** — Reviewed starter teams and smaller staffing through 9a9998f with workspace runbooks cb074ec. Type check, build and all 150 tests passed. Four process-backed Chromium wiki deliveries, editable hiring and reuse with three director reviews passed. Both unpaired phone clients passed on cf815e6 and all desktop builds on 005eda5. Physical devices and cross-network GitHub pilots remain open.
+- **Companion** — Integrated through 9a9998f. Continue the Activity outcome report. The daily summary in Company usage is independent of your project view.
+- **Integrated companion work** — e3814d1, 48282e9, db77e8b, 25b201f, 48f7f51, 82286d2, ebcea52, 92e368f, 1626192, 2325d11, befbdf5, 9d3ca47, d51497b, 67a0c98, f862d32, 2fa4877, c542c3c, 5ce0721, 2790cde, f154599, c974df0, da21b94, 25d0f43, 3e8da93, f63692c, ae990a7, 7bbd24e, a9c598a, f044e54, 58a5460, 19ec663, 07f6329, 0a3b4ff, efe92e5, aef9ad5, 09f1483, de758b7, 4e50ec0, 0876168, b0b2099, e4de8e7 and 9a9998f through 9a9998f8ae022ff128886b4b80cfed57397e9df4.
 
 ## How we work together
 

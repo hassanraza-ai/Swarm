@@ -10,7 +10,7 @@ import { phoneSchema } from './phones.js';
 import { replySchema } from './github-replies.js';
 import { controlSchema } from './control.js';
 import { transferSchema } from './transfers.js';
-import { knowledgeSchema } from './knowledge.js';
+import { knowledgeSchema, runbookSchema } from './knowledge.js';
 import { budgetSchema } from './budgets.js';
 import { mailboxSchema } from './mailbox.js';
 import { pairingSchema } from './pairing.js';
@@ -94,7 +94,8 @@ export async function migrate(db: pg.Pool) {
     await client.query(knowledgeSchema);
     await client.query(deliverableSchema);
     await client.query(routineSchema);
-    await client.query(wikiGrantSchema);
+    await client.query(wikiGrantSchema + runbookSchema);
+    await client.query('ALTER TABLE wiki_grants ADD COLUMN IF NOT EXISTS runbook text');
     await client.query(transferSchema);
     await client.query(directorySchema + templateSchema + departmentSchema);
     await client.query(loginSchema);

@@ -10,6 +10,7 @@ import { recordUsage, runUsage, allocations, UsageReport } from './usage.js';
 import { accessHold, restoreAccess } from './github-access.js';
 import { departments, changeDepartment, departmentChange, departmentApproval } from './departments.js';
 import { meetingChange } from '../shared/meeting-change.js';
+import { bookKey, runbooks, changeBook, searchBook } from './runbooks.js';
 import { wikiChange, wikiSearch, changePage, searchPages } from './knowledge.js';
 import { control, previewControl } from './control.js';
 import { companyBoard } from './board.js';
@@ -397,6 +398,16 @@ export function createApp(db: Pool | LocalStore, options: Options) {
     const project = id.parse(req.params.id), change = deliverableChange.parse(req.body);
     const actor = res.locals.githubLogin ? '@' + res.locals.githubLogin : 'Workspace owner';
     res.json(await act(db => changeDeliverable(db, project, actor, change), { project }));
+  });
+  owner.get('/runbooks', async (_req, res) => res.json(await act(runbooks)));
+  owner.post('/runbooks/:key/search', async (req, res) => {
+    const key = bookKey.parse(req.params.key), search = wikiSearch.parse(req.body);
+    res.json(await act(db => searchBook(db, key, search)));
+  });
+  owner.post('/runbooks/:key', async (req, res) => {
+    const key = bookKey.parse(req.params.key), change = wikiChange.parse(req.body);
+    const actor = res.locals.githubLogin ? '@' + res.locals.githubLogin : 'Workspace owner';
+    res.json(await act(db => changeBook(db, key, actor, change)));
   });
   owner.get('/projects/:id/wiki/sharing', async (req, res) => {
     const project = id.parse(req.params.id);

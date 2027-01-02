@@ -219,6 +219,36 @@ test('one reviewer spans five rooms, loses a lease and switches providers withou
     await send(sharing, access, 401, auth(first.id));
     await send('phone/' + sharing, access, 403, { ...phone, Authorization: 'Bearer ' + credential });
     await send('projects/' + rooms[(index + 1) % 5].project + '/wiki/sharing', access, 409);
+    // A shared reviewer is eligible only for their own workspace pages, and
+    // even a policy edit back to the original rules needs fresh verification.
+    const employee = 'employee-' + person.id;
+    const guide = 'runbooks/' + employee;
+    await send(guide + '/search', {}, 401, auth(first.id));
+    const stranger = await send('employees', { name: 'Other', title: 'Author' }, 201);
+    const otherBook = 'employee-' + stranger.id;
+    const createPage = async (book: string) => {
+      const path = 'runbooks/' + book;
+      const { generation } = await send(path + '/search', {});
+      const { id } = await send(path, { action: 'create', generation, title: 'Private notes',
+        body: 'Workspace marker', source: 'Record', expiresAt: new Date(Date.now() + 3600000).toISOString() });
+      await send(path, { action: 'verify', id, revision: 1, generation });
+      return id;
+    };
+    const foreign = await createPage(otherBook);
+    await send(sharing, { ...access, runbook: otherBook, page: foreign }, 409);
+    assert.deepEqual((await send(guide + '/search', {})).pages, []);
+    const own = await createPage(employee);
+    await send(sharing, { ...access, page: own }, 409);
+    await send(sharing, { ...access, runbook: employee, page }, 409);
+    const granted = await send(sharing, { ...access, runbook: employee, page: own });
+    assert.equal(granted.recipients[0].pending.active, true);
+    await send(permissions, await send(permissions, undefined));
+    assert.deepEqual((await send(guide + '/search', {})).pages, []);
+    assert.equal((await send(guide + '/search', { includeUnverified: true })).pages[0].status, 'outdated');
+    const [stale] = (await send(sharing, undefined)).recipients;
+    assert.equal(stale.pending.active, false);
+    await send(sharing, { ...access, scope: stale.scope, runbook: employee, page: own }, 409);
+    access.scope = stale.scope;
     const [shared] = (await send(sharing, access)).recipients;
     assert.equal(shared.pending.active, true);
     await send(sharing, access, 409);
