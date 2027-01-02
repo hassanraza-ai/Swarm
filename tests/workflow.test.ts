@@ -66,13 +66,13 @@ test('two runners plan, recover a lease, verify Git work, and retry pull request
       "const prior = fs.existsSync(path) ? JSON.parse(fs.readFileSync(path, 'utf8')) : [];",
       "if (args[0] !== 'pr') process.exit(2);",
       "if (args[1] === 'list') { console.log(JSON.stringify(prior)); process.exit(0); }",
-      "if (args[1] !== 'create' || prior.length) process.exit(3);",
+      "if (args[1] !== 'create' || prior.length || !args.includes('--draft')) process.exit(3);",
       "const head = args[args.indexOf('--head')+1];",
       "const remote = child.execFileSync('git',['ls-remote','origin','refs/heads/'+head],{encoding:'utf8'});",
       "const body = fs.readFileSync(0,'utf8');",
       "const url='https://github.com/fixture/swarm/pull/1';",
       "const mode=fs.existsSync(path+'.response') ? fs.readFileSync(path+'.response','utf8') : 'lost';",
-      "fs.writeFileSync(path,JSON.stringify([{ url, state:mode==='closed' ? 'CLOSED' : 'OPEN',",
+      "fs.writeFileSync(path,JSON.stringify([{ url, isDraft:mode!=='ready', state:mode==='closed' ? 'CLOSED' : 'OPEN',",
       "  headRefName:head, baseRefName:args[args.indexOf('--base')+1],",
       "  headRefOid:remote.trim().split(/\\s/)[0], body, isCrossRepository:false }]));",
       "if (mode!=='lost') { console.log(mode==='wrong' ? url+'0' : url); process.exit(0); }",
@@ -707,21 +707,26 @@ test('two runners plan, recover a lease, verify Git work, and retry pull request
     // the same branch but no visible PR, as after an interrupted publish.
     let publishedHead: string | undefined;
     let visible = '';
-    for (const mode of ['closed', 'wrong', 'open']) {
+    for (const mode of ['closed', 'wrong', 'ready', 'open']) {
       await writeFile(pr + '.response', mode);
       if (mode === 'open') {
         const result = completionSchemas.deliver.parse(await publish());
         const [record] = JSON.parse(await readFile(pr, 'utf8'));
         assert.equal(result.url, record.url);
         assert.equal(result.sha, record.headRefOid);
-      } else await assert.rejects(publish(), mode === 'closed' ? /open pull request/ : /Could not confirm/);
+      } else {
+        const error = mode === 'closed' ? /open pull request/ : mode === 'ready' ? /Expected a draft/ : /Could not confirm/;
+        await assert.rejects(publish(), error);
+      }
       publishedHead ??= await head();
       assert.equal(await head(), publishedHead);
       visible = await readFile(pr, 'utf8');
       await rm(pr);
     }
     await rm(pr + '.response');
-    // The previous PR becomes visible while the checks are running.
+    // An owner marked the earlier draft ready for review. It becomes
+    // visible during checks and the runner must leave that choice alone.
+    visible = JSON.stringify([{ ...JSON.parse(visible)[0], isDraft: false }]);
     permissionChecks = 0;
     const appeared = completionSchemas.deliver.parse(await publish(async () => {
       if (++permissionChecks === 2) await writeFile(pr, visible);
@@ -730,7 +735,7 @@ test('two runners plan, recover a lease, verify Git work, and retry pull request
     assert.equal(await readFile(pr, 'utf8'), visible);
     await rm(pr);
     const fault = await complete(alpha, delivery);
-    assert.ok(!fault.ok && fault.error === 'Error: Open verified pull request failed (exit 1)', JSON.stringify(fault));
+    assert.ok(!fault.ok && fault.error === 'Error: Open draft pull request failed (exit 1)', JSON.stringify(fault));
     assert.doesNotMatch(JSON.stringify([await view(), await replay()]), /Simulated lost GitHub response|private-check-output/);
     assert.equal((await view()).project.phase, 'blocked');
     assert.equal((await request(path + '/retry', { jobId: delivery.job.id, attempt: 0 })).status, 409);

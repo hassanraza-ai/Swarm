@@ -1,3 +1,4 @@
+import { DeliveryPanel } from './delivery.js';
 import { unreadPosts } from './reading.js';
 import { directStaffing, comparisonAttempts } from '../shared/comparison.js';
 import { CompareOptions } from './compare-options.js';
@@ -359,14 +360,8 @@ function ProjectPage({ view, runners, workspace, refresh, room, updateRoom, empl
       <p>{revision.plan.summary}</p>
       <Button secondary onClick={() => setRevising(prev => !prev)}>Request changes</Button>
     </section>}
-    {project.delivery && ['Overview', 'Tasks'].includes(section) && <section className="panel decision delivery"><h2>{project.delivery.url ? 'Verified pull request' : 'Verified local branch'}</h2>
-      <p>Commit <code>{project.delivery.sha.slice(0, 8)}</code> was verified against <code>{project.delivery.base.slice(0, 8)}</code>.</p>
-      <ul>{project.delivery.checks.map((check, index) => <li key={index}>{check}</li>)}</ul>
-      {project.delivery.url ? <a className="button" href={project.delivery.url} target="_blank" rel="noreferrer">Review pull request ↗</a>
-        : <><p><code>{project.delivery.branch}</code></p>
-          {project.delivery.applied ? <p>Applied to the local target branch.</p> :
-            <Button disabled={busy} onClick={() => void action('apply')}>Apply to local branch</Button>}</>}
-    </section>}
+    {['Overview', 'Tasks'].includes(section) &&
+      <DeliveryPanel project={project} busy={busy} apply={() => void action('apply')}/>}
     {revising && <section className="panel"><h2>Request a revision</h2>
       <SetupFields employees={employees} runners={runners} workspace={workspace} setup={project.setup} busy={busy}
         onSubmit={(setup, feedback) => void action('revise', { setup, feedback })}/></section>}
