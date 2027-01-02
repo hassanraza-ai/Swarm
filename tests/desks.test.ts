@@ -378,3 +378,41 @@ test('a historical failure opens only the same live run, revision, task, assignm
   view.jobs[1].status = 'queued';
   equal(recoveryLinks(view, 2, frame).size, 0);
 });
+
+test('a failed transfer keeps its destination and employee on the same card', () => {
+  const view = fixture();
+  view.assignments = [{ id: 'sam', roleId: 'writer', name: 'Sam', title: 'Writer' }];
+  const other = { ...runner, id: 'other', name: 'Studio' };
+  const before = desksFor(view, [runner, other], 1)[1];
+  view.jobs[1] = { ...job, runnerId: other.id, adapter: 'replacement', status: 'failed', attempt: 2 };
+  view.project.phase = 'blocked';
+  const after = desksFor(view, [{ ...runner, revoked: true }, other], 1)[1];
+  equal(after.contact?.id, other.id);
+  equal(after.state, 'Blocked');
+  equal(after.adapter, 'replacement');
+  equal(after.current?.attempt, 2);
+  equal(after.cards[0].key, before.cards[0].key);
+  equal(after.cards[0].employeeId, 'sam');
+  equal(after.cards[0].runnerId, after.runner?.id);
+  equal(desksFor(view, [runner], 1)[1].runner, undefined);
+});
+
+test('mixed live and disconnected computers at one desk count only live work in either order', async () => {
+  const { teamWall } = await import('../src/web/wall.js');
+  const view = fixture();
+  Object.assign(view.revisions[0].plan.tasks[1], { role: 'writer', dependsOn: [] });
+  view.jobs.push({ ...job, id: 'edit-job', taskId: 'edit', runnerId: 'other' });
+  for (const disconnected of ['machine', 'other']) {
+    const computers = ['machine', 'other'].map(id => ({ ...runner, id, revoked: id === disconnected }));
+    const desks = desksFor(view, computers, 1);
+    const wall = teamWall(desks);
+    equal(wall.counts.Active, 1);
+    equal(wall.counts.Pending, 1);
+    equal(wall.stale, true);
+    equal(desks[1].state, 'Working');
+    equal(desks[1].contact?.revoked, false);
+    for (const item of wall.items) {
+      equal(item.status, item.card.runnerId === disconnected ? 'Lost contact' : 'running');
+    }
+  }
+});

@@ -77,7 +77,7 @@ export function Office({ desks, selected, select, tasks, discuss, zoomed, angle,
         <button type="button" className="text-link" onClick={() => open(booking)}>Open {booking.title} →</button>
       </div>}
       {active.current && !booking && active.state !== 'Status unknown' && <p><strong>{active.current.label}</strong>
-        {active.current.attempt > 0 && <> · {active.stopping || active.current.status === 'queued' || active.state === 'Offline'
+        {active.current.attempt > 0 && <> · {active.stopping || active.current.status !== 'running' || active.state === 'Offline'
           ? 'Last attempt' : 'Attempt'} {active.current.attempt}</>}</p>}
       {submission && <section className="decision" aria-label="Under review">
         <h3>Submitted changes</h3>

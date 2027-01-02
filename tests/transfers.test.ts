@@ -15,6 +15,7 @@ import * as workflow from '../src/server/workflow.js';
 import { manifest } from '../src/runner/config.js';
 import { agentModes, type Registration, type RunnerJob, type TransferSource } from '../src/shared/protocol.js';
 import { runUsage } from '../src/server/usage.js';
+import { roomCards, summarizeCard, type CardSummary } from '../src/shared/cards.js';
 import type { CompanyUsage, ProjectView, RunUsage } from '../src/shared/views.js';
 
 const reference = { name: 'demo', builtin: 'reference' } as const;
@@ -128,6 +129,25 @@ test('one reviewer spans five rooms, loses a lease and switches providers withou
     assert.equal(lost.job.input.employee?.id, person.id);
     const route = 'projects/' + first.project;
     const path = route + '/transfer';
+    // The company board and the room are independently queried. A transfer
+    // changes the machine and attempt, never the deep link or reviewer.
+    async function checkReview(runnerId: string, attempt: number, state: CardSummary['state']) {
+      const board: CardSummary[] = await send('board', undefined);
+      const cards = board.filter(card => card.projectId === first.project);
+      const detail: ProjectView = await send(route, undefined);
+      assert.deepEqual(cards, roomCards(detail).map(card => ({
+        ...summarizeCard(card), generation: detail.project.generation,
+      })));
+      assert.equal(cards.length, 1);
+      const card = cards[0];
+      assert.equal(card.key, first.revisionId + '/export');
+      assert.equal(card.desk, '$reviewer');
+      assert.equal(card.employeeId, person.id);
+      assert.equal(card.runnerId, runnerId);
+      assert.equal(card.attempt, attempt);
+      assert.equal(card.state, state);
+    }
+    await checkReview(first.id, 1, 'running');
     const source = { jobId: lost.job.id, attempt: 1, revisionId: first.revisionId, from: first.lead, status: 'queued' };
     await send(path + '/options', source, 409);
     const sourceControl = 'runners/' + first.id + '/control';
@@ -269,6 +289,7 @@ test('one reviewer spans five rooms, loses a lease and switches providers withou
     await send(sharing, { ...access, scope: shared.scope }, 409);
     await send(path, { ...choice, version: 2 });
     const current: ProjectView = await send(route, undefined);
+    await checkReview(target, 1, 'budget');
     assert.equal(current.project.budget?.held, 1);
     assert.equal(current.project.budget?.used, 9);
     assert.equal(current.events.filter(item => item.message.includes('Owner transferred')).length, 3);
@@ -278,6 +299,7 @@ test('one reviewer spans five rooms, loses a lease and switches providers withou
     await send(route + '/budget', { generation: 1, previous: 9, attempts: 10 });
     const retry = await claim(target);
     assert.ok(retry && retry.job.mode === 'review');
+    await checkReview(target, 2, 'running');
     assert.equal(retry.job.input.knowledge, undefined);
     assert.equal(retry.job.id, lost.job.id);
     assert.equal(retry.job.attempt, 2);

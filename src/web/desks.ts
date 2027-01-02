@@ -22,6 +22,7 @@ export function desksFor(view: ProjectView, runners: RunnerView[], now = Date.no
   const bookings = new Map(company.filter(card => card.projectId !== project.id &&
     card.employeeId && card.state === 'running').map(card => [card.employeeId, card]));
   const online = (runner?: RunnerView) => !!runner && !runner.revoked && now - Date.parse(runner.lastSeen) < 60_000;
+  const onlineComputers = new Set(runners.filter(online).map(r => r.id));
   const heldComputers = new Set(runners.filter(r => r.control?.paused && !r.revoked).map(r => r.id));
   const initial = project.setup.direct
     ? revision ? [] : [{ id: 'assignee', title: 'Assignee', agent: project.setup.lead }]
@@ -33,7 +34,12 @@ export function desksFor(view: ProjectView, runners: RunnerView[], now = Date.no
     const cards = all.filter(card => card.desk === id);
     const assigned = lead ? jobs.filter(row => ['delegate', 'draft', 'revise'].includes(row.mode))
       : cards.flatMap(card => card.job ? [card.job] : []);
-    const current = assigned.find(job => job.status === 'running') ?? assigned.find(job => job.status === 'queued');
+    // A role may have several jobs on different computers. Show live work
+    // first, then any unresolved lease. A failure still belongs to the
+    // computer that ran it, even after a transfer away from the plan default.
+    const running = assigned.filter(job => job.status === 'running');
+    const current = running.find(job => onlineComputers.has(job.runnerId) && !heldComputers.has(job.runnerId))
+      ?? running[0] ?? assigned.find(job => job.status === 'failed') ?? assigned.find(job => job.status === 'queued');
     const runner = runners.find(item => item.id === (current?.runnerId ?? agent.runnerId));
     const person = id === '$reviewer' ? view.reviewer : view.assignments?.find(item => item.roleId === id);
     const booking = !stale && person ? bookings.get(person.id) : undefined;
@@ -49,10 +55,10 @@ export function desksFor(view: ProjectView, runners: RunnerView[], now = Date.no
       : booking && current?.status === 'running' ? 'Checking assignment'
       : stopping ? 'Stop requested'
       : booking ? online(otherRunner) ? 'Booked elsewhere' : 'Lost contact'
+      : current?.status === 'failed' ? 'Blocked'
       : paused && current ? roomPaused ? 'Room paused' : 'Computer paused'
       : !online(runner) ? 'Offline'
       : current?.status === 'running' ? current.mode === 'review' ? 'Reviewing' : lead ? 'Planning' : 'Working'
-      : assigned.some(job => job.status === 'failed') ? 'Blocked'
       : cards.some(card => card.state === 'budget') ? 'Budget hold'
       : cards.some(card => card.state === 'paused') ? 'Paused'
       : cards.some(card => card.state === 'held') ? 'Held'
@@ -61,7 +67,7 @@ export function desksFor(view: ProjectView, runners: RunnerView[], now = Date.no
       : revision && !revision.approved && project.phase === 'review' ? 'Plan review' : 'Idle';
     const submission = state === 'Reviewing' && current?.taskId ? submittedWork(view, current.taskId) : undefined;
     const contact = booking ? otherRunner : runner;
-    return { id, booking, contact, submission, paused, roomPaused, heldComputers, stopping, title: person ? person.name + ' · ' + title : title, state, cards, current, runner, adapter: current?.adapter ?? agent.adapter };
+    return { id, booking, contact, submission, paused, roomPaused, heldComputers, onlineComputers, stopping, title: person ? person.name + ' · ' + title : title, state, cards, current, runner, adapter: current?.adapter ?? agent.adapter };
   });
 }
 export type Desk = ReturnType<typeof desksFor>[number];
@@ -74,7 +80,7 @@ export function officeStatus(desk: Desk, state: Desk['cards'][number]['state'], 
   if (state === 'queued' && paused) return desk.roomPaused ? 'Room paused' : 'Computer paused';
   if (state !== 'running') return state;
   if (paused) return 'Stop requested';
-  if (desk.state === 'Offline') return 'Lost contact';
+  if (!desk.onlineComputers.has(runnerId)) return 'Lost contact';
   if (desk.state === 'Checking assignment') return 'Checking assignment';
   return state;
 }
