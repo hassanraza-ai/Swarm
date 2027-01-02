@@ -445,7 +445,7 @@ function ProjectPage({ view, runners, workspace, refresh, room, updateRoom, empl
                 }}>
                 <option value="">Use plan role only</option>
                 {employees.map(person => <option key={person.id} value={person.id} disabled={person.paused}>
-                  {person.name} · {person.title}{person.paused ? ' · Paused' : ''}
+                  {person.name} · {person.title}{person.retired ? ' · Retired' : person.paused ? ' · Paused' : ''}
                 </option>)}
               </select>
             </label>}

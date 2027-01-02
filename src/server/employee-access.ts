@@ -7,7 +7,8 @@ import { requireCondition } from './errors.js';
 export async function readPolicy(db: Database, employee: string, attached = false) {
   const catalog = attached ? 'catalog.' : '';
   const { rows: [row] } = await db.query<{ rules: string | null; version: number | null }>(
-    `SELECT p.rules,p.version FROM ${catalog}employees e LEFT JOIN ${catalog}employee_policies p ON p.employee_id=e.id WHERE e.id=$1`, [employee]);
+    `SELECT p.rules,p.version FROM ${catalog}employees e LEFT JOIN ${catalog}employee_policies p ON p.employee_id=e.id WHERE e.id=$1
+      AND NOT EXISTS (SELECT 1 FROM ${catalog}employee_retirements WHERE employee_id=e.id)`, [employee]);
   if (!row) return null;
   return row.rules === null ? standardPolicy : employeePolicy.parse({ version: row.version, rules: JSON.parse(row.rules) });
 }

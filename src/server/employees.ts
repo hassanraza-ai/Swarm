@@ -17,6 +17,9 @@ export const directorySchema = `
   CREATE TABLE IF NOT EXISTS employee_pauses (
     employee_id uuid PRIMARY KEY REFERENCES employees(id)
   );
+  CREATE TABLE IF NOT EXISTS employee_retirements (
+    employee_id uuid PRIMARY KEY REFERENCES employees(id), retired_at timestamptz NOT NULL
+  );
   CREATE TABLE IF NOT EXISTS employee_history (
     id uuid PRIMARY KEY, employee_id uuid NOT NULL REFERENCES employees(id),
     action text NOT NULL, recorded_at timestamptz NOT NULL
@@ -39,13 +42,18 @@ export const staffingSchema = `
   );`;
 
 export async function directory(db: Database): Promise<Employee[]> {
-  return (await db.query<Employee>(
-    'SELECT e.id, e.name, e.title, e.manager_id AS "managerId", (p.employee_id IS NOT NULL) AS paused FROM employees e LEFT JOIN employee_pauses p ON p.employee_id=e.id ORDER BY e.name,e.id')).rows;
+  const { rows } = await db.query<Employee & { retirement: string | null }>(`
+    SELECT e.id,e.name,e.title,e.manager_id AS "managerId",(p.employee_id IS NOT NULL) AS paused,
+      r.employee_id AS retirement FROM employees e
+    LEFT JOIN employee_pauses p ON p.employee_id=e.id
+    LEFT JOIN employee_retirements r ON r.employee_id=e.id ORDER BY e.name,e.id`);
+  return rows.map(({ retirement, ...person }) => retirement ? { ...person, retired: true } : person);
 }
 
 export async function hire(db: Database, profile: Hire): Promise<Employee> {
   if (profile.managerId) {
-    const manager = await db.query('SELECT 1 FROM employees WHERE id=$1', [profile.managerId]);
+    const manager = await db.query(`SELECT 1 FROM employees WHERE id=$1 AND NOT EXISTS
+      (SELECT 1 FROM employee_retirements WHERE employee_id=$1)`, [profile.managerId]);
     requireCondition(manager.rowCount, 'Manager not found', 422);
   }
   // Only existing managers are selectable on creation, so a new hire cannot form a cycle.
@@ -120,6 +128,7 @@ export async function manageEmployee(db: Database, id: string, change: StaffActi
   const people = new Map((await directory(db)).map(person => [person.id, person]));
   const person = people.get(id);
   requireCondition(person, 'Employee not found', 404);
+  requireCondition(!person.retired, 'Restore this employee before changing assignments or reporting lines.');
   let action: string;
   if (change.type === 'pause') {
     if (change.preview) {
@@ -140,7 +149,7 @@ export async function manageEmployee(db: Database, id: string, change: StaffActi
       requireCondition(!seen.has(next), 'An employee cannot report to themselves or a member of their own reporting chain.', 422);
       seen.add(next);
       const manager = people.get(next);
-      requireCondition(manager, 'Manager not found', 422);
+      requireCondition(manager && !manager.retired, 'Select a current manager', 422);
       next = manager.managerId;
     }
     await db.query('UPDATE employees SET manager_id=$2 WHERE id=$1', [id, change.managerId]);

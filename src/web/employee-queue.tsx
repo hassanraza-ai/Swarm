@@ -25,7 +25,7 @@ export function EmployeeQueue({ selected, current, computers, refresh, close }: 
 
   // Keep the action the owner selected, even if another session changes
   // the employee's status while this dialog is open.
-  const changed = selected.id !== current.id || resume !== current.paused ||
+  const changed = current.retired || selected.id !== current.id || resume !== current.paused ||
     !!plan && (plan.employeeId !== selected.id || plan.paused !== resume);
   const blocked = saving || changed || !plan || !!error;
   const jobs = plan?.assignments ?? [];

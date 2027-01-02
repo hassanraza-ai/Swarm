@@ -1,3 +1,5 @@
+import { projectResponsibilities, retirement } from './retirement.js';
+import type { RetirementChange, Responsibility } from '../shared/retirement.js';
 import { Digest } from './digest.js';
 import { wikiGrantSchema } from './wiki-grants.js';
 import { advanceRoutine, dueProjects, routineSchema } from './routines.js';
@@ -373,6 +375,16 @@ export class LocalStore {
       assignments.push(...await this.use(pkg, db => employeeQueue(db, id), 'read'));
     }
     return assignments;
+  }
+
+  retirement(id: string, change?: RetirementChange) {
+    return this.serial(async () => {
+      const responsibilities: Responsibility[] = [];
+      for (const pkg of this.packages.values()) {
+        responsibilities.push(...await this.use(pkg, db => projectResponsibilities(db, id, true), 'read-with-catalog'));
+      }
+      return this.use(undefined, db => retirement(db, id, change, responsibilities), change ? 'write' : 'read');
+    });
   }
 
   previewEmployee(id: string) {

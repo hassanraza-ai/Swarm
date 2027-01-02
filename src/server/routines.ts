@@ -58,7 +58,7 @@ export async function readRoutine(db: Database, project: string, local: boolean)
 
 export async function changeRoutine(db: Database, project: string, local: boolean,
   change: z.infer<typeof routineChange>, now = Date.now()) {
-  const { scope, view: { generation, eligible, routine } } = await current(db, project, local);
+  const { room, scope, view: { generation, eligible, routine } } = await current(db, project, local);
   requireCondition(generation === change.generation && (routine?.version ?? null) === change.version,
     'The schedule or run changed. Refresh and try again.');
   if (change.action === 'stop') {
@@ -67,6 +67,9 @@ export async function changeRoutine(db: Database, project: string, local: boolea
     await appendEvent(db, project, generation, 'Owner stopped future proposals. Current work is unchanged.');
   } else {
     requireCondition(eligible && routine?.state !== 'active', 'Finish the current direct run and stop any active schedule.');
+    const retired = (await directory(db)).some(person => person.retired &&
+      (person.id === room.setup.direct?.employeeId || person.id === room.setup.direct?.compare?.employeeId));
+    requireCondition(!retired, 'Change the retired assignee before scheduling future work.');
     const date = Date.parse(change.due);
     requireCondition(date > now && date <= now + 366 * day, 'Choose a future start within one year.', 422);
     const due = new Date(date).toISOString();

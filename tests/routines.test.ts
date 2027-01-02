@@ -45,6 +45,8 @@ test('recurring direct proposals respect holds, coalesce missed dates and never 
     const read = () => store.transaction({ project, readOnly: 'with-catalog' }, db => readRoutine(db, project, true));
     const save = (input: object) => store.transaction({ project }, db =>
       changeRoutine(db, project, true, routineChange.parse(input), start));
+    assert.deepEqual((await store.retirement(brief.direct.employeeId)).responsibilities,
+      [{ id: project, name: brief.name, kind: 'project' }]);
     await assert.rejects(save(schedule), /Finish/);
     await store.transaction({ project }, db => delivered(db, project, false));
     await assert.rejects(save(schedule), /Finish/);
@@ -53,7 +55,14 @@ test('recurring direct proposals respect holds, coalesce missed dates and never 
       { due: new Date(start).toISOString() }, { due: new Date(start + 367 * day).toISOString() }]) {
       await assert.rejects(save({ ...schedule, ...change }));
     }
+    const employeeId = brief.direct.employeeId;
+    const beforeSchedule = await store.retirement(employeeId);
+    assert.deepEqual(beforeSchedule.responsibilities, []);
     const initial = await save(schedule);
+    const scheduled = await store.retirement(employeeId);
+    assert.deepEqual(scheduled.responsibilities, [{ id: project, name: brief.name, kind: 'schedule' }]);
+    await assert.rejects(store.retirement(employeeId, { retired: true, confirm: true, preview: beforeSchedule.preview }), /changed/);
+    await assert.rejects(store.retirement(employeeId, { retired: true, confirm: true, preview: scheduled.preview }), /Resolve/);
     await assert.rejects(save(schedule), /changed/);
     await store.prepareRoutines(start);
     assert.deepEqual(await read(), initial);

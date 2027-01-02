@@ -1,3 +1,5 @@
+import type { RetirementPreview } from '../src/shared/retirement.js';
+import type { EmployeePolicy } from '../src/shared/employee-policy.js';
 import { runOutcomes } from '../src/shared/outcomes.js';
 import type { HistoryPage } from '../src/shared/history.js';
 import { roomCards, summarizeCard, type CardSummary } from '../src/shared/cards.js';
@@ -14,7 +16,7 @@ import { hire, manageEmployee } from '../src/server/employees.js';
 import { copyPackage, verifyBackup } from '../src/server/recovery.js';
 import { createApp } from '../src/server/app.js';
 import { LocalStore, localRunnerId } from '../src/server/local-store.js';
-import { agentModes, type ProjectSetup, type RunnerJob, type TownHallPost } from '../src/shared/protocol.js';
+import { agentModes, type Employee, type ProjectSetup, type RunnerJob, type TownHallPost } from '../src/shared/protocol.js';
 import type { ProjectView } from '../src/shared/views.js';
 import { checked } from '../src/runner/process.js';
 import { startTownHall } from '../src/runner/town-hall.js';
@@ -724,6 +726,65 @@ test('a busy local room yields the next available slot to another ready room', a
     assert.equal((await app.claim())?.job.project.id, paths[1]);
     assert.equal((await app.claim())?.job.project.id, paths[0]);
     assert.equal(await app.claim(), null);
+  } finally {
+    await app.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('retirement checks live obligations and retains identity, restrictions and history through restoration', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'swarm-retirement-'));
+  let app = await serve(root, join(root, 'runner'));
+  try {
+    const add = (name: string, managerId?: string) =>
+      app.call<{ id: string }>('/employees', { name, title: 'Agent', managerId });
+    const leader = await add('Mira'), sam = await add('Sam', leader.id);
+    const path = '/employees/' + sam.id;
+    const review = () => app.call<RetirementPreview>(path + '/retirement');
+    const request = (preview: string, retired = true) => ({ preview, retired, confirm: true });
+    const permissions = await app.call<EmployeePolicy>(path + '/permissions');
+    permissions.rules.review = false;
+    const saved = await app.call<EmployeePolicy>(path + '/permissions', permissions);
+    const clean = await review();
+    assert.deepEqual(clean.responsibilities, []);
+    const report = await add('Eli', sam.id);
+    const roster = { name: 'Research', director: sam.id, members: [sam.id] };
+    const group = await app.call<{ id: string; version: number }>('/departments', { type: 'create', roster });
+    const draft = { name: 'Tests', members: [leader.id], reviewerId: sam.id };
+    const team = await app.call<{ id: string }>('/team-templates', draft);
+    const blocked = await review();
+    assert.deepEqual(blocked.responsibilities.map(x => x.kind), ['department', 'report', 'team']);
+    for (const entry of [clean, blocked]) {
+      assert.equal((await app.request(path + '/retirement', request(entry.preview))).status, 409);
+    }
+    await app.call('/departments', { type: 'archive', ...group });
+    await app.call('/employees/' + report.id + '/manage', { type: 'report', managerId: leader.id });
+    await app.call('/team-templates/' + team.id + '/remove', {});
+    const pending = request((await review()).preview);
+    assert.equal((await app.request(path + '/retirement', { ...pending, confirm: false })).status, 422);
+    const outcomes = await Promise.all([1, 2].map(() => app.request(path + '/retirement', pending)));
+    assert.deepEqual(outcomes.map(response => response.status).sort(), [200, 409]);
+    await app.close();
+    app = await serve(root, join(root, 'runner'));
+    const find = async () => (await app.call<Employee[]>('/employees'))
+      .find(item => item.id === sam.id)!;
+    assert.deepEqual(await find(), { id: sam.id, name: 'Sam', title: 'Agent', managerId: null, paused: true, retired: true });
+    const resume = { type: 'pause', paused: false };
+    assert.equal((await app.request(path + '/manage', resume)).status, 409);
+    assert.equal((await app.request(path + '/permissions', saved)).status, 404);
+    assert.equal((await app.request('/employees', { name: 'New', title: 'Writer', managerId: sam.id })).status, 422);
+    assert.equal((await app.request('/departments', { type: 'create', roster })).status, 422);
+    assert.equal((await app.request('/team-templates', draft)).status, 422);
+    await app.call(path + '/retirement', request((await review()).preview, false));
+    assert.equal((await find()).paused, true);
+    assert.deepEqual(await app.call(path + '/permissions'), saved);
+    await app.call(path + '/manage', resume);
+    assert.equal((await find()).paused, false);
+    assert.equal((await app.request(path + '/retirement', pending)).status, 409);
+    const history = await app.call<{ action: string }[]>(path + '/history');
+    assert.equal(history.filter(row => row.action.startsWith('Retired')).length, 1);
+    assert.ok(history.some(row => row.action.includes('Previously reported to Mira')));
+    assert.ok(history.some(row => row.action.includes('Restored')));
   } finally {
     await app.close();
     await rm(root, { recursive: true, force: true });

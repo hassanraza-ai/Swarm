@@ -1,3 +1,5 @@
+import { retirement } from './retirement.js';
+import { retirementChange } from '../shared/retirement.js';
 import { discussionPage } from './town-hall.js';
 import { Digest } from './digest.js';
 import { readSharing, changeSharing, sharingChange } from './wiki-grants.js';
@@ -334,6 +336,15 @@ export function createApp(db: Pool | LocalStore, options: Options) {
   owner.post('/employees/:id/permissions', async (req, res) => {
     const person = id.parse(req.params.id), change = employeePolicy.parse(req.body);
     res.json(await act(db => savePolicy(db, person, change)));
+  });
+  owner.get('/employees/:id/retirement', async (req, res) => {
+    const person = id.parse(req.params.id);
+    res.json(local ? await local.retirement(person) : await act(db => retirement(db, person)));
+  });
+  owner.post('/employees/:id/retirement', async (req, res) => {
+    const person = id.parse(req.params.id), change = retirementChange.parse(req.body);
+    const result = local ? await local.retirement(person, change) : await act(db => retirement(db, person, change));
+    res.json({ retired: result.retired });
   });
   owner.get('/employees/:id/impact', async (req, res) => {
     const person = id.parse(req.params.id);

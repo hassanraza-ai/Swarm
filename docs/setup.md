@@ -369,6 +369,19 @@ Choose **Resume assignments** to review the queue again. **Confirm resume** lets
 
 The employee directory stays with the workspace. A portable project includes the ID, name and position of assigned specialists in approved work, along with their Town Hall contributions. Reopening it elsewhere does not import the full directory or change historic authorship. A new plan requires a fresh staffing decision.
 
+### Retire or restore an employee
+
+In the desktop app or signed-in browser, open **People**, select the employee and choose **Retire employee**. Review the open workspace before confirming. A pending review can keep an employee on a project even when their queue is empty.
+
+- Finish active work or request a revised plan and approve the replacement staffing. A computer transfer keeps the same employee.
+- Stop recurring proposals for their direct assignments. Move direct reports to another manager and update department rosters and saved teams.
+- **Remove saved team** deletes the named template for the workspace after a separate confirmation. Existing assignments and employees stay in place. Cancelling retirement later does not restore a deleted template.
+- Choose **Refresh preview** after making changes. The coordinator checks again when you select **Confirm retirement**.
+
+Retirement ends the reporting link and prevents new jobs. The directory keeps the employee’s ID, activity history, saved permissions and prior contributions. Closed or unavailable project folders are outside the local preview. Reopen relevant packages first. Opening a package later cannot reactivate a retired employee.
+
+To bring the employee back, choose **Restore employee** and **Confirm restoration**. They report to the owner and stay paused. Review their manager and permissions before choosing **Resume assignments**. Restoring the employee leaves existing project approvals unchanged.
+
 ### Manage a department across projects
 
 From the desktop app or a signed-in browser, open **People → New department**. Pick a unique name, a director and up to 100 members including the director. Select **Save department**. A specialist can belong to multiple departments. Each still has one assignment slot across the workspace. Assign the person to a project in **Plan** as usual.

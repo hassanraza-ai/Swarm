@@ -114,6 +114,12 @@ test('one reviewer spans five rooms, loses a lease and switches providers withou
       const { revisions }: ProjectView = await send('projects/' + project, undefined);
       const room = { project: project as string, revisionId: revisions[0].id, lead };
       await send('projects/' + project + '/approve', { revisionId: room.revisionId, review: { ...lead, employeeId: person.id } });
+      // An approved reviewer has obligations before the first submission.
+      const reviewScope = await send('employees/' + person.id + '/retirement', undefined);
+      assert.equal(reviewScope.responsibilities.length, i + 1);
+      await send('employees/' + person.id + '/retirement', {
+        retired: true, confirm: true, preview: reviewScope.preview,
+      }, 409);
       const item = await claim(id);
       assert.ok(item?.job.mode === 'implement');
       const sha = String(i + 1).repeat(40);
@@ -194,6 +200,8 @@ test('one reviewer spans five rooms, loses a lease and switches providers withou
     const { code } = await send('phones/code', {}, 201);
     const { credential } = await send('phone/connect', { code, name: 'Test phone' }, 201, phone);
     const ownerPhone = { ...phone, Authorization: 'Bearer ' + credential };
+    await send('phone/' + employeePath + '/retirement', undefined, 403, ownerPhone);
+    await send(employeePath + '/retirement', undefined, 401, auth(first.id));
     const pausedEmployee = { type: 'pause', paused: true };
     await send(manage, { ...pausedEmployee, preview: active.preview }, 409);
     assert.deepEqual(await send('phone/' + impact, undefined, 200, ownerPhone), await send(impact, undefined));
@@ -258,6 +266,20 @@ test('one reviewer spans five rooms, loses a lease and switches providers withou
     const guide = 'runbooks/' + employee;
     await send(guide + '/search', {}, 401, auth(first.id));
     const stranger = await send('employees', { name: 'Other', title: 'Author' }, 201);
+    // A different employee with no obligations can be retired while all
+    // five rooms remain live. Restoration must not resume assignments.
+    const idle = 'employees/' + stranger.id;
+    const lifecycle = idle + '/retirement';
+    const retire = { confirm: true, retired: true, preview: (await send(lifecycle, undefined)).preview };
+    await send('phone/' + lifecycle, retire, 403, ownerPhone);
+    await send(lifecycle, retire);
+    await migrate(pool);
+    await send(idle + '/manage', { type: 'pause', paused: false }, 409);
+    const archived = await send(lifecycle, undefined);
+    assert.equal(archived.retired, true);
+    await send(lifecycle, { confirm: true, retired: false, preview: archived.preview });
+    assert.equal((await send(idle + '/impact', undefined)).paused, true);
+    await send(lifecycle, retire, 409);
     const otherBook = 'employee-' + stranger.id;
     const createPage = async (book: string) => {
       const path = 'runbooks/' + book;

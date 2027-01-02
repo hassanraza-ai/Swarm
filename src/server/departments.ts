@@ -40,7 +40,7 @@ export async function changeDepartment(db: Database, change: z.infer<typeof depa
   const label = next?.name.normalize('NFKC').toLowerCase() ?? null;
   const department = previous?.id ?? randomUUID();
   if (next) {
-    const people = new Set((await directory(db)).map(person => person.id));
+    const people = new Set((await directory(db)).filter(person => !person.retired).map(person => person.id));
     requireCondition(next.members.every(member => people.has(member)), 'Select current workspace employees.', 422);
     requireCondition(!groups.some(group => group.id !== department && group.name.normalize('NFKC').toLowerCase() === label),
       'A department already uses this name.');

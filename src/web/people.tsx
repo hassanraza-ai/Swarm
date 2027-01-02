@@ -1,3 +1,4 @@
+import { Retirement } from './retirement.js';
 import { EmployeeQueue } from './employee-queue.js';
 import { StarterTeams } from './starter-team.js';
 import { StaffReport } from './staff-usage.js';
@@ -17,6 +18,7 @@ function Employment({ person, employees, refresh, computers, rosterVersion }: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [revision, setRevision] = useState(0);
+  const [retirement, setRetirement] = useState<Employee>();
   const [review, setReview] = useState<Employee>();
   const [entries, setEntries] = useState<Entry[]>();
   const path = '/employees/' + person.id;
@@ -25,7 +27,7 @@ function Employment({ person, employees, refresh, computers, rosterVersion }: {
     void api<Entry[]>(path + '/history').then(events => { if (active) setEntries(events); },
       () => { if (active) setError('Could not read employee history.'); });
     return () => { active = false; };
-  }, [path, person.paused, person.managerId, revision, rosterVersion]);
+  }, [path, person.paused, person.retired, person.managerId, revision, rosterVersion]);
   async function change(action: StaffAction) {
     setBusy(true);
     setError('');
@@ -36,22 +38,28 @@ function Employment({ person, employees, refresh, computers, rosterVersion }: {
     finally { setBusy(false); }
   }
   return <div className="employment">
-    <label>Manager for {person.name}
-      <select value={person.managerId ?? ''} disabled={busy}
-        onChange={event => void change({ type: 'report', managerId: event.target.value || null })}>
-        <option value="">Owner</option>
-        {employees.filter(other => other.id !== person.id).map(other =>
-          <option key={other.id} value={other.id}>{other.name} · {other.title}</option>)}
-      </select>
-    </label>
-    <p>Pausing lets current work finish. New and queued assignments wait across all rooms.</p>
-    <button className="button secondary" disabled={busy} aria-haspopup="dialog" onClick={() => setReview(person)}>
-      {person.paused ? 'Resume assignments' : 'Pause assignments'}
-    </button>
+    {person.retired ? <p>Retired · Assignments are off. History stays available.</p> : <>
+      <label>Manager for {person.name}
+        <select value={person.managerId ?? ''} disabled={busy}
+          onChange={event => void change({ type: 'report', managerId: event.target.value || null })}>
+          <option value="">Owner</option>
+          {employees.filter(other => !other.retired && other.id !== person.id).map(other =>
+            <option key={other.id} value={other.id}>{other.name} · {other.title}</option>)}
+        </select>
+      </label>
+      <p>Pausing lets current work finish. New and queued assignments wait across all rooms.</p>
+      <button className="button secondary" disabled={busy} aria-haspopup="dialog" onClick={() => setReview(person)}>
+        {person.paused ? 'Resume assignments' : 'Pause assignments'}
+      </button>
+    </>}
     {error && <p className="error" role="alert">{error}</p>}
     {review && <EmployeeQueue selected={review} current={person} computers={computers}
       refresh={refresh} close={() => setReview(undefined)}/>}
-    {!native && <Permissions employee={person.id} computers={computers} onSave={() => setRevision(value => value + 1)}/>}
+    {!native && !person.retired && <Permissions employee={person.id} computers={computers} onSave={() => setRevision(value => value + 1)}/>}
+    {!native && <button className="text-link" disabled={busy} aria-haspopup="dialog" onClick={() => setRetirement(person)}>
+      {person.retired ? 'Restore employee' : 'Retire employee'}
+    </button>}
+    {retirement && <Retirement selected={retirement} current={person} refresh={refresh} close={() => setRetirement(undefined)}/>}
     {!!entries?.length && <details><summary>Recent changes</summary>
       {entries.map(entry => <p key={entry.id}>{entry.action} · {new Date(entry.recordedAt).toLocaleString()}</p>)}
     </details>}
@@ -62,6 +70,7 @@ export function People({ employees, hire, refresh, queue, computers }: {
   computers: RunnerView[];
   employees: Employee[]; hire: (profile: Hire) => Promise<void>; queue: (id: string, department?: string) => void; refresh: () => Promise<void>;
 }) {
+  const current = employees.filter(person => !person.retired);
   const [notice, notify] = useState('');
   const [rosterVersion, changed] = useState(0);
   const [selected, select] = useState('');
@@ -84,8 +93,8 @@ export function People({ employees, hire, refresh, queue, computers }: {
             <button className="hall-person" aria-expanded={selected === employee.id}
               onClick={() => select(selected === employee.id ? '' : employee.id)}>
             <span className="hall-avatar" aria-hidden="true">{employee.name.slice(0, 2)}</span>
-            <span><strong>{employee.name}</strong><small>{employee.title} · Reports to {manager?.name ?? 'Owner'}</small></span>
-            <small>{employee.paused ? 'Paused' : 'Manage'} {selected === employee.id ? '−' : '+'}</small>
+            <span><strong>{employee.name}</strong><small>{employee.title}{!employee.retired && ' · Reports to ' + (manager?.name ?? 'Owner')}</small></span>
+            <small>{employee.retired ? 'Retired' : employee.paused ? 'Paused' : 'Manage'} {selected === employee.id ? '−' : '+'}</small>
             </button>
             {selected === employee.id && <>
               <button className="text-link" onClick={() => queue(employee.id)}>View assignments across rooms →</button>
@@ -113,7 +122,7 @@ export function People({ employees, hire, refresh, queue, computers }: {
           <label>Name<input name="name" required maxLength={100} placeholder="Atlas"/></label>
           <label>Position<input name="title" required maxLength={100} placeholder="Backend engineer"/></label>
           <label>Reports to<select name="manager"><option value="">Owner</option>
-            {employees.map(employee => <option key={employee.id} value={employee.id}>{employee.name} · {employee.title}</option>)}
+            {current.map(employee => <option key={employee.id} value={employee.id}>{employee.name} · {employee.title}</option>)}
           </select></label>
           {error && <p role="alert">{error}</p>}
           <button className="button" disabled={busy}>Hire employee</button>
@@ -121,6 +130,6 @@ export function People({ employees, hire, refresh, queue, computers }: {
       </section>
     </div>
     <StaffReport/>
-    <Departments employees={employees} queue={id => queue('', id)} changed={() => changed(v => v + 1)}/>
+    <Departments employees={current} queue={id => queue('', id)} changed={() => changed(v => v + 1)}/>
   </>;
 }
