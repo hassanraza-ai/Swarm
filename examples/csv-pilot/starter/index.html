@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Project reports · Swarm pilot</title>
+<style>
+  * {box-sizing: border-box}
+  body {margin: 8vh auto; max-width: 46rem; padding: 0 1rem; background: #f4f5ef; color: #1e3734; font: 1rem/1.5 system-ui}
+  header {display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 1rem}
+  h1 {font-size: 2.1rem; letter-spacing: -.05em; margin: 0}
+  p {font-weight: 600; font-size: .8rem; letter-spacing: .13em; color: #40645b}
+  button {background: #115940; color: white; border: none; border-radius: .5rem; font: inherit; padding: .65rem 1rem; cursor: pointer}
+  button:focus-visible {outline: 3px solid #bc623c; outline-offset: 3px}
+  table {width: 100%; text-align: left; margin-top: 1.5rem; border-spacing: 0; background: white; border-radius: .8rem}
+  td,th {padding: 1rem .75rem; border-bottom: 1px solid #dde4df; white-space: pre-line}
+  th {color: #536e66; font-size: .85rem}
+  tr:last-child td {border: 0}
+  td:last-child,th:last-child {text-align: right}
+</style>
+<main>
+  <p>SWARM &nbsp; / &nbsp; PILOT</p>
+  <header><h1>Project reports</h1><button hidden type="button">Export CSV</button></header>
+  <table aria-label="Project reports">
+    <thead><tr><th>Project</th><th hidden>Internal ID</th><th>Lead</th><th>Tasks</th></tr></thead>
+    <tbody>
+      <tr><td>Search, v2</td><td hidden>internal-410</td><td>Ana "AJ"</td><td>3</td></tr>
+      <tr><td>UI&#10;refresh</td><td hidden>internal-411</td><td>Chloé</td><td>0</td></tr>
+      <tr><td>=1+2</td><td hidden>internal-412</td><td></td><td>1</td></tr>
+    </tbody>
+  </table>
+</main>
+<script src="export.js"></script>
+</html>

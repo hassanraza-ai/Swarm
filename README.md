@@ -4,7 +4,7 @@
   <img src="docs/assets/swarm-project-cover.svg" width="1200" alt="Swarm: plan, run and deliver agent work in one portable project.">
 </p>
 
-<p align="center"><strong>A local workspace for coding agents that can pick up where you left off.</strong></p>
+<p align="center"><strong>Manage AI employees across project rooms, from the first question to a verified delivery.</strong></p>
 
 <p align="center">
   <a href="https://github.com/hassanraza-ai/Swarm/actions/workflows/desktop.yml">Desktop builds</a>
@@ -68,6 +68,10 @@ To use the built-in Codex adapter, install Git and sign in to the Codex CLI on t
 To try the workflow with deterministic fixture tasks instead, set
 `SWARM_LOCAL_ADAPTER=reference` before starting Swarm. For example, in a POSIX
 shell: `SWARM_LOCAL_ADAPTER=reference npm start`.
+
+### Try a complete delivery offline
+
+After building, run `node examples/csv-pilot/rehearse.mjs ../swarm-pilot` with a new destination. Open `../swarm-pilot/delivered/index.html` and choose **Export CSV**. The [reports pilot](examples/csv-pilot/README.md) uses a scripted owner, developer and reviewer. It leaves a closed project you can inspect and makes no GitHub or model requests. The guide also covers a separate private two-PC test.
 
 ## Try the handoff
 
