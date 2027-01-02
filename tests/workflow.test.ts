@@ -645,6 +645,11 @@ test('two runners plan, recover a lease, verify Git work, and retry pull request
     assert.equal(published.at(-1)?.reconcile, true);
     assert.equal((await view()).threads?.filter(row => row.state === 'confirmed').length, 3);
     const delivery = await next(alpha, 'deliver');
+    const mismatch = await request(jobPath(delivery, 'complete'), { lease: delivery.lease, ok: true,
+      result: { sha: 'a'.repeat(40), base: delivery.job.project.base, branch: 'swarm/' + id + '/1/integration',
+        url: 'https://github.com/fixture/swarm/pull/1', checks: ['node --version'] } }, alpha.token);
+    assert.equal(mismatch.status, 422);
+    assert.equal((await view()).project.phase, 'verifying');
     await writeFile(pr + '.broken', '');
     await assert.rejects(perform(delivery.job, alpha.config, { signal: AbortSignal.timeout(10_000),
       progress: () => {}, confirmLease: async () => {} }),

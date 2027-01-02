@@ -164,6 +164,8 @@ For a **Managed project**, choose its repository, target branch, objective, and 
 
 For a deterministic demonstration in a disposable repository, initialize a runner with `--reference` after the server URL. When the lead asks whether it can add demonstration files, answer **Yes**. The reference adapter produces two independent tasks, a dependent handoff, and a verification command. Using two reference runners exercises cross-machine scheduling.
 
+The coordinator checks that the publisher reports this run’s integration branch and the approved verification labels in order. Each label displays up to 100 characters. These checks catch inconsistent reports. You still need to trust the computer that executes the commands and review the exact commit on GitHub before merging.
+
 ### Recover an interrupted pull request
 
 If the publishing runner lost the response while opening a pull request, check the integration branch on GitHub before retrying delivery. Keep the task branches and the first line of the pull request description intact. Retry runs the approved verification commands again. Review their side effects before retrying.

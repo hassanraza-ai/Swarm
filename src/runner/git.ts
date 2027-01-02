@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { access, mkdir, mkdtemp, rename, rm } from 'node:fs/promises';
 import { basename, isAbsolute, join } from 'node:path';
 import { z } from 'zod';
+import { verificationLabels } from '../shared/plan-check.js';
 import { adapterJob, completionSchemas, sha, type Commit, type RunnerJob, type TownHallConnection, type TownHallMessage } from '../shared/protocol.js';
 import { checkTaskTree } from './task-privacy.js';
 import { runAdapter } from './adapter.js';
@@ -147,7 +148,7 @@ export async function perform(job: RunnerJob, config: Config, options: RunOption
       if (!plan) throw new Error('Delivery requires an approved plan');
       const head = prefix + '/integration';
       const destination = 'refs/heads/' + head;
-      const checkNames = plan.checks.map(check => [check.executable, ...check.args].join(' ').slice(0, 100).trim());
+      const checkNames = verificationLabels(plan);
       // Look up the whole branch, including closed and retargeted PRs. A retry
       // must not create a second PR or replace an existing one.
       const list = async () => {
