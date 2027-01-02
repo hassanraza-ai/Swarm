@@ -159,12 +159,25 @@ export async function perform(job: RunnerJob, config: Config, options: RunOption
       };
       await confirmLease();
       const existing = isLocal ? undefined : await list(base);
-      const confirmRefs = async (expected: string, targetSha: string) => {
-        const refs = (await git(['ls-remote', '--refs', origin, target, destination], 'Check pull request branches')).split(/\r?\n/);
-        if (!refs.includes(expected + '\t' + destination)) throw new Error('Integration branch changed. Inspect the pull request.');
-        if (!refs.includes(targetSha + '\t' + target)) throw new Error('Pull request target changed. Request a new revision.');
+      const readRefs = async () => {
+        const refs = (await git(['ls-remote', '--refs', origin, target, destination], 'Check delivery branches')).split(/\r?\n/);
+        const lookupRef = (name: string) => refs.find(line => line.endsWith('\t' + name))?.split('\t')[0];
+        return { target: sha.parse(lookupRef(target)), integration: sha.optional().parse(lookupRef(destination)) };
       };
-      if (existing) await confirmRefs(existing.headRefOid, base);
+      const changed = 'Integration branch changed. Inspect the branch before retrying.';
+      const moved = 'Delivery target changed. Request a new revision.';
+      const confirmRefs = async (expected: string, targetSha: string) => {
+        const refs = await readRefs();
+        if (refs.integration !== expected) throw new Error(changed);
+        if (refs.target !== targetSha) throw new Error(moved);
+      };
+      // An interrupted publication may leave a branch without a visible PR.
+      // Never replace that branch. Rebuild the approved history and reuse its
+      // exact commit only when it passes the same validation as a recovered PR.
+      const initial = await readRefs();
+      const prior = initial.integration;
+      if (existing && prior !== existing.headRefOid) throw new Error(changed);
+      if ((prior || input.reviewedBase) && initial.target !== base) throw new Error(moved);
       const confirmDelivery = async (url: string, integrated: string, targetSha: string) => {
         await confirmLease();
         const current = await list(targetSha);
@@ -175,26 +188,26 @@ export async function perform(job: RunnerJob, config: Config, options: RunOption
         return completionSchemas.deliver.parse({ url, branch: head, sha: integrated, base: targetSha, checks: checkNames });
       };
 
-      let candidate = base;
+      let candidate = initial.target;
       for (let pass = 0; pass < 3; pass++) {
         await download(candidate);
         await work(['reset', '--hard', candidate], 'Reset integration worktree');
         await work(['clean', '-ffdx'], 'Clean integration worktree');
         await apply(input.commits);
         let integrated = sha.parse(await work(['rev-parse', 'HEAD'], 'Resolve integration commit'));
-        if (existing) {
+        if (prior) {
           // Cherry-picks can differ in committer timestamp. Compare the tree at
           // every step and require one linear path from the same base.
-          await download(existing.headRefOid);
+          await download(prior);
           const history = (revision: string) => work(['log', '--first-parent', '--no-show-signature', '--no-notes',
             '--format=%T %P', '--max-count=' + input.commits.length, revision], 'Inspect integration history');
           const expected = await history(integrated);
-          const actual = await history(existing.headRefOid);
+          const actual = await history(prior);
           if (!matchesIntegration(expected, actual, input.commits.length, candidate)) {
-            throw new Error('Pull request does not match the approved integration. Request a new revision.');
+            throw new Error('Existing branch does not match the approved integration. Request a new revision.');
           }
-          integrated = existing.headRefOid;
-          await work(['reset', '--hard', integrated], 'Check out recovered pull request');
+          integrated = prior;
+          await work(['reset', '--hard', integrated], 'Check out recovered integration');
         }
         for (const [index, check] of plan.checks.entries()) {
           progress('Running check ' + (index + 1) + ' · ' + check.executable);
@@ -207,28 +220,30 @@ export async function perform(job: RunnerJob, config: Config, options: RunOption
           throw new Error('Verification changed tracked files or the integration commit');
         }
         if (existing) return await confirmDelivery(existing.url, integrated, candidate);
-        const afterChecks = await lookup(target);
-        if (afterChecks !== candidate) {
-          if (input.reviewedBase) throw new Error('Reviewed base changed during checks. Request a new revision.');
-          candidate = afterChecks;
+        await confirmLease();
+        const afterChecks = await readRefs();
+        if (afterChecks.integration !== prior) throw new Error(changed);
+        if (afterChecks.target !== candidate) {
+          if (prior || input.reviewedBase) throw new Error(moved);
+          candidate = afterChecks.target;
           progress('Target moved during verification. Integrating again.');
           continue;
         }
 
-        await confirmLease();
-        const previous = await git(['ls-remote', '--heads', origin, destination], 'Inspect integration branch');
-        const expected = previous ? sha.parse(previous.split(/\s/)[0]) : '';
-        await work(['push', '--force-with-lease=' + destination + ':' + expected, origin, integrated + ':' + destination],
-          'Publish verified integration branch');
-        const beforePr = await lookup(target);
-        if (beforePr !== candidate) {
-          if (input.reviewedBase) throw new Error('Reviewed base changed before publication. Request a new revision.');
-          candidate = beforePr;
-          progress('Target moved before publication. Integrating again.');
-          continue;
+        if (!prior) {
+          // An empty expected value enforces creation only, even if a concurrent
+          // writer just created the branch at an ancestor of this commit.
+          await work(['push', '--force-with-lease=' + destination + ':', origin, integrated + ':' + destination],
+            'Create verified integration branch');
         }
-        if (isLocal) return { url: null, branch: head, sha: integrated, base: candidate, checks: checkNames };
+        if (isLocal) {
+          await confirmRefs(integrated, candidate);
+          return { url: null, branch: head, sha: integrated, base: candidate, checks: checkNames };
+        }
         await confirmLease();
+        const appeared = await list(candidate);
+        if (appeared) return await confirmDelivery(appeared.url, integrated, candidate);
+        await confirmRefs(integrated, candidate);
         const taskSummary = input.commits.map(commit => '- ' + commit.task + ' · ' +
           commit.summary.replace(/\s+/g, ' ').slice(0, 240) + ' (' + commit.sha.slice(0, 8) + ')').join('\n');
         const body = [

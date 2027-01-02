@@ -170,6 +170,8 @@ The coordinator checks that the publisher reports this run’s integration branc
 
 After opening a pull request, the runner reads it back and checks its URL, open state, verification record, target and integration commit before reporting delivery. If the publishing runner lost the response while opening a pull request, check the integration branch on GitHub before retrying delivery. Keep the task branches and the first line of the pull request description intact. Retry runs the approved verification commands again. Review their side effects before retrying.
 
+An interruption can leave a published branch without a pull request. On retry, Swarm rebuilds the approved changes and compares every intermediate tree with the existing branch. A match lets it rerun checks on the original commit. A mismatch stops publication and preserves the branch. The same rule protects local integration branches. If the target moved after publication, inspect the existing branch and request a new revision.
+
 When a pull request exists, the updated runner requires one open pull request in the project repository for that integration branch. It rebuilds the approved changes in order from the current target, compares each intermediate Git tree, reruns checks on the pull request commit and confirms both branches again. Recovery leaves the existing pull request and branch untouched.
 
 If the target moved, a task branch disappeared or the pull request changed, inspect the original work before requesting a new revision. Check GitHub directly for closed or merged work. Swarm cannot infer a successful delivery from a closed pull request.

@@ -684,11 +684,29 @@ test('two runners plan, recover a lease, verify Git work, and retry pull request
     pinned.input.reviewedBase = initial;
     await assert.rejects(perform(pinned, alpha.config, { signal: AbortSignal.timeout(10_000),
       progress: () => {}, confirmLease: async () => {} }), /Reviewed base changed/);
-    // A successful CLI exit alone cannot confirm the new PR. Reset only
-    // the simulated GitHub state between these independent create responses.
-    const publish = () => perform(delivery.job, alpha.config, {
-      signal: AbortSignal.timeout(10_000), progress: () => {}, confirmLease: async () => {},
+    const integrationRef = 'refs/heads/swarm/' + id + '/1/integration';
+    const remoteGit = (...args: string[]) => git(['--git-dir=' + remote, ...args]);
+    const head = () => remoteGit('rev-parse', integrationRef);
+    const publish = (confirmLease = async () => {}) => perform(delivery.job, alpha.config, {
+      signal: AbortSignal.timeout(10_000), progress: () => {}, confirmLease,
     });
+    // No visible PR does not mean the publisher owns an existing branch.
+    await remoteGit('update-ref', integrationRef, initial);
+    await assert.rejects(publish(), /approved integration/);
+    assert.equal(await head(), initial);
+    await remoteGit('update-ref', '-d', integrationRef, initial);
+    let permissionChecks = 0;
+    await assert.rejects(publish(async () => {
+      if (++permissionChecks === 2) await remoteGit('update-ref', integrationRef, advanced);
+    }), /integration branch changed/i);
+    assert.equal(await head(), advanced);
+    await remoteGit('update-ref', '-d', integrationRef, advanced);
+    await assert.rejects(readFile(pr), { code: 'ENOENT' });
+
+    // The first write gets the branch to GitHub. Subsequent attempts see
+    // the same branch but no visible PR, as after an interrupted publish.
+    let publishedHead: string | undefined;
+    let visible = '';
     for (const mode of ['closed', 'wrong', 'open']) {
       await writeFile(pr + '.response', mode);
       if (mode === 'open') {
@@ -697,9 +715,20 @@ test('two runners plan, recover a lease, verify Git work, and retry pull request
         assert.equal(result.url, record.url);
         assert.equal(result.sha, record.headRefOid);
       } else await assert.rejects(publish(), mode === 'closed' ? /open pull request/ : /Could not confirm/);
+      publishedHead ??= await head();
+      assert.equal(await head(), publishedHead);
+      visible = await readFile(pr, 'utf8');
       await rm(pr);
     }
     await rm(pr + '.response');
+    // The previous PR becomes visible while the checks are running.
+    permissionChecks = 0;
+    const appeared = completionSchemas.deliver.parse(await publish(async () => {
+      if (++permissionChecks === 2) await writeFile(pr, visible);
+    }));
+    assert.equal(appeared.sha, publishedHead);
+    assert.equal(await readFile(pr, 'utf8'), visible);
+    await rm(pr);
     const fault = await complete(alpha, delivery);
     assert.ok(!fault.ok && fault.error === 'Error: Open verified pull request failed (exit 1)', JSON.stringify(fault));
     assert.doesNotMatch(JSON.stringify([await view(), await replay()]), /Simulated lost GitHub response|private-check-output/);
@@ -750,7 +779,6 @@ test('two runners plan, recover a lease, verify Git work, and retry pull request
     assert.equal(await readFile(pr, 'utf8'), savedPr);
     assert.equal(delivered.project.budget?.used, 12, 'count the lost lease but exclude repository inspection and delivery');
     assert.equal(JSON.parse(await readFile(pr, 'utf8')).length, 1);
-    const integrationRef = 'refs/heads/swarm/' + id + '/1/integration';
     assert.match(await git(['--git-dir=' + remote, 'show', integrationRef + ':swarm-demo/handoff.txt']), /first, second/);
     assert.equal(await git(['--git-dir=' + remote, 'rev-parse', 'refs/heads/main']), advanced);
     // A new run uses a separate review employee on beta. Repeated defects must stop at the owner.

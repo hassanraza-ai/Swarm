@@ -349,9 +349,20 @@ test('a .swarm package carries source and planning history to a fresh installati
     assert.equal(dependent.input.employee?.id, atlas.id);
     assert.deepEqual(dependent.input.commits.map(commit => commit.task), ['first', 'second']);
     await run('review');
-    const delivery = await run('deliver');
+    // Simulate an interrupted delivery between publishing the local branch
+    // and completing the lease. The replacement runner has an empty cache.
+    const interruptedDelivery = await app.claim();
+    assert.ok(interruptedDelivery && interruptedDelivery.job.mode === 'deliver');
+    const firstPublish = await perform(interruptedDelivery.job,
+      { ...app.config, workRoot: join(root, 'interrupted-publisher') }, {
+        signal: AbortSignal.timeout(10_000), progress: () => {},
+        confirmLease: async () => { await app.call('/runner/jobs/' + interruptedDelivery.job.id + '/heartbeat',
+          { lease: interruptedDelivery.lease }, app.token); },
+      });
+    const delivery = await run('deliver', interruptedDelivery);
     assert.equal(delivery.input.reviewedBase, first.project.base);
     const delivered = await view();
+    assert.deepEqual(delivered.project.delivery, firstPublish);
     assert.equal(delivered.jobs.filter(job => job.mode === 'review').length, 4);
     const outcomes = runOutcomes(delivered.revisions[0], delivered.jobs)!;
     assert.equal(outcomes.reviewed, 3);
